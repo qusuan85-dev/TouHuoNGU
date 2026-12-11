@@ -604,11 +604,14 @@ function onMonsterKilled(){
     var pool = zoneDropPool(z);
     var def = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
     if (def){
-      var ok = addItem({ id: def.id, level: 0 });
-      if (ok) pushAdvLog('掉落「' + def.name + '」Lv.0',
-        (def.setKey === 'misc' || def.setKey === 'misc2' || def.setKey === 'misc3' ||
-         def.setKey === 'misc4' || def.setKey === 'misc5') ? 'lucky' : 'good');
-      else pushAdvLog('背包已满，丢弃「' + def.name + '」', 'bad');
+      var dest = addItemStatus({ id: def.id, level: 0 });
+      var luckyKind = (def.setKey === 'misc' || def.setKey === 'misc2' || def.setKey === 'misc3' ||
+                       def.setKey === 'misc4' || def.setKey === 'misc5') ? 'lucky' : 'good';
+      if (dest === 'overflow'){
+        pushAdvLog('背包已满，「' + def.name + '」Lv.0 已移入溢出暂存区（' + overflowList().length + '/' + OVERFLOW_MAX + '）', 'warn');
+      } else if (dest !== 'salvaged'){
+        pushAdvLog('掉落「' + def.name + '」Lv.0', luckyKind);
+      }
     }
   }
 
@@ -674,8 +677,12 @@ function onTitanKilled(def, isAuto){
     }
     var item = { id: dropId, level: 0, boostPower: 0, boostToughness: 0 };
     var dropName = ITEM_MAP[item.id].name;
-    if (addItem(item)) pushAdvLog('泰坦掉落「' + dropName + '」Lv.0', 'good');
-    else pushAdvLog('背包已满，丢弃「' + dropName + '」', 'bad');
+    var tdest = addItemStatus(item);
+    if (tdest === 'overflow'){
+      pushAdvLog('背包已满，泰坦掉落「' + dropName + '」已移入溢出暂存区（' + overflowList().length + '/' + OVERFLOW_MAX + '）', 'warn');
+    } else if (tdest !== 'salvaged'){
+      pushAdvLog('泰坦掉落「' + dropName + '」Lv.0', 'good');
+    }
   }
 
 
@@ -945,9 +952,203 @@ function checkSetBonus(){
   }
 }
 
-/** 放入背包；返回 false 表示背包已满 */
-/** 灵石入包；自动注入开启时优先给已穿戴装备 */
-function addStone(stone){
+/* =========================================================
+   溢出暂存区（v0.18.0）
+   背包满且无法合并时，新掉落先放进这里而不是静默消失；
+   溢出区也满时，按下表权重留下更值钱的，被挤出的折算 EXP（有日志，不静默）。
+   ========================================================= */
+function overflowList(){
+  var inv = gameState.inventory;
+  if (!Array.isArray(inv.overflow)) inv.overflow = [];
+  return inv.overflow;
+}
+
+/** 稀有度权重：宝箱系 > 专卖 > 普通套装；等级 / 灵石档位加权 */
+function overflowScore(it){
+  if (!it) return -1;
+  if (isStone(it)) return 300 + stoneTierDef(it.tier).tier * 60;
+  var def = itemDefOf(it.id);
+  var rare = 0;
+  if (def && /^misc\d?$/.test(def.setKey || '')) rare = 400;
+  else if (def && def.setKey === 'sellout') rare = 320;
+  var lv = Math.max(0, Math.min(EQUIP_MAX_LEVEL, it.level | 0));
+  return rare + lv * 12 + (graduated(it) ? 200 : 0);
+}
+
+/** 折算成 EXP 的补偿值（溢出区挤出来时用） */
+function itemSalvageExp(it){
+  if (isStone(it)) return 25 * stoneTierDef(it.tier).tier;
+  var def = itemDefOf(it && it.id);
+  var rare = (def && /^misc\d?$/.test(def.setKey || '')) ? 300 : 0;
+  return 40 + Math.max(0, Math.min(EQUIP_MAX_LEVEL, (it && it.level | 0) || 0)) * 12 + rare;
+}
+
+/** 收进溢出区；返回 'stored'（已安置）/ 'stacked'（并入同阶灵石）/ 'salvaged'（挤不进，已折算 EXP） */
+function pushOverflow(item){
+  var inv = gameState.inventory;
+  var list = overflowList();
+
+  /* 灵石同阶同类型直接堆叠，不占新格 */
+  if (isStone(item)){
+    for (var s = 0; s < list.length; s++){
+      var b = list[s];
+      if (b && isStone(b) && stoneKey(b) === stoneKey(item)){
+        b.count = stoneCount(b) + stoneCount(item);
+        inv.newDrops = true;
+        return 'stacked';
+      }
+    }
+  }
+
+  if (list.length < OVERFLOW_MAX){
+    list.push(item);
+    inv.newDrops = true;
+    return 'stored';
+  }
+
+  /* 溢出区也满了：只有当新东西比现有最不值钱的更值钱、且那件没锁定时才换入 */
+  var worst = 0;
+  for (var i = 1; i < list.length; i++) if (overflowScore(list[i]) < overflowScore(list[worst])) worst = i;
+  if (overflowScore(item) > overflowScore(list[worst]) && !list[worst].locked){
+    var victim = list[worst];
+    list[worst] = item;
+    var exp = addExp(itemSalvageExp(victim));
+    inv.newDrops = true;
+    pushAdvLog('【溢出区已满】「' + itemLabel(victim) + '」（较普通）折算 ' + fmt(exp) + ' EXP，位置让给「' + itemLabel(item) + '」', 'bad');
+    return 'stored';
+  }
+
+  /* 连挤都挤不进：折算 EXP，绝不静默消失 */
+  var got = addExp(itemSalvageExp(item));
+  pushAdvLog('【溢出区已满】「' + itemLabel(item) + '」折算 ' + fmt(got) + ' EXP（背包与暂存都已满）', 'bad');
+  return 'salvaged';
+}
+
+/** 溢出区 → 背包：按顺序塞进空位，返回搬了几件 */
+function drainOverflow(){
+  var inv = gameState.inventory;
+  var list = overflowList();
+  var moved = 0;
+
+  for (var i = 0; i < list.length;){
+    var it = list[i];
+    var slot = -1;
+    /* 灵石优先并入背包里的同阶堆 */
+    if (isStone(it)){
+      for (var b = 0; b < bagSize(); b++){
+        var bi = inv.bag[b];
+        if (bi && isStone(bi) && stoneKey(bi) === stoneKey(it)){
+          bi.count = stoneCount(bi) + stoneCount(it);
+          slot = -2;
+          break;
+        }
+      }
+    }
+    if (slot !== -2){
+      for (var f = 0; f < bagSize(); f++){
+        if (!inv.bag[f]){ slot = f; break; }
+      }
+    }
+    if (slot === -1) break;                    // 没空了，剩下的留在溢出区
+    if (slot >= 0) inv.bag[slot] = it;
+    list.splice(i, 1);
+    moved++;
+  }
+
+  if (moved > 0){
+    inv.newDrops = true;
+    invSigCache = '';
+  }
+  return moved;
+}
+
+/** 放入背包；返回 false 表示连溢出区都收不下 */
+function addItem(item){
+  return addItemStatus(item) !== 'full';
+}
+
+/**
+ * 入包并返回去向（v0.18.0）
+ * 'worn'     合并进身上同名的未满级装备（自动合并开启时）
+ * 'bag'      进空格
+ * 'merged'   背包满时合并进同名未满级装备（不再白丢）
+ * 'overflow' 放进溢出暂存区
+ * 'full'     实在收不下（调用方折算 EXP）
+ */
+function addItemStatus(item){
+  if (isStone(item)) return addStoneStatus(item);
+
+  var inv = gameState.inventory;
+
+  /* 1) 自动合并：优先喂给身上同名且未满级的装备 */
+  if (inv.autoMerge){
+    var worn = findWornBelowMax(item.id);
+    if (worn){
+      mergeLevels(worn, item);
+      inv.newDrops = true;
+      return 'worn';
+    }
+  }
+
+  /* 2) 空格 */
+  for (var i = 0; i < bagSize(); i++){
+    if (!inv.bag[i]){
+      inv.bag[i] = item;
+      inv.newDrops = true;
+      trackCollection(item);
+      return 'bag';
+    }
+  }
+
+  /* 3) 满包优先合并：同名未满级（< Lv.100）—— 先背包，再已穿戴 */
+  if (mergeIntoBag(item)){
+    inv.newDrops = true;
+    pushAdvLog('【满包合并】「' + itemLabel(item) + '」并入背包里同名的未满级装备', 'good');
+    return 'merged';
+  }
+  var worn2 = findWornBelowMax(item.id);
+  if (worn2){
+    mergeLevels(worn2, item);
+    inv.newDrops = true;
+    pushAdvLog('【满包合并】「' + itemLabel(item) + '」并入已穿戴的同名装备', 'good');
+    return 'merged';
+  }
+
+  /* 4) 溢出暂存区 */
+  var ovf = pushOverflow(item);
+  if (ovf === 'salvaged') return 'salvaged';
+  return 'overflow';
+}
+
+/** 背包里同名、等级最高且未满级的那格下标（全满级时退回任意同名，免得白丢） */
+function mergeIntoBag(item){
+  var inv = gameState.inventory;
+  var best = -1, bestAny = -1;
+  for (var i = 0; i < bagSize(); i++){
+    var it = inv.bag[i];
+    if (!it || isStone(it) || it.id !== item.id) continue;
+    if (bestAny < 0 || (it.level | 0) > (inv.bag[bestAny].level | 0)) bestAny = i;
+    if ((it.level | 0) >= EQUIP_MAX_LEVEL) continue;
+    if (best < 0 || (it.level | 0) > (inv.bag[best].level | 0)) best = i;
+  }
+  var pick = best >= 0 ? best : bestAny;
+  if (pick < 0) return false;
+  mergeLevels(inv.bag[pick], item);
+  return true;
+}
+
+/** 身上同名且未满级的装备（满包合并的目标） */
+function findWornBelowMax(id){
+  var eq = gameState.inventory.equipped;
+  for (var slot in eq){
+    var it = eq[slot];
+    if (it && it.id === id && (it.level | 0) < EQUIP_MAX_LEVEL) return it;
+  }
+  return null;
+}
+
+/** 灵石入包；返回去向（同 addItemStatus 的取值） */
+function addStoneStatus(stone){
   var inv = gameState.inventory;
   var left = stoneCount(stone);
   var i;
@@ -960,7 +1161,7 @@ function addStone(stone){
       if (!autoInjectStone(stone)) break;
       left = stoneCount(stone);
     }
-    if (left <= 0) return true;
+    if (left <= 0) return 'worn';
   }
 
   /* 同类同阶堆叠 */
@@ -969,7 +1170,7 @@ function addStone(stone){
     if (b && isStone(b) && stoneKey(b) === stoneKey(stone)){
       b.count = stoneCount(b) + left;
       inv.newDrops = true;
-      return true;
+      return 'bag';
     }
   }
 
@@ -979,51 +1180,20 @@ function addStone(stone){
       stone.count = left;
       inv.bag[i] = stone;
       inv.newDrops = true;
-      return true;
+      return 'bag';
     }
   }
-  return false;
+
+  /* 溢出暂存区（同阶会堆叠，不占新格） */
+  stone.count = left;
+  var ovs = pushOverflow(stone);
+  if (ovs === 'salvaged') return 'salvaged';
+  return 'overflow';
 }
 
-function addItem(item){
-  if (isStone(item)) return addStone(item);
-
-  var inv = gameState.inventory;
-
-  if (inv.autoMerge){
-    var worn = findWorn(item.id);
-    if (worn){
-      mergeLevels(worn, item);
-      return true;
-    }
-  }
-
-  for (var i = 0; i < bagSize(); i++){
-    if (!inv.bag[i]){
-      inv.bag[i] = item;
-      inv.newDrops = true;
-      trackCollection(item);
-      return true;
-    }
-  }
-
-  if (mergeIntoBag(item)) return true;
-  return false;
-}
-
-/** 把 item 合并进背包里同名的最高级装备 */
-function mergeIntoBag(item){
-  var inv = gameState.inventory;
-  var best = -1;
-  for (var i = 0; i < bagSize(); i++){
-    var it = inv.bag[i];
-    if (isStone(it)) continue;
-    if (!it || it.id !== item.id) continue;
-    if (best < 0 || it.level > inv.bag[best].level) best = i;
-  }
-  if (best < 0) return false;
-  mergeLevels(inv.bag[best], item);
-  return true;
+/** 兼容旧调用：true = 收到了（含暂存） */
+function addStone(stone){
+  return addStoneStatus(stone) !== 'full';
 }
 
 function equipFromBag(index){
@@ -1455,8 +1625,12 @@ function dropStone(tier){
   var label = stoneLabel(stone);
   var val = stoneValue(stone);
 
-  if (addItem(stone)) pushAdvLog('获得强化石「' + label + '」（+' + val + '）', 'good');
-  else pushAdvLog('背包已满，强化石「' + label + '」丢失', 'bad');
+  var dest = addStoneStatus(stone);
+  if (dest === 'overflow'){
+    pushAdvLog('背包已满，强化石「' + label + '」已移入溢出暂存区（' + overflowList().length + '/' + OVERFLOW_MAX + '）', 'warn');
+  } else if (dest !== 'salvaged'){
+    pushAdvLog('获得强化石「' + label + '」（+' + val + '）', 'good');
+  }
 }
 
 /** 当前最高已解锁区域的灵石档位 */
@@ -2337,6 +2511,9 @@ function syncInventoryShell(){
 }
 
 function buildInventoryUI(){
+  var drainBtn = E('btn-drain-overflow');
+  if (drainBtn) drainBtn.addEventListener('click', drainOverflowClick);
+
   var slots = E('equip-slots');
   if (slots){
     slots.addEventListener('click', function(ev){
@@ -2785,6 +2962,7 @@ function renderSetProgress(){
 function updateInventoryView(){
   syncInventoryShell();
   syncQolInventory();
+  updateOverflowBar();
   var sig = itemSig();
   if (sig !== invSigCache){
     invSigCache = sig;
@@ -2793,4 +2971,44 @@ function updateInventoryView(){
     renderSetProgress();
   }
   updateLoadoutBar();
+}
+
+/** 溢出暂存区提示条（v0.18.0）：有暂存才显示，按钮在背包有空位时才可用 */
+function updateOverflowBar(){
+  var bar = E('overflow-bar');
+  if (!bar) return;
+  var list = overflowList();
+  var n = list.length;
+  if (bar.hidden !== (n <= 0)) bar.hidden = (n <= 0);
+  if (n <= 0) return;
+
+  setText(E('ovf-count'), n + ' / ' + OVERFLOW_MAX);
+
+  var free = 0;
+  for (var i = 0; i < bagSize(); i++) if (!gameState.inventory.bag[i]) free++;
+
+  var btn = E('btn-drain-overflow');
+  if (btn){
+    var can = free > 0;
+    if (btn.disabled !== !can) btn.disabled = !can;
+    setText(btn, can ? ('一键收入背包（可收 ' + Math.min(free, n) + ' 件）') : '背包还满着');
+  }
+
+  var names = [];
+  for (var k = 0; k < Math.min(3, n); k++) names.push(itemLabel(list[k]));
+  setText(E('ovf-hint'), names.join('、') + (n > 3 ? ' 等 ' + n + ' 件' : '') +
+    (free > 0 ? '' : ' · 先合并或丢弃几件腾出空格'));
+}
+
+/** 溢出区一键收入背包 */
+function drainOverflowClick(){
+  var moved = drainOverflow();
+  if (moved > 0){
+    toast('溢出暂存区：' + moved + ' 件已收入背包');
+    saveGame(true);
+  } else {
+    toast('背包没有空格，先合并或丢弃几件再领');
+  }
+  invSigCache = '';
+  updateUI();
 }

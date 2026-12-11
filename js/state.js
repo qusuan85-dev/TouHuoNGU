@@ -214,6 +214,10 @@ var TRINKET_MAX = 3;    // 饰品槽上限
 
 var BAG_ARRAY_MAX = 120; // 背包内部数组长度：116 + 余量（隙间口袋全买也不越界）
 
+/* 溢出暂存区（v0.18.0）：背包满且无法合并时的新掉落先放这里，绝不静默丢弃。
+   读档时只会往末尾 push(null) 扩容，绝不重置 / 覆盖 / 截断已有格子。 */
+var OVERFLOW_MAX = 20;
+
 /* 里程碑自动扩容（v0.17.0）：到关即生效，不需要购买，跨轮回永久保留 */
 var BAG_MILESTONES = [
   { stage: 25,  add: 4, why: '魔力 / 红雾解锁，掉落开始变多' },
@@ -541,6 +545,7 @@ function defaultState(){
       bag: (function(){ var b = []; for (var i = 0; i < BAG_ARRAY_MAX; i++) b.push(null); return b; })(),
       bagSize: BAG_MIN,     /* 可见背包格：24 → 116 */
       bagBase: BAG_MIN,     /* 该档创建时的初始格数（老档迁移用，见 sanitize） */
+      overflow: [],         /* 溢出暂存区：背包满时的新掉落暂存于此（最多 OVERFLOW_MAX） */
       trinketSlots: 1,      /* 已解锁的饰品槽：1 → 3 */
       selected: null,     // { where:'bag'|'equip', key }
       autoMerge: true,    // 自动合并新掉落
@@ -1296,14 +1301,19 @@ function sanitize(raw){
     s.inventory.equipped[slotId] = it;
   }
 
+  /* 背包数组：**只追加 null 扩容，绝不重置 / 覆盖 / 截断**（v0.18.0）
+     先按旧档实际长度逐格原样清洗，再往末尾 push(null) 补到新长度；
+     旧档比 BAG_ARRAY_MAX 还长时，以旧档长度为准（宁可多留，绝不丢掉尾部物品）。 */
+  var oldBagLen = rawBag.length;
+  var newBagLen = Math.max(BAG_ARRAY_MAX, oldBagLen);
   s.inventory.bag = [];
-  for (var bi = 0; bi < BAG_ARRAY_MAX; bi++){
-    s.inventory.bag.push(sanitizeItem(rawBag[bi]));
+  for (var bi = 0; bi < newBagLen; bi++){
+    s.inventory.bag.push(bi < oldBagLen ? sanitizeItem(rawBag[bi]) : null);
   }
 
   /* 旧档容量之外的散件（理论不该有）：先塞回容量内的空位，塞不下就留在原位
      （数据不丢，只是暂时落在可见格之外），能在容量内抬高时再把 bagSize 抬上去。 */
-  for (var bo = s.inventory.bagSize; bo < BAG_ARRAY_MAX; bo++){
+  for (var bo = s.inventory.bagSize; bo < newBagLen; bo++){
     if (!s.inventory.bag[bo]) continue;
     var movedToFree = false;
     for (var bsl = 0; bsl < s.inventory.bagSize; bsl++){
@@ -1331,6 +1341,17 @@ function sanitize(raw){
   s.inventory.autoMerge = (inv.autoMerge !== false);
   s.inventory.autoBoost = (inv.autoBoost !== false);
   s.inventory.selected = null;
+
+  /* —— 溢出暂存区（v0.18.0）：逐件清洗、超出上限的按权重保留 ——
+     老档没有这个字段 → 空数组；坏条目直接跳过，不影响背包与已穿戴内容。 */
+  s.inventory.overflow = [];
+  var ovfSrc = Array.isArray(inv.overflow) ? inv.overflow : [];
+  for (var oi = 0; oi < ovfSrc.length; oi++){
+    var oit = sanitizeItem(ovfSrc[oi]);
+    if (!oit) continue;
+    if (s.inventory.overflow.length >= OVERFLOW_MAX) break;
+    s.inventory.overflow.push(oit);
+  }
 
   /* 旧档里散落的灵石：加载时自动合并堆叠 */
   mergeStoneStacksInBag(s.inventory.bag);

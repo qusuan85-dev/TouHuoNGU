@@ -872,3 +872,11 @@
 @media (max-width: 860px){
   .bag-grid.dense{ grid-template-columns:repeat(auto-fill, minmax(46px, 1fr)); }
 }
+
+
+/* v0.18.0：溢出暂存条在窄屏折行，按钮整行好点 */
+@media (max-width: 860px){
+  .overflow-bar{ font-size:10.5px; padding:5px 7px; gap:5px; }
+  .overflow-bar .ovf-hint{ flex:1 1 100%; }
+  .overflow-bar .btn{ width:100%; min-height:36px; font-size:11.5px; }
+}

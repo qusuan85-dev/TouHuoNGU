@@ -429,13 +429,16 @@ function buyPerk(id){
     return;
   }
 
-  /* 红色之心要占背包格：先确认有空位，别扣了 AP 拿不到东西 */
+  /* 红色之心要占背包格：有空位就正常领；没空位但有溢出区就先暂存（v0.18.0） */
   if (id === 'heart'){
     var free = -1;
     for (var i = 0; i < bagSize(); i++){
       if (!gameState.inventory.bag[i]){ free = i; break; }
     }
-    if (free < 0){ toast('背包已满，先腾一格再来领心脏'); return; }
+    if (free < 0 && overflowList().length >= OVERFLOW_MAX){
+      toast('背包与溢出暂存区都满了，先腾一格再来领心脏');
+      return;
+    }
   }
 
   var s = sellout();

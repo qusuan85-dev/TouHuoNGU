@@ -1198,6 +1198,26 @@ b{ font-weight:700; }
 /* v0.17.0：后期背包超过 72 格时桌面端改用 10 列，避免整页被拉成一条长蛇（移动端见 mobile.css） */
 .bag-grid.dense{ grid-template-columns:repeat(10, minmax(0,1fr)); }
 
+/* v0.18.0：溢出暂存区提示条（背包满时的新掉落暂存于此） */
+.overflow-bar{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:8px;
+  margin:0 0 6px;
+  padding:6px 9px;
+  font-size:11px;
+  line-height:1.45;
+  color:#6B2B21;
+  background:#FBE9E7;
+  border:2px solid #C0392B;
+  border-radius:2px;
+}
+.overflow-bar .ovf-main{ font-weight:700; white-space:nowrap; }
+.overflow-bar .ovf-main b{ color:#8C1D18; }
+.overflow-bar .ovf-hint{ flex:1 1 140px; color:#7A3A32; }
+.overflow-bar .btn{ flex:0 0 auto; }
+
 .bag-cell{
   height:42px;
   background:#BEBEBE;
