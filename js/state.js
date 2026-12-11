@@ -165,11 +165,19 @@ function warnReadonlySave(){
   toast('主存档来自更新版本（v' + futureSaveVersion + '），已保护不再覆盖；本次保存写入了兼容副本');
 }
 
-var TICK_MS = 100;      // 主循环固定 100ms
+var TICK_MS = 100;      // 主循环目标间隔 100ms（实际以 Date.now() 真实时间差为准）
 
-var MAX_DT = 1;         // 单帧最大补偿秒数，防止切后台回来瞬间暴走
+var MAX_DT = 1;         // 单帧正常推进上限（秒）；超过说明被节流过，走后台追赶
 
 var AUTOSAVE_SEC = 10;  // 自动保存间隔
+
+/* —— 后台追赶（v0.20.0）——
+   切后台 / 手机锁屏时浏览器会节流甚至完全停掉定时器，回到前台必须按真实时间差补齐，
+   否则挂机进度会凭空蒸发。 */
+var CATCHUP_MAX_SEC   = 1800;   // ≤30 分钟：前台批量追赶；更久交给离线引擎粗算
+var CATCHUP_BUDGET_MS = 250;    // 单次追赶最多占用多少毫秒（防卡死）
+var CATCHUP_STEP_MAX  = 5;      // 追赶的最大步长（秒）
+var CATCHUP_LOG_MIN   = 10;     // 补算超过这么多秒才播报
 
 var COMBAT_INTERVAL = 0.5;   // 战斗中每 0.5 秒互攻一次
 
@@ -344,6 +352,7 @@ function defaultState(){
     meta: {
       lastSave: 0,     // 上次保存时间戳
       lastSaveTime: 0, // 离线收益结算用的保存时间戳
+      lastActiveAt: 0, // 上次「在线」时间戳（v0.20.0：切后台/关页时也写，用于精确算离开时长）
       autoSavedAt: 0,  // 上次自动保存时间戳
       playTime: 0,     // 累计游玩秒数
       saveVersion: VERSION  // 存档来源版本（sanitize 写入，用于版本门禁提示）
@@ -956,6 +965,7 @@ function sanitize(raw){
   if (raw.meta && typeof raw.meta === 'object'){
     s.meta.lastSave = numOr(raw.meta.lastSave, 0);
     s.meta.lastSaveTime = numOr(raw.meta.lastSaveTime, s.meta.lastSave);
+    s.meta.lastActiveAt = Math.max(0, numOr(raw.meta.lastActiveAt, 0));
     s.meta.autoSavedAt = numOr(raw.meta.autoSavedAt, 0);
     s.meta.playTime = Math.max(0, numOr(raw.meta.playTime, 0));
   }
@@ -1826,7 +1836,9 @@ function saveGame(isAuto){
   try {
     if (preserveDamagedSave) throw new Error('主存档待恢复，请先导出当前进度或使用有效存档导入');
     var now = Date.now();
-    var meta = Object.assign({}, gameState.meta, { lastSave: now, lastSaveTime: now, saveVersion: VERSION });
+    var meta = Object.assign({}, gameState.meta, {
+      lastSave: now, lastSaveTime: now, lastActiveAt: now, saveVersion: VERSION
+    });
     if (isAuto) meta.autoSavedAt = now;
     var encoded = encodeSave(Object.assign({}, gameState, { meta: meta }));
 
@@ -2105,10 +2117,12 @@ function loadGame(){
   try { refreshIdle(); refreshMagicIdle(); } catch (err5){ /* 资源重算失败不阻塞启动 */ }
   try { validateDiggersOnLoad(); } catch (err7){ /* 寻宝队校验失败不阻塞启动 */ }
 
-  /* 离线收益：距上次保存超过 30 秒才结算，上限 24 小时 */
+  /* 离线收益：距「上次保存 / 上次在线」中较晚的那个超过 30 秒才结算，上限 24 小时。
+     用 max() 是因为切后台时 lastActiveAt 会更新，重新打开页面时它比 lastSaveTime 更贴近真实离开点。 */
   pendingOffline = null;
-  if (state && gameState.meta.lastSaveTime > 0){
-    var away = (Date.now() - gameState.meta.lastSaveTime) / 1000;
+  var lastAlive = Math.max(gameState.meta.lastSaveTime || 0, gameState.meta.lastActiveAt || 0);
+  if (state && lastAlive > 0){
+    var away = (Date.now() - lastAlive) / 1000;
     if (away > 30){
       try { pendingOffline = simulateOffline(away); } catch (err6){ pendingOffline = null; }
     }
@@ -2347,7 +2361,7 @@ function hardReset(){
   try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 忽略 */ }
 
   saveAcc = 0;
-  lastTick = Date.now();
+  lastTickAt = Date.now();
 
   E('importBox').value = '';
   syncCheckboxes();

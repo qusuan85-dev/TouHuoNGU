@@ -2,9 +2,95 @@
    js/main.js —— 通用 DOM 与悬停提示 / 100ms 主循环 / 快捷键 / 事件绑定 / 启动入口
    ========================================================= */
 
-var lastTick = Date.now();
+var lastTickAt = Date.now();
 
 var saveAcc = 0;
+
+/**
+ * 把「离开的秒数」按真实时间补算进游戏状态，返回实际补上的秒数（v0.20.0）
+ *
+ * 切后台时浏览器会把 setInterval 节流到 1 秒甚至 1 分钟，手机锁屏则直接冻结页面。
+ * 回来时不能只推进「一帧」，必须按 Date.now() 的真实差补齐：
+ *   ≤30 分钟 → 前台批量快进（步长随长度放大，带毫秒预算，绝不卡死）
+ *   >30 分钟 → 交给 simulateOffline 粗算（5 秒步长 + 完整汇总弹窗）
+ */
+function reconcileAway(seconds){
+  var sec = seconds;
+  if (typeof sec !== 'number' || !isFinite(sec) || sec < 0) sec = 0;
+  sec = Math.min(sec, 86400);
+  if (sec < 0.05) return 0;
+
+  /* 长时间离开：安全衔接离线引擎，避免单次循环太大 */
+  if (sec > CATCHUP_MAX_SEC){
+    var report = null;
+    try { report = simulateOffline(sec); } catch (e){ report = null; }
+    if (!report) return 0;
+    gameState.meta.playTime += report.seconds;
+    pushLog('后台离开 ' + durStr(report.seconds) + '，已按离线结算补齐', 'good');
+    try { showOfflineReport(report); } catch (e2){ /* 弹窗失败不影响已结算的状态 */ }
+    return report.seconds;
+  }
+
+  /* 短～中时离开：批量快进，步长 1s → 2s → 5s，超过预算就换粗步长收尾 */
+  var t0 = Date.now();
+  var remain = sec;
+  var applied = 0;
+  var guard = 0;
+
+  while (remain > 0.001 && guard++ < 20000){
+    var step = applied < 60 ? 1 : (applied < 300 ? 2 : CATCHUP_STEP_MAX);
+    var d = Math.min(step, remain);
+    stepGame(d);
+    applied += d;
+    remain -= d;
+    if (Date.now() - t0 > CATCHUP_BUDGET_MS) break;
+  }
+
+  /* 预算用尽（极慢设备 / 极长追赶）：余下按最大步长收尾，宁可粗一点也不丢时间 */
+  while (remain > 0.001 && guard++ < 40000){
+    var d2 = Math.min(CATCHUP_STEP_MAX, remain);
+    stepGame(d2);
+    applied += d2;
+    remain -= d2;
+  }
+
+  gameState.meta.playTime += applied;
+  return applied;
+}
+
+/** 追赶播报：战报里记一行，够长才额外弹个小提示（绝不弹离线大窗） */
+function flashCatchUp(seconds){
+  if (!(seconds >= CATCHUP_LOG_MIN)) return;
+  var text = '后台挂机追赶完成：已补算 ' + durStr(seconds) + ' 进度';
+  pushLog(text, 'good');
+  toast(text);
+}
+
+function loop(){
+  var now = Date.now();
+  var dt = (now - lastTickAt) / 1000;
+  lastTickAt = now;
+
+  /* 时间差兜底：负数 / NaN / Infinity 一律按 0 处理 */
+  if (typeof dt !== 'number' || !isFinite(dt) || dt < 0) dt = 0;
+
+  if (dt > MAX_DT){
+    /* 这一帧明显超时：被节流或刚从后台回来 → 按真实时间差补齐，而不是只走 1 秒 */
+    var caught = reconcileAway(dt);
+    flashCatchUp(caught);
+  } else if (dt > 0){
+    gameState.meta.playTime += dt;
+    stepGame(dt);
+  }
+
+  saveAcc += dt;
+  if (saveAcc >= AUTOSAVE_SEC){
+    saveAcc = 0;
+    saveGame(true);
+  }
+
+  updateUI();
+}
 
 function stepGame(dt){
   gameState.stats.totalPlaySeconds = (gameState.stats.totalPlaySeconds || 0) + dt;
@@ -113,45 +199,15 @@ function addProgress(id, amount){
 }
 
 /**
- * 切后台补偿：分块重放离开期间的时间，单次最多 OFFLINE_CAP 秒。
- * 分块而不是一次大 dt，保证升级结算与正常游玩一致。
+ * 旧版固定步长追赶（v0.20.0 起由 reconcileAway() 取代，保留薄壳兼容老调用点）。
+ * 上限仍按 OFFLINE_CAP 秒，避免任何残余调用把时间一次性灌进来。
  */
-var OFFLINE_CAP = 300;
+var OFFLINE_CAP = CATCHUP_MAX_SEC;
 
 function catchUp(seconds){
-  var remain = Math.min(Math.max(0, seconds), OFFLINE_CAP);
+  var remain = Math.min(Math.max(0, seconds || 0), OFFLINE_CAP);
   if (remain < 0.5) return 0;
-
-  var applied = 0;
-  while (remain > 0){
-    var d = Math.min(1, remain);
-    stepGame(d);
-    remain -= d;
-    applied += d;
-  }
-  gameState.meta.playTime += applied;
-  return applied;
-}
-
-function loop(){
-  var now = Date.now();
-  var dt = (now - lastTick) / 1000;
-  lastTick = now;
-
-  if (!isFinite(dt) || dt < 0) dt = 0;
-  if (dt > MAX_DT) dt = MAX_DT;
-
-  gameState.meta.playTime += dt;
-
-  stepGame(dt);
-
-  saveAcc += dt;
-  if (saveAcc >= AUTOSAVE_SEC){
-    saveAcc = 0;
-    saveGame(true);
-  }
-
-  updateUI();
+  return reconcileAway(remain);
 }
 
 /** 导航解锁判定：10 冒险/物品栏、25 红雾、38 NGU、42 挑战、45 西行妖、55 怀表、102 信仰 */
@@ -2025,19 +2081,58 @@ function bindEvents(){
     try { saveGame(true); } catch (e) { /* 忽略 */ }
   });
 
-  document.addEventListener('visibilitychange', function(){
-    var now = Date.now();
-    if (!document.hidden){
-      // 回到前台：把离开的时间分块结算，避免长时间挂后台卡死进度
-      var away = (now - lastTick) / 1000;
-      if (away > 2){
-        var applied = catchUp(away);
-        if (applied >= 1) toast('已结算离开期间的 ' + Math.round(applied) + ' 秒修行');
+  /* —— 后台 / 前台切换（v0.20.0）——
+     visibilitychange / focus / pagehide / bfcache 四路共用一组处理函数：
+     离开时立刻存档并记下时间点，回来时按真实时间差批量补算。 */
+  var bgHandlers = {
+    /* 离开：把最后那一小段时间结算掉，写盘，记下 lastActiveAt */
+    hide: function(){
+      var now = Date.now();
+      var dt = (now - lastTickAt) / 1000;
+      lastTickAt = now;
+      if (typeof dt === 'number' && isFinite(dt) && dt > 0 && dt <= MAX_DT){
+        gameState.meta.playTime += dt;
+        try { stepGame(dt); } catch (e){ /* 结算失败也不能挡住存档 */ }
       }
+      saveAcc = 0;
+      try { saveGame(true); } catch (e2){ /* 忽略 */ }
+    },
+
+    /* 回来：按真实时间差补齐，然后刷新界面（不弹离线大窗） */
+    show: function(){
+      var now = Date.now();
+      var away = (now - lastTickAt) / 1000;
+      lastTickAt = now;
+      if (typeof away !== 'number' || !isFinite(away) || away < 0.5){
+        updateUI();
+        return;
+      }
+      var applied = 0;
+      try { applied = reconcileAway(away); } catch (e){ applied = 0; }
+      flashCatchUp(applied);
+      saveAcc = 0;
+      try { saveGame(true); } catch (e2){ /* 忽略 */ }
+      updateUI();
     }
-    lastTick = now;
-    saveAcc = 0;
+  };
+
+  document.addEventListener('visibilitychange', function(){
+    if (document.hidden) bgHandlers.hide();
+    else bgHandlers.show();
   });
+
+  /* 有些浏览器（含部分手机 WebView）只发 focus 不发 visibilitychange */
+  window.addEventListener('focus', bgHandlers.show);
+
+  /* 关页 / 进 bfcache：先落盘，避免下次读档少算一截 */
+  window.addEventListener('pagehide', bgHandlers.hide);
+  window.addEventListener('pageshow', function(ev){
+    if (ev && ev.persisted) bgHandlers.show();
+  });
+
+  /* Page Lifecycle API（Chrome）：被系统冻结后再恢复 */
+  document.addEventListener('resume', bgHandlers.show);
+  document.addEventListener('freeze', bgHandlers.hide);
 }
 
 /* =========================================================
@@ -2447,7 +2542,7 @@ function init(){
     try { toast('启动时有一处失败，已跳过：' + (err && err.message ? err.message : err)); } catch (e2){ /* 忽略 */ }
   }
 
-  lastTick = Date.now();
+  lastTickAt = Date.now();
   setInterval(loop, TICK_MS);
 }
 
