@@ -1642,13 +1642,13 @@ var MULT_TABLE_REFS = [];
 function multCellText(row, index){
   var value = row.parts[index];
   if (!Number.isFinite(value) || Math.abs(value) < 0.05) return '—';
-  var inPoints = row.points !== undefined && [3, 4, 5, 10].indexOf(index) >= 0;
+  var inPoints = row.points !== undefined && !row.pointsMul && [3, 4, 5, 10].indexOf(index) >= 0;
   return (value > 0 ? '+' : '') + fmtRate(value) + (inPoints ? ' 点' : '%');
 }
 
 function multFinalText(row){
   var text = '×' + fmtMult(row.factor);
-  if (row.points) text += ' + ' + fmtRate(row.points) + ' 点';
+  if (row.points && !row.pointsMul) text += ' + ' + fmtRate(row.points) + ' 点';
   return text;
 }
 

@@ -598,7 +598,7 @@ function onMonsterKilled(){
   }
 
   var drop = adventureDropModifiers();
-  var rate = Math.min(1, baseDrop * drop.factor + drop.points / 100);
+  var rate = Math.min(1, baseDrop * drop.total);   // 纯乘算：基础 × 总倍率，封顶 100%
 
   if (z.setKey && Math.random() < rate){
     var pool = zoneDropPool(z);
@@ -1623,6 +1623,23 @@ function updateAdventureView(){
   }
   setText(E('adv-zone-sub'), zone.sub);
   setText(E('adv-zone-name'), '区域 ' + a.zone + ' / ' + (ZONES.length - 1));
+
+  /* 掉落率一行：本图基础 × 总倍率 = 实际（泰坦图走独立掉率） */
+  var dropLine = E('adv-drop-line');
+  if (dropLine){
+    if (zone.safe || !zone.setKey){
+      setText(dropLine, '安全区不掉装备');
+    } else if (zone.titan){
+      setText(dropLine, '泰坦专属掉落 ' + (zone.dropRate * 100).toFixed(0) + '%（走独立的泰坦掉率，不吃普通掉落倍率）');
+    } else {
+      var dTotal = dropTotalMul();
+      var dBase = zone.dropRate * 100;
+      var dReal = dropChanceOf(zone.id) * 100;
+      setText(dropLine,
+        '装备掉落：基础 ' + dBase.toFixed(2) + '% × 总倍率 ×' + fmtMult(dTotal) +
+        '（+' + fmtRate((dTotal - 1) * 100) + '%） → 实际 ' + dReal.toFixed(2) + '%');
+    }
+  }
 
   /* 推荐无伤挂机韧性：该区域最强怪物 Power × 2（安全区不显示） */
   var recNode = E('adv-zone-rec');

@@ -320,8 +320,26 @@ function adventureDropModifiers(eq, ngu){
   var mac = macMul('rainbow');   // 小神灵：虹欲（掉率，乘算）
   var perk = selloutDropMul();
   var factor = (1 + ngu.luckPct / 100) * (1 + (eq.dropPct + set) / 100) * perk * mac;
+  var points = achievement + sakura + blood + digger;   // 这些来源按「百分点」折算成倍率
+  /* 纯乘算：实际掉率 = 基础掉率 × factor × (1 + points/100)，最高 100% */
+  var total = factor * (1 + points / 100);
+  if (!isFinite(total) || total < 0) total = 0;
   return { set: set, sakura: sakura, blood: blood, achievement: achievement, digger: digger, mac: mac,
-           perk: perk, factor: factor, points: achievement + sakura + blood + digger };
+           perk: perk, factor: factor, points: points, total: total };
+}
+
+/** 掉落总倍率（已含加点折算）：界面显示用 */
+function dropTotalMul(){
+  var d = adventureDropModifiers();
+  return d.total;
+}
+
+/** 某张图的实际装备掉率（0~1，已封顶） */
+function dropChanceOf(zoneId){
+  var z = ZONES[zoneId];
+  if (!z || !z.setKey) return 0;
+  var base = z.dropRate || 0;
+  return Math.min(1, base * adventureDropModifiers().total);
 }
 
 /** 掉落雷达采用固定百分点。 */
@@ -907,9 +925,13 @@ function multRows(totals){
       1 + ((eq.magicCapPct || 0) + cb.magicCapPct) / 100,
       cb.cirnoLock ? '琪露诺挑战中：上限锁死 99' : ''),
 
-    row('冒险掉率',
-      [eq.dropPct, drop.set, ngu.luckPct, drop.achievement, drop.sakura, drop.blood, 0, 0, 0, pct(drop.perk)],
-      drop.factor, '普通冒险装备：基础概率 × 倍率 + 固定加点，最高 100%', drop.digger, drop.points),
+    (function(){
+      var r = row('冒险掉率',
+        [eq.dropPct, drop.set, ngu.luckPct, drop.achievement, drop.sakura, drop.blood, 0, 0, 0, pct(drop.perk)],
+        drop.total, '基础掉率 × 全部倍率（含成就/雷达等折算），最高 100%', drop.digger, drop.points);
+      r.pointsMul = true;   // 最终列直接显示总倍率，不再追加「+N 点」
+      return r;
+    })(),
 
     row('EXP 获取',
       [eq.expPct - pct(misc5Mul(1.3)), pct(misc5Mul(1.3)), mngu.expPct, ach.expPct, 0, bloodPerkEffects().expPct, cb.expPct, 0, hExpPct, pct(selloutExpMul())],

@@ -1738,3 +1738,17 @@
 .mg-nums > b{ color:#1F1F1F; }
 .mg-mul{ font-size:11px; color:#0A6B2E; font-weight:700; }
 .mg-btn{ flex:0 0 auto; min-width:52px; }
+
+
+/* 冒险面板：装备掉落率一行 */
+.adv-drop-line{
+  margin:0 0 8px;
+  padding:3px 8px;
+  font-size:11px;
+  line-height:1.5;
+  color:#3C3C3C;
+  background:var(--panel-sunk);
+  border:2px solid var(--line);
+  border-left:4px solid var(--gold);
+  border-radius:2px;
+}
