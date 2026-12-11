@@ -502,6 +502,24 @@ function rebirthTimeFactor(minutes){
  * λ 的五个锚点由「30 分钟」的目标手感反解得到：
  * 5 关 ×1.225 / 10 关 ×1.326 / 15 关 ×1.404 / 20 关 ×1.447 → 25 关原值 ×1.4854
  */
+/**
+ * 前 5 分钟「微启动」系数（v0.13.3）
+ *
+ * 只作用于 5～24 关：让新手从第 1 秒起就能看到时间系数在极缓地往上爬，
+ * 不再是死锁的 0.000。上限 0.005（相对 60 分钟满系数 1.0 只有 0.5%），
+ * 5～45 分钟线性收敛回 0，因此 45 分钟以后与旧公式逐位相同，
+ * 25 关及以上完全不受影响（g = 0），防速刷机制原样保留。
+ */
+function newbieTimeRamp(minutes){
+  var m = Math.max(0, minutes);
+  if (m <= 5){
+    var u = m / 5;
+    return 0.005 * (u * u * (3 - 2 * u));        // 0 → 0.005（smoothstep）
+  }
+  if (m <= 6) return 0.005;                      // 5~6 分保持满值，避免立刻回落
+  return 0.005 * Math.max(0, (46 - m) / 40);     // 6→46 分：0.005 → 0（46 分后归零）
+}
+
 function newbieLambda(best){
   if (best < 5 || best >= 25) return 0;
   var P = [[5, 1.51], [10, 0.752], [15, 0.419], [20, 0.164], [25, 0]];
@@ -521,10 +539,11 @@ function rebirthMult(){
   var best = gameState.incursion.bestStageThisRebirth;
   var bossBonus = 0.08 * Math.pow(best, 1.05);
   var reso = 1 + nguEffects().resonatePct / 100;   // 异变共鸣 NGU
-  /* 共鸣必须乘在时间系数「内部」：tf = 0（前 5 分钟）时无论共鸣多高都是 ×1.00，
-     否则高共鸣可以靠秒重生无限刷 Number */
+  /* 共鸣乘在时间系数「内部」：高共鸣不能靠秒重生刷 Number。
+     新手期（5~24 关）额外叠加一个极小的启动系数，让前 5 分钟也能看到系数在跳。 */
   var lambda = newbieLambda(best);
-  return Math.max(1, 1 + bossBonus * tf * reso * (1 + lambda));
+  var tfEff = tf + newbieTimeRamp(minutes);
+  return Math.max(1, 1 + bossBonus * tfEff * reso * (1 + lambda));
 }
 
 /** 轮回减耗倍率：本轮该修行项等级越高，永久能耗越低（预览与实际结算共用） */
@@ -1405,7 +1424,8 @@ function updateRebirthView(){
   var ss = sec % 60;
   var timeText = (mm < 10 ? '0' + mm : String(mm)) + ':' + ('0' + ss).slice(-2);
 
-  var tf = rebirthTimeFactor(rebirthMinutes());
+  var tfBase = rebirthTimeFactor(rebirthMinutes());
+  var tf = tfBase + newbieTimeRamp(rebirthMinutes());   // 面板显示实际生效值
   var mult = rebirthMult();
   var newNum = reb.number * mult;
 
@@ -1413,8 +1433,8 @@ function updateRebirthView(){
   setText(E('r-best'), inc.bestStageThisRebirth + ' / ' + BOSS_COUNT);
   setText(E('r-count'), String(reb.count));
   setText(E('r-num'), '×' + fmtMultPrec(reb.number));
-  setText(E('r-tf'), tf.toFixed(3));
-  setText(E('r-newnum'), '×' + fmtMult(newNum));
+  setText(E('r-tf'), tf < 0.1 ? tf.toFixed(4) : tf.toFixed(3));
+  setText(E('r-newnum'), '×' + fmtMultPrec(newNum));
   setText(E('r-mult'), '×' + fmtMultPrec(mult) + (mult > 1 ? ' (' + growthPctText(mult) + ')' : ''));
   setText(E('r-upgraded'), String(upgradedCount()));
 
