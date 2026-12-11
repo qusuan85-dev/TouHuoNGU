@@ -119,7 +119,7 @@
         <button class="btn btn-info-gear" id="btn-open-info-gear" title="游戏信息 → 设置与存档">⚙</button>
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
-      <div class="ver">v0.10.0 · 幻想乡 NGU</div>
+      <div class="ver">v0.11.0 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -188,6 +188,7 @@
           </label>
           <span class="train-hint">把已解锁的攻击 / 防御修行依次补到单 tick 满速，直到闲置灵力用尽</span>
         </div>
+        <p class="panel-sub">投入越多灵力，进度条涨得越快；单级跑满自动加攻防，勾上「自动推进」还能把溢出顺延给下一阶。</p>
 
         <div class="train-block">
           <div class="block-title">
@@ -212,6 +213,7 @@
           <span>异变推图</span>
           <span class="block-sum" id="inc-stage">第 1 / 150 关</span>
         </div>
+        <p class="panel-sub">Boss 每 0.5 秒回一次血；打不过就先挂修行攒属性，或者等异变倍率涨高后重生再来。</p>
 
         <div class="battle-wrap">
           <div class="battle-card">
@@ -282,6 +284,7 @@
           <span>幻想乡 NGU</span>
           <span class="block-sum">NGU 速度 <b id="ngu-speed">+0%</b></span>
         </div>
+        <p class="panel-sub">把闲置灵力 / 魔力泡进 NGU 换「跨重生永久倍率」：等级不清空，越泡越强，重生后照样在。</p>
 
         <div class="ngu-note">什么是 NGU？全称 Numbers Going Up（数值狂飙）。与重生后会清零的「基础修行」不同，投入这里的灵力会转化为跨轮回永久保留的全局倍率——重生只回收灵力，绝不清空这里的等级。每升一级所需进度会逐渐变高，前期随手挂几级拿起手红利，中后期把闲置灵力长期泡在这里，就是让数字突破天际的终极秘诀。</div>
 
@@ -305,6 +308,7 @@
           <span>红雾仪式</span>
           <span class="block-sum">红雾 <b id="blood-total">0</b> · 预估 <b id="blood-rate">0</b> / 秒</span>
         </div>
+        <p class="panel-sub">用魔力换红雾，红雾再换本轮的血月增幅与永久红雾秘术；重生会清空红雾与仪式等级，记得先炼灵丹。</p>
 
         <div class="ngu-note">什么是红雾仪式？帕秋莉坚称这只是加了色素的红茶，但把「魔力」灌进下方仪式就能持续产出红雾。你可以把红雾一口气烧掉换取本轮的「血月增幅（拉高异变倍率）」或「红雾寻宝（提高掉率）」；攒够 500 点后更可以炼制「猩红灵丹」，永久增加你的冒险基础力量与韧性（重生绝不重置！）。</div>
 
@@ -356,6 +360,7 @@
           <span>幻想乡冒险</span>
           <span class="block-sum" id="adv-zone-name">区域 0 / 3</span>
         </div>
+        <p class="panel-sub">刷怪拿装备与 Boost；血量见底就切回「安全区」回血，或开右侧空闲 AI 让它自己挂。</p>
 
         <div class="zone-bar">
           <button class="btn" id="btn-zone-prev" title="上一张地图">‹</button>
@@ -451,6 +456,7 @@
           <span>物品栏</span>
           <span class="block-sum">装备 4 槽 · 背包 24 格</span>
         </div>
+        <p class="panel-sub">两件同名装备互相拖拽即可合并升级（满 Lv.100 拿毕业加成）；Boost 拖到装备上能强化数值。</p>
 
         <div class="inv-wrap">
           <div class="inv-left">
@@ -519,6 +525,7 @@
           <span>异变轮回</span>
           <span class="block-sum">放弃本轮进度，换取永久 Number</span>
         </div>
+        <p class="panel-sub">重置本轮修行等级与关卡，但保留「异变倍率」、EXP、装备与 NGU 等永久进度；建议倍率 ≥ ×2 后再重生。</p>
 
         <div class="ngu-note">什么是异变轮回？当你在推图里打不动 Boss 时，就该开启新一轮异变了！轮回会重置你的基础修行等级、红雾存量和当前 Boss 进度，但作为回报，你的「异变倍率（Number）」会大幅暴涨，且本轮升过级的基础修行会永久降低能耗（让你下一轮起手越来越快）。你的装备、EXP、NGU 等级与泰坦进度都会完整保留。小提示：挂满 15~30 分钟并多推几关再轮回最划算！</div>
 
@@ -628,6 +635,7 @@
           <span>西行妖</span>
           <span class="block-sum">樱之种子 <b id="sakura-seeds">0</b></span>
         </div>
+        <p class="panel-sub">果实成熟后可「吃掉」拿属性、或「换种子」去升级西行妖；越往后长出的果子越值钱。</p>
 
         <div class="ngu-note">什么是西行妖？冥界那棵永远在攒樱花的妖怪樱树。已激活的果实会自动随时间生长（离线也照常长，重生绝不重置！）。果实每达到 1 阶就能随时收获：选「直接食用」拿属性或 EXP，选「转成种子」则放弃属性换 3 倍种子，用来给果实永久升阶（最高 10 阶，等阶越高收益指数暴涨）。</div>
 
@@ -781,7 +789,7 @@
 
                 <div class="card">
                   <h2 class="card-title">游戏信息</h2>
-                  <div class="kv"><span>版本</span><b>v0.10.0 平衡修正</b></div>
+                  <div class="kv"><span>版本</span><b>v0.11.0 新手引导升级</b></div>
                   <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
                   <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
                   <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
@@ -804,7 +812,7 @@
                   <button class="btn" id="btn-hotkeys">? 快捷键说明</button>
                   <button class="btn" id="btn-tut-restore">重新显示新手清单</button>
                 </div>
-                <p class="hint">清单被 [不再显示] 或 4 步毕业后会收起，随时可以在这里叫回来。</p>
+                <p class="hint">清单被 [不再显示] 或 6 步全部完成后会收起，随时可以在这里叫回来。</p>
               </div>
 
               <div class="card" style="margin-top:10px">
@@ -837,6 +845,9 @@
 
             <!-- 游戏玩法 -->
             <div class="info-page" id="info-page-guide" hidden>
+              <div class="row-actions" style="margin-bottom:8px">
+                <button class="btn btn-gold" id="btn-welcome-reopen">重新打开新手入门指南</button>
+              </div>
               <div class="info-sub">一、基础循环</div>
               <div class="info-card">
                 <p>灵力每秒自动回复，把它分进「基础修行」换攻击 / 防御；打「异变推图」的 Boss 拿 EXP 与异变倍率；打不动了就「异变轮回」把本轮修行换成永久倍率。修过的修行条目会永久减耗，所以越轮回起手越快。</p>
@@ -915,7 +926,45 @@
 
 <div class="toasts" id="toasts"></div>
 
-<!-- 快捷键速查 -->
+<!-- ============ 新手入门指南（首次游玩欢迎卡） ============ -->
+<div class="modal-mask" id="tut-welcome" hidden>
+  <div class="modal panel tut-welcome-card" role="dialog" aria-modal="true" aria-labelledby="tut-welcome-title">
+    <div class="modal-title">
+      <span id="tut-welcome-title">新手入门指南 · 30 秒看懂核心循环</span>
+      <button class="btn btn-mini tw-close" id="btn-welcome-close" title="关闭">×</button>
+    </div>
+    <div class="modal-body tut-welcome-body">
+      <p class="tw-lead">这游戏只有四件事要做，按顺序来就不会迷路：</p>
+
+      <div class="tw-block">
+        <div class="tw-h"><i>①</i>基础修行</div>
+        <p>把左上角的绿色「灵力」点 <b>+</b> 投进攻击 / 防御修行条里。进度条每跑满一次就永久加本轮攻防（可点顶部 <b>上限</b> 快速拉到最快）。</p>
+      </div>
+
+      <div class="tw-block">
+        <div class="tw-h"><i>②</i>异变推图</div>
+        <p>去「异变推图」打 Boss 推进关卡。Boss 每秒会回血 2%，打不过就回去多挂几十秒修行再来。</p>
+      </div>
+
+      <div class="tw-block">
+        <div class="tw-h"><i>③</i>异变轮回（重生）</div>
+        <p>第 5 关解锁。<b>重生不是删档！</b>它会重置修行等级和关卡，但会保留你攒下的「异变倍率（Number）」、EXP 和装备，下一轮起步快得多。</p>
+      </div>
+
+      <div class="tw-block">
+        <div class="tw-h"><i>④</i>花费经验</div>
+        <p>用打 Boss 和重生赚到的 EXP 点击左下角「花费经验」，优先买能量上限和回复速度，滚起雪球。</p>
+      </div>
+
+      <p class="tw-foot">卡住了？随时点各面板右上角的 <b>[?]</b> 看说明，或去「游戏信息 → 游戏玩法」翻这份指南。</p>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-gold" id="btn-welcome-ok">我明白了，开始挂机</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 快捷键速查 ============ -->
 <div class="modal-mask" id="hotkey-modal" hidden>
   <div class="modal panel">
     <div class="modal-title">快捷键速查</div>
