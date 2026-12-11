@@ -1142,7 +1142,7 @@ function closeHotkeyModal(){
 }
 
 /* ---------- 全局键盘快捷键 ---------- */
-var MODAL_IDS = ['hotkey-modal', 'offline-modal', 'challenge-win-modal', 'sellout-modal'];
+var MODAL_IDS = ['tut-welcome', 'hotkey-modal', 'offline-modal', 'challenge-win-modal', 'sellout-modal'];
 
 /** 当前最上层的可见弹窗（没有则 null） */
 function topVisibleModal(){
@@ -1159,6 +1159,7 @@ function closeTopVisibleModal(){
   if (!m) return false;
   if (m.id === 'hotkey-modal') closeHotkeyModal();
   else if (m.id === 'sellout-modal' && typeof closeSelloutModal === 'function') closeSelloutModal();
+  else if (m.id === 'tut-welcome' && typeof closeWelcome === 'function') closeWelcome();
   else m.hidden = true;
   return true;
 }
@@ -1464,6 +1465,21 @@ function bindEvents(){
     titanState(TITANS[4]).autoKill = !!autoKillBox5.checked;
     pushAdvLog('自动退治 5 号泰坦：' + (autoKillBox5.checked ? '开启' : '关闭'), '');
   });
+  /* —— 新手欢迎卡 —— */
+  var wClose = E('btn-welcome-close');
+  if (wClose) wClose.addEventListener('click', closeWelcome);
+  var wOk = E('btn-welcome-ok');
+  if (wOk) wOk.addEventListener('click', function(){
+    closeWelcome();
+    toast('祝你挂机愉快：先把灵力投进「基础修行」吧');
+  });
+  var wRe = E('btn-welcome-reopen');
+  if (wRe) wRe.addEventListener('click', openWelcome);
+  var wMask = E('tut-welcome');
+  if (wMask) wMask.addEventListener('click', function(ev){
+    if (ev.target === wMask) closeWelcome();
+  });
+
   /* —— 寻宝队 —— */
   var dgList = E('dg-list');
   if (dgList) dgList.addEventListener('click', function(ev){

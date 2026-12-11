@@ -1537,3 +1537,81 @@ b{ font-weight:700; }
   border:2px solid var(--line);
   border-radius:2px;
 }
+
+
+/* =========================================================
+   引导升级：面板白话副标题 + 首次游玩欢迎卡
+   ========================================================= */
+.panel-sub{
+  margin:-2px 0 8px;
+  padding:2px 2px 0;
+  font-size:11px;
+  line-height:1.55;
+  color:#4A4A4A;
+}
+.panel-sub b{ color:#1F1F1F; }
+
+.tut-welcome-card{
+  width:min(560px, calc(100vw - 32px));
+  max-height:min(78vh, 720px);
+  display:flex;
+  flex-direction:column;
+}
+.tut-welcome-card .modal-title{
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.tut-welcome-card .modal-title > span{ flex:1 1 auto; min-width:0; }
+.tw-close{ flex:0 0 auto; min-width:26px; font-weight:700; }
+.tut-welcome-body{
+  overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+}
+.tw-lead{
+  margin:0 0 8px;
+  font-size:11.5px;
+  color:#3C3C3C;
+}
+.tw-block{
+  margin-bottom:8px;
+  padding:6px 9px;
+  background:var(--panel-sunk);
+  border:2px solid var(--line);
+  border-left:4px solid var(--gold);
+  border-radius:2px;
+}
+.tw-h{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  font-size:12px;
+  font-weight:700;
+  color:#1F1F1F;
+  margin-bottom:2px;
+}
+.tw-h > i{
+  font-style:normal;
+  flex:0 0 auto;
+  width:18px; height:18px;
+  line-height:16px;
+  text-align:center;
+  font-size:10.5px;
+  color:#5A4400;
+  background:#FFF3C4;
+  border:1px solid #C9A227;
+  border-radius:50%;
+}
+.tw-block p{
+  margin:0;
+  font-size:11.5px;
+  line-height:1.65;
+  color:#3C3C3C;
+}
+.tw-block b{ color:#111; }
+.tw-foot{
+  margin:2px 0 0;
+  font-size:11px;
+  line-height:1.6;
+  color:#5A5A5A;
+}

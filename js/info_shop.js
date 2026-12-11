@@ -1742,22 +1742,35 @@ function tutStepDefs(){
   return [
     {
       id:'s1',
-      text:'在「基础修行」分配灵力，并在「异变推图」击败第 1 关 Boss',
-      done:function(){ return gameState.incursion.bestStageEver >= 1; },
-      go:function(){
-        var v = gameState.ui.view;
-        showView((v === 'training' && gameState.incursion.bestStageEver < 1) ? 'incursion' : 'training');
-      }
+      text:'分配灵力开始修行：点顶部输入栏 <b>1/2</b> 或 <b>上限</b>，再点「基础灵弹 / 基础擦弹」旁的 <b>+</b>（进度条跑满就涨攻防）',
+      done:function(){
+        var any = false;
+        for (var i = 0; i < ALL_IDS.length; i++){ if ((gameState.training[ALL_IDS[i]].alloc | 0) > 0) any = true; }
+        return any;
+      },
+      go:function(){ showView('training'); }
     },
     {
       id:'s2',
-      text:'推至第 5 关解锁「异变轮回」，完成首次重生（×1.6 也算）',
+      text:'击败第 1 关 Boss：切到「异变推图」打掉那只毛玉，推图之旅就开始了',
+      done:function(){ return (gameState.incursion.bestStageEver | 0) >= 1; },
+      go:function(){ showView('incursion'); }
+    },
+    {
+      id:'s3',
+      text:'推到第 5 关解锁「异变轮回」：继续挂修行往前推，顺便攒首杀 EXP 与异变倍率',
+      done:function(){ return (gameState.incursion.bestStageEver | 0) >= 5; },
+      go:function(){ showView('incursion'); }
+    },
+    {
+      id:'s4',
+      text:'首次异变轮回：先推到打不动、左侧「异变倍率」攒到 <b>×2.00</b> 以上再点重生（倍率会保留到下一世）',
       done:function(){ return (gameState.rebirth.count | 0) >= 1; },
       go:function(){ showView(gameState.incursion.rebirthUnlocked ? 'rebirth' : 'incursion'); }
     },
     {
-      id:'s3',
-      text:'前往「花费经验」购买至少 1 次灵力上限 / 恢复 / 效率',
+      id:'s5',
+      text:'在经验商店消费：点左下角黄色「花费经验」，买至少 1 次能量上限或回复速度',
       done:function(){
         var q = gameState.expShop.purchased || {};
         return ((q.cap | 0) + (q.bars | 0) + (q.power | 0)) >= 1;
@@ -1768,10 +1781,10 @@ function tutStepDefs(){
       }
     },
     {
-      id:'s4',
-      text:'推至第 10 关进入「幻想乡冒险」，拿到装备并穿戴或合并',
+      id:'s6',
+      text:'冒险刷宝与装备合并（第 10 关解锁）：去「幻想乡冒险」刷怪（打不过点「安全区」回血），再到「物品栏」把两件同名装备拖到一起合并',
       done:function(){
-        if (gameState.incursion.bestStageEver < 10) return false;
+        if ((gameState.incursion.bestStageEver | 0) < 10) return false;
         var inv = gameState.inventory;
         for (var i = 0; i < EQUIP_SLOT_IDS.length; i++){
           if (inv.equipped[EQUIP_SLOT_IDS[i]]) return true;
@@ -1786,7 +1799,7 @@ function tutStepDefs(){
         return false;
       },
       go:function(){
-        if (gameState.incursion.bestStageEver < 10){ showView('incursion'); return; }
+        if ((gameState.incursion.bestStageEver | 0) < 10){ showView('incursion'); return; }
         var any = false;
         for (var c in gameState.collection) if ((gameState.collection[c] | 0) >= 1) any = true;
         showView(any ? 'inventory' : 'adventure');
@@ -1827,7 +1840,7 @@ function buildTutChecklist(){
     row.innerHTML =
       '<span class="tut-box"></span>' +
       '<span class="tut-text">' + (idx + 1) + '. ' + step.text + '</span>' +
-      '<button class="btn btn-mini tut-go" data-tut-go="' + step.id + '">前往</button>';
+      '<button class="btn btn-mini tut-go" data-tut-go="' + step.id + '">去看看</button>';
     body.appendChild(row);
   });
 
@@ -1872,7 +1885,7 @@ function refreshTutorial(){
     st.checklistDismissed = true;
   }
 
-  /* 4 步首次全完成：短暂变绿 + 提示 + 收起 */
+  /* 6 步首次全完成：短暂变绿 + 提示 + 收起 */
   if (!st.checklistDismissed && done >= total){
     var title = E('tut-title');
     if (title){
@@ -1929,6 +1942,41 @@ function refreshTutorial(){
   }
 
   refreshTutBanner();
+  refreshWelcome();
+}
+
+/* ---------- 模块一之二：首次游玩欢迎卡 ---------- */
+function welcomeShouldShow(){
+  var st = tutState();
+  if (st.welcomeDismissed) return false;
+  var best = gameState.incursion.bestStageEver | 0;
+  var reb = gameState.rebirth.count | 0;
+  return best <= 1 && reb === 0;
+}
+
+function refreshWelcome(){
+  var box = E('tut-welcome');
+  if (!box) return;
+  if (box.hidden && welcomeShouldShow()) box.hidden = false;
+}
+
+function openWelcome(){
+  var box = E('tut-welcome');
+  if (!box) return;
+  box.hidden = false;
+  closeHelp();
+  var more = E('m-more');
+  if (more) more.hidden = true;
+}
+
+function closeWelcome(){
+  var box = E('tut-welcome');
+  if (box) box.hidden = true;
+  var st = tutState();
+  if (!st.welcomeDismissed){
+    st.welcomeDismissed = true;
+    saveGame(true);
+  }
 }
 
 /* ---------- 模块二：关键节点解锁横幅 ---------- */

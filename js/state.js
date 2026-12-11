@@ -524,7 +524,8 @@ function defaultState(){
 
     /* —— 新手引导状态（跨重生与挑战保留，仅硬重置清空） —— */
     tutorial: {
-      checklistDismissed: false,   // 点过 [不再显示] 或 4 步毕业
+      welcomeDismissed: false,     // 首次游玩欢迎卡是否已关掉（老档迁移时自动置 true）
+      checklistDismissed: false,   // 点过 [不再显示] 或 6 步毕业
       checklistCollapsed: false,   // 折叠清单（只剩顶部一行）
       checklistManual: false,      // 玩家在设置里主动「重新显示」过（优先于兜底隐藏）
       seenUnlockTips: {}           // 已读的关键节点横幅 key -> true
@@ -1316,6 +1317,7 @@ function sanitize(raw){
   var hasTut = !!(raw.tutorial && typeof raw.tutorial === 'object');
   var tutSrc = hasTut ? raw.tutorial : {};
   s.tutorial = {
+    welcomeDismissed: tutSrc.welcomeDismissed === true,
     checklistDismissed: tutSrc.checklistDismissed === true,
     checklistCollapsed: tutSrc.checklistCollapsed === true,
     checklistManual: tutSrc.checklistManual === true,
@@ -1326,6 +1328,11 @@ function sanitize(raw){
       if (tutSrc.seenUnlockTips[tk] === true) s.tutorial.seenUnlockTips[tk] = true;
     }
   }
+
+  /* 老玩家（25 关以上 / 已重生过）：欢迎卡与前期清单都不打扰 */
+  var tutBest = (s.incursion && s.incursion.bestStageEver) | 0;
+  var tutReb = (s.rebirth && s.rebirth.count) | 0;
+  if (tutBest >= 25 || tutReb >= 1) s.tutorial.welcomeDismissed = true;
 
   /* 首次升级到 v0.5.8 的老档：跳过清单，并把已达成的解锁横幅全部预标已读 */
   if (!hasTut && (s.incursion.bestStageEver >= 15 || (s.rebirth.count | 0) >= 1)){
