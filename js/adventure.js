@@ -472,7 +472,6 @@ function skillReady(id){
 
 function useSkill(id){
   var a = gameState.adventure;
-  var st = adventureStats();
   var sk = null;
   for (var i = 0; i < ADV_SKILLS.length; i++) if (ADV_SKILLS[i].id === id) sk = ADV_SKILLS[i];
   if (!sk) return false;
@@ -482,6 +481,7 @@ function useSkill(id){
   if (!skillReady(id)) return false;
   if (!a.monster && (sk.kind === 'dmg' || sk.kind === 'charge')) return false;
 
+  var st = adventureStats();
   if (sk.kind === 'dmg'){
     var tough = a.monster.toughness || 0;
     if (sk.pierce) tough = tough * (1 - sk.pierce);   // 破防穿刺：无视部分韧性
@@ -754,18 +754,14 @@ function stepAdventure(dt){
   a.atkCd -= dt;
   if (a.atkCd <= 0){
     if (a.idle){
-      var acted = false;
-      /* 智能优先级：回复 → 格挡 → 蓄力 → 终极/强力/破防 → 普攻 */
-      if (skillReady('heal') && a.hp < st.maxHp * 0.60) acted = useSkill('heal');
-      else if (skillReady('guard') && a.hp < st.maxHp * 0.45) acted = useSkill('guard');
-      else if (!a.charge && skillReady('charge')) acted = useSkill('charge');
-      else if (a.charge && skillReady('final')) acted = useSkill('final');
-      else if (a.charge && skillReady('strong')) acted = useSkill('strong');
-      else if (a.charge && skillReady('pierce')) acted = useSkill('pierce');
-      else if (skillReady('final')) acted = useSkill('final');
-      else if (skillReady('strong')) acted = useSkill('strong');
-      else if (skillReady('pierce')) acted = useSkill('pierce');
-      else if (skillReady('basic')) acted = useSkill('basic');
+      /* 技能未解锁或仍在冷却时，继续尝试下一项。 */
+      var acted = (a.hp < st.maxHp * 0.60 && useSkill('heal')) ||
+                  (a.hp < st.maxHp * 0.45 && useSkill('guard')) ||
+                  (!a.charge && useSkill('charge')) ||
+                  useSkill('final') ||
+                  useSkill('strong') ||
+                  useSkill('pierce') ||
+                  useSkill('basic');
       if (!acted) a.atkCd = 0.2;
     } else {
       a.atkCd = 0.2;

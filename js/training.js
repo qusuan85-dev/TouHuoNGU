@@ -834,11 +834,8 @@ function renderQuickCustom(){
   var html = '';
   for (var i = 0; i < 4; i++){
     var v = Math.max(1, Math.floor(arr[i] || DEFAULT_CUSTOM_INPUTS[i]));
-    html += '<span class="qc-wrap">' +
-              '<button class="btn btn-mini qc" data-custom="' + i + '"' +
-                ' title="左键填入 ' + v + ' · 右键修改">' + v + '</button>' +
-              '<button class="btn btn-mini qc-edit" data-custom-edit="' + i + '" title="修改这个数字">改</button>' +
-            '</span>';
+    html += '<button class="btn btn-mini qc" data-custom="' + i + '"' +
+              ' title="左键填入 ' + v + ' · 右键修改预设">' + v + '</button>';
   }
   host.innerHTML = html;
 }
@@ -872,6 +869,14 @@ function editCustomInput(i){
 function buildQuickBar(){
   var host = document.querySelector('.quickbar');
   if (!host) return;
+
+  /* 右键直接改预设（不再需要按钮上的「改」字贴纸） */
+  host.addEventListener('contextmenu', function(ev){
+    var cq = ev.target.closest('button[data-custom]');
+    if (!cq) return;
+    ev.preventDefault();
+    editCustomInput(parseInt(cq.dataset.custom, 10) || 0);
+  });
 
   host.addEventListener('click', function(ev){
     var cq = ev.target.closest('button[data-custom]');
@@ -1739,6 +1744,37 @@ function fillAllTraining(){
   }
 }
 
+var MS_ITEMS = null;
+
+/** 全部里程碑弹窗 */
+function openMilestoneModal(){
+  var box = E('milestone-modal');
+  var list = E('milestone-modal-list');
+  if (!box || !list) return;
+  if (MS_ITEMS){
+    var inc = gameState.incursion;
+    var html = '';
+    for (var i = 0; i < MS_ITEMS.length; i++){
+      var it = MS_ITEMS[i];
+      var stageOk = inc.bestStageEver >= it.n;
+      var extraOk = it.need ? !!it.need() : true;
+      var on = stageOk && extraOk;
+      var lack = (!on && stageOk && !extraOk && it.needText) ? ('（' + it.needText + '）') : '';
+      html += '<div class="ms-row' + (on ? ' on' : '') + '">' +
+                '<span class="ms-dot"></span>' +
+                '<span>第 ' + it.n + ' 关 → ' + it.label + lack + '</span>' +
+              '</div>';
+    }
+    list.innerHTML = html;
+  }
+  box.hidden = false;
+}
+
+function closeMilestoneModal(){
+  var box = E('milestone-modal');
+  if (box) box.hidden = true;
+}
+
 /* ---------- 左栏：异变推图信息块 ---------- */
 function updateIncursionInfo(){
   var inc = gameState.incursion;
@@ -1795,18 +1831,31 @@ function updateIncursionInfo(){
       { n:166, label:'梦殿大祀庙地图' },
       { n:175, label:'神灵庙篇通关 · 7 号泰坦' }
     ];
-    var html = '';
+    MS_ITEMS = items;
+    var done = 0, curLabel = null, nextList = [];
     for (var i = 0; i < items.length; i++){
       var stageOk = inc.bestStageEver >= items[i].n;
       var extraOk = items[i].need ? !!items[i].need() : true;
       var on = stageOk && extraOk;
-      var tag = items[i].preview ? ('（' + items[i].preview + '）') : '';
-      var lack = (!on && stageOk && !extraOk && items[i].needText) ? ('（' + items[i].needText + '）') : '';
-      html += '<div class="ms-row' + (on ? ' on' : '') + (items[i].preview ? ' preview' : '') + '">' +
-                '<span class="ms-dot"></span>' +
-                '<span>第 ' + items[i].n + ' 关' + tag + ' → ' + items[i].label + lack + '</span>' +
-              '</div>';
+      if (on){ done++; curLabel = items[i]; }
+      else if (nextList.length < 2) nextList.push({ item: items[i], stageOk: stageOk, extraOk: extraOk });
     }
+
+    var html = '<div class="ms-compact-top">已解锁 <b>' + done + '</b> / ' + items.length + ' 个里程碑</div>';
+    html += curLabel
+      ? ('<div class="ms-row on"><span class="ms-dot"></span><span>当前：第 ' + curLabel.n + ' 关 → ' + curLabel.label + '</span></div>')
+      : ('<div class="ms-row"><span class="ms-dot"></span><span>当前：还没有达成任何里程碑</span></div>');
+
+    for (var q = 0; q < nextList.length; q++){
+      var e = nextList[q], it = e.item;
+      var lack = (!e.stageOk) ? ('还差 ' + (it.n - inc.bestStageEver) + ' 关')
+               : (e.stageOk && !e.extraOk && it.needText ? ('（' + it.needText + '）') : '');
+      html += '<div class="ms-row next"><span class="ms-dot"></span><span>接下来：第 ' + it.n + ' 关 → ' + it.label + ' · ' + lack + '</span></div>';
+    }
+
+    html += '<button class="btn btn-mini ms-all" id="btn-ms-all">查看全部里程碑</button>';
     host.innerHTML = html;
+    var allBtn = host.querySelector('#btn-ms-all');
+    if (allBtn) allBtn.onclick = openMilestoneModal;
   }
 }

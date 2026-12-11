@@ -2120,7 +2120,7 @@ function buildHelpButtons(){
       btn.className = 'btn btn-mini btn-help';
       btn.setAttribute('data-help', id);
       btn.title = '这一页怎么玩';
-      btn.textContent = '?';
+      btn.textContent = '该怎么做？';
       title.appendChild(btn);
     }
   }
@@ -2132,7 +2132,7 @@ function buildHelpButtons(){
     b2.className = 'btn btn-mini btn-help';
     b2.setAttribute('data-help', 'training');
     b2.title = '这一页怎么玩';
-    b2.textContent = '?';
+    b2.textContent = '该怎么做？';
     tt.appendChild(b2);
   }
 
@@ -2145,7 +2145,7 @@ function buildHelpButtons(){
       b3.className = 'btn btn-mini btn-help';
       b3.setAttribute('data-help', 'challenge');
       b3.title = '挑战模式怎么玩';
-      b3.textContent = '?';
+      b3.textContent = '该怎么做？';
       chTitle.appendChild(b3);
     }
   }
@@ -2160,7 +2160,7 @@ function buildHelpButtons(){
       b4.className = 'btn btn-mini btn-help';
       b4.setAttribute('data-help', 'pit');
       b4.title = '赛钱箱怎么玩';
-      b4.textContent = '?';
+      b4.textContent = '该怎么做？';
       cards[ci].appendChild(b4);
     }
   }

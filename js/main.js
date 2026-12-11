@@ -182,15 +182,17 @@ function buildNav(){
   host.innerHTML = '';
   navDotRefs = [];
 
-  NAV_ITEMS.forEach(function(item){
-    var locked = isNavLocked(item.id);
+  function makeNavNode(item, locked){
     var node = document.createElement('div');
     node.className = 'nav-item' + (locked ? ' locked' : '');
     node.dataset.id = item.id;
     node.setAttribute('data-tip', 'nav');
     node.setAttribute('data-tip-key', item.id);
+    /* 未解锁不再显示第二行小字：悬停看 tooltip、点击弹提示 */
+    if (locked && item.hint) node.title = item.hint;
 
     var label = document.createElement('span');
+    label.className = 'nav-label';
     label.textContent = item.label;
     node.appendChild(label);
 
@@ -200,13 +202,6 @@ function buildNav(){
     node.appendChild(dot);
     navDotRefs.push({ id: item.id, dot: dot });
 
-    if (locked){
-      var tag = document.createElement('span');
-      tag.className = 'nav-tag';
-      tag.textContent = '未解锁';
-      node.appendChild(tag);
-    }
-
     node.addEventListener('click', function(){
       if (isNavLocked(item.id)){
         toast(item.hint ? item.hint : '尚未解锁');
@@ -214,9 +209,25 @@ function buildNav(){
       }
       showView(item.id);
     });
+    return node;
+  }
 
-    host.appendChild(node);
+  /* 上方已解锁，下方未解锁，中间一条深灰标题条 */
+  var openList = [], lockedList = [];
+  NAV_ITEMS.forEach(function(item){
+    if (isNavLocked(item.id)) lockedList.push(item);
+    else openList.push(item);
   });
+
+  openList.forEach(function(item){ host.appendChild(makeNavNode(item, false)); });
+
+  if (lockedList.length){
+    var sep = document.createElement('div');
+    sep.className = 'nav-sep';
+    sep.textContent = '—— 未解锁功能 ——';
+    host.appendChild(sep);
+    lockedList.forEach(function(item){ host.appendChild(makeNavNode(item, true)); });
+  }
 
   navLockSig = navLockSignature();
   applyNavActive();
@@ -1145,7 +1156,7 @@ function closeHotkeyModal(){
 }
 
 /* ---------- 全局键盘快捷键 ---------- */
-var MODAL_IDS = ['tut-welcome', 'hotkey-modal', 'offline-modal', 'challenge-win-modal', 'sellout-modal'];
+var MODAL_IDS = ['tut-welcome', 'milestone-modal', 'hotkey-modal', 'offline-modal', 'challenge-win-modal', 'sellout-modal'];
 
 /** 当前最上层的可见弹窗（没有则 null） */
 function topVisibleModal(){
@@ -1163,6 +1174,7 @@ function closeTopVisibleModal(){
   if (m.id === 'hotkey-modal') closeHotkeyModal();
   else if (m.id === 'sellout-modal' && typeof closeSelloutModal === 'function') closeSelloutModal();
   else if (m.id === 'tut-welcome' && typeof closeWelcome === 'function') closeWelcome();
+  else if (m.id === 'milestone-modal' && typeof closeMilestoneModal === 'function') closeMilestoneModal();
   else m.hidden = true;
   return true;
 }
@@ -1939,6 +1951,11 @@ function bindEvents(){
     refreshSettings(true);
     toast('存档字符串已刷新');
   });
+
+  var msClose = E('btn-ms-close');
+  if (msClose) msClose.addEventListener('click', closeMilestoneModal);
+  var msMask = E('milestone-modal');
+  if (msMask) msMask.addEventListener('click', function(ev){ if (ev.target === msMask) closeMilestoneModal(); });
 
   var chJump = E('btn-challenge-jump');
   if (chJump) chJump.addEventListener('click', function(){

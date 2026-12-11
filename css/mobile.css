@@ -856,3 +856,13 @@
 
   .reb-actions > .btn{ flex:1 1 100%; min-height:38px; }
 }
+
+
+@media (max-width: 860px){
+  .btn-help{ font-size:10px; padding:2px 7px; }
+  .nav-sep{ font-size:9.5px; margin:4px 0 3px; }
+  .nav-item.locked{ font-size:10px; min-height:24px; }
+  .ms-compact-top{ font-size:9.5px; }
+  .ms-modal-list{ max-height:52vh; }
+  .btn-dot > .dot{ width:7px; height:7px; }
+}

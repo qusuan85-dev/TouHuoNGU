@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#121114" />
 <title>幻想乡 NGU · 灵力修行</title>
 <!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
-  <link rel="stylesheet" href="css/base.css?v=0.14.0">
-  <link rel="stylesheet" href="css/panels.css?v=0.14.0">
-  <link rel="stylesheet" href="css/mobile.css?v=0.14.0">
+  <link rel="stylesheet" href="css/base.css?v=0.15.0">
+  <link rel="stylesheet" href="css/panels.css?v=0.15.0">
+  <link rel="stylesheet" href="css/mobile.css?v=0.15.0">
 </head>
 <body>
 <div class="app">
@@ -120,7 +120,7 @@
         <button class="btn btn-info-gear" id="btn-open-info-gear" title="游戏信息 → 设置与存档">⚙</button>
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
-      <div class="ver">v0.14.0 · 幻想乡 NGU</div>
+      <div class="ver">v0.15.0 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -144,9 +144,9 @@
       <button class="btn" data-preset="quarter">1/4</button>
       <button class="btn" data-preset="spareHalf">空余1/2</button>
       <span class="spacer"></span>
-      <button class="btn" id="btn-reclaim-quick" data-tip="reclaim-energy" title="回收全部修行进度里的灵力">全部回收</button>
-      <button class="btn" id="btn-reclaim-magic" data-tip="reclaim-magic" title="回收红雾仪式里已分配的魔力">回收魔力</button>
-      <button class="btn" id="btn-reclaim-faith" data-tip="reclaim-faith" title="回收奇迹研究池与隙间微调里已分配的信仰">回收信仰</button>
+      <button class="btn btn-dot" id="btn-reclaim-quick" data-tip="reclaim-energy" title="回收全部修行进度里的灵力"><i class="dot dot-green"></i>全部回收</button>
+      <button class="btn btn-dot" id="btn-reclaim-magic" data-tip="reclaim-magic" title="回收红雾仪式里已分配的魔力"><i class="dot dot-blue"></i>回收魔力</button>
+      <button class="btn btn-dot" id="btn-reclaim-faith" data-tip="reclaim-faith" title="回收奇迹研究池与隙间微调里已分配的信仰"><i class="dot dot-purple"></i>回收信仰</button>
       <button class="btn btn-mini btn-hotkey-help" id="btn-hotkeys2" title="快捷键一览">?</button>
       <button class="btn m-only m-qmore-btn" id="btn-qmore">更多▾</button>
       <div class="m-only m-qmore" id="m-qmore" hidden></div>
@@ -836,7 +836,7 @@
 
                 <div class="card">
                   <h2 class="card-title">游戏信息</h2>
-                  <div class="kv"><span>版本</span><b>v0.14.0 轮回面板</b></div>
+                  <div class="kv"><span>版本</span><b>v0.15.0 原版神韵</b></div>
                   <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
                   <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
                   <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
@@ -1017,6 +1017,19 @@
   </div>
 </div>
 
+<!-- ============ 全部里程碑 ============ -->
+<div class="modal-mask" id="milestone-modal" hidden>
+  <div class="modal panel">
+    <div class="modal-title">
+      <span>解锁里程碑一览</span>
+      <button class="btn btn-mini" id="btn-ms-close" title="关闭">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="info-ms ms-modal-list" id="milestone-modal-list"></div>
+    </div>
+  </div>
+</div>
+
 <!-- ============ 快捷键速查 ============ -->
 <div class="modal-mask" id="hotkey-modal" hidden>
   <div class="modal panel">
@@ -1134,18 +1147,18 @@
 </div>
 
 <!-- 静态配置数据（挂载到 window.GAME_DATA） -->
-  <script src="data/core.js?v=0.14.0"></script>
-  <script src="data/stages.js?v=0.14.0"></script>
-  <script src="data/adventure.js?v=0.14.0"></script>
-  <script src="data/systems.js?v=0.14.0"></script>
+  <script src="data/core.js?v=0.15.0"></script>
+  <script src="data/stages.js?v=0.15.0"></script>
+  <script src="data/adventure.js?v=0.15.0"></script>
+  <script src="data/systems.js?v=0.15.0"></script>
 
   <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
-  <script src="js/state.js?v=0.14.0"></script>
-  <script src="js/formulas.js?v=0.14.0"></script>
-  <script src="js/training.js?v=0.14.0"></script>
-  <script src="js/adventure.js?v=0.14.0"></script>
-  <script src="js/systems.js?v=0.14.0"></script>
-  <script src="js/info_shop.js?v=0.14.0"></script>
-  <script src="js/main.js?v=0.14.0"></script>
+  <script src="js/state.js?v=0.15.0"></script>
+  <script src="js/formulas.js?v=0.15.0"></script>
+  <script src="js/training.js?v=0.15.0"></script>
+  <script src="js/adventure.js?v=0.15.0"></script>
+  <script src="js/systems.js?v=0.15.0"></script>
+  <script src="js/info_shop.js?v=0.15.0"></script>
+  <script src="js/main.js?v=0.15.0"></script>
 </body>
 </html>
