@@ -347,6 +347,9 @@ function defaultState(){
       elapsed: 0         // 本轮已持续秒数
     },
 
+    /* —— 首次导出备份奖励（每份存档一次，跨重生永久） —— */
+    firstExportRewarded: false,
+
     /* —— 经验 —— */
     exp: {
       current: 0,
@@ -766,6 +769,27 @@ function b64decode(b64){
   var bytes = new Uint8Array(bin.length);
   for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new TextDecoder().decode(bytes);
+}
+
+/** 首次导出存档：一次性 +100 AP / +5 EXP，并解锁「未雨绸缪」 */
+function grantFirstExportReward(){
+  if (gameState.firstExportRewarded) return false;
+  gameState.firstExportRewarded = true;
+
+  if (!gameState.sellout || typeof gameState.sellout !== 'object') gameState.sellout = { ap: 0, bought: {} };
+  gameState.sellout.ap = (gameState.sellout.ap | 0) + 100;
+
+  if (!gameState.exp || typeof gameState.exp !== 'object') gameState.exp = { current: 0, total: 0 };
+  gameState.exp.current = (gameState.exp.current || 0) + 5;
+  gameState.exp.total = (gameState.exp.total || 0) + 5;
+
+  if (typeof checkAchievements === 'function') checkAchievements(true);
+  if (typeof pushLog === 'function') pushLog('首次导出存档备份：+100 AP · +5 EXP（成就「未雨绸缪」已解锁）', 'good');
+  if (typeof toast === 'function') toast('🎉 首次备份奖励：+100 AP · +5 EXP');
+  if (typeof syncFirstExportUI === 'function') syncFirstExportUI();
+  if (typeof updateUI === 'function') updateUI();
+  saveGame(true);
+  return true;
 }
 
 function encodeSave(state){
@@ -1218,6 +1242,9 @@ function sanitize(raw){
       s.inventory.loadoutNames[lni] = nn.trim().slice(0, 12);
     }
   }
+
+  /* —— 首次导出备份奖励标记 —— */
+  s.firstExportRewarded = raw.firstExportRewarded === true;
 
   /* —— 小神灵挂件：8 项补零，槽位只保留合法 id 且不超上限 —— */
   if (!raw.macguffins || typeof raw.macguffins !== 'object') raw.macguffins = {};

@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#121114" />
 <title>幻想乡 NGU · 灵力修行</title>
 <!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
-  <link rel="stylesheet" href="css/base.css?v=0.12.3">
-  <link rel="stylesheet" href="css/panels.css?v=0.12.3">
-  <link rel="stylesheet" href="css/mobile.css?v=0.12.3">
+  <link rel="stylesheet" href="css/base.css?v=0.13.0">
+  <link rel="stylesheet" href="css/panels.css?v=0.13.0">
+  <link rel="stylesheet" href="css/mobile.css?v=0.13.0">
 </head>
 <body>
 <div class="app">
@@ -120,7 +120,7 @@
         <button class="btn btn-info-gear" id="btn-open-info-gear" title="游戏信息 → 设置与存档">⚙</button>
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
-      <div class="ver">v0.12.3 · 幻想乡 NGU</div>
+      <div class="ver">v0.13.0 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -781,7 +781,7 @@
 
             <!-- 成就 -->
             <div class="info-page" id="info-page-ach" hidden>
-              <div class="info-sub">成就进度 <b id="ach-count2">0 / 30</b> · <b id="ach-bonus2">+0.0% EXP · +0.0% 掉率</b></div>
+              <div class="info-sub">成就进度 <b id="ach-count2">0 / 31</b> · <b id="ach-bonus2">+0.0% EXP · +0.0% 掉率</b></div>
               <div id="ach-list-panel">
                 <div class="ngu-note">每解锁 1 个成就，永久提供 <b>EXP 获取 +1.5%</b> 与 <b>冒险掉率 +1.0%</b>——重生绝不重置，读档时会自动补发已达成的成就。</div>
                 <div class="ach-grid" id="ach-grid"></div>
@@ -802,6 +802,9 @@
 
             <!-- 设置与存档 -->
             <div class="info-page" id="info-page-settings" hidden>
+              <div class="export-warn">
+                ⚠ 本地缓存随时可能因清理浏览器而清空，请养成定期导出存档的习惯！进度只存在这台设备的浏览器里，换设备不会自动同步。
+              </div>
               <div class="grid2">
                 <div class="card">
                   <h2 class="card-title">存档</h2>
@@ -811,12 +814,17 @@
                   <div class="row-actions">
                     <button class="btn" id="btn-save">立即保存</button>
                     <button class="btn" id="btn-export">导出并复制</button>
+                    <button class="btn" id="btn-download-save">下载存档文件</button>
+                  </div>
+                  <div class="first-export-row">
+                    <span class="first-export-badge" id="first-export-badge">首次导出送 100 AP + 5 EXP</span>
+                    <span class="first-export-done" id="first-export-done" hidden>✓ 已完成首次备份（+100 AP · +5 EXP）</span>
                   </div>
                 </div>
 
                 <div class="card">
                   <h2 class="card-title">游戏信息</h2>
-                  <div class="kv"><span>版本</span><b>v0.12.3 审查修复</b></div>
+                  <div class="kv"><span>版本</span><b>v0.13.0 备份奖励</b></div>
                   <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
                   <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
                   <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
@@ -983,9 +991,15 @@
         <p>用打 Boss 和重生赚到的 EXP 点击左下角「花费经验」，优先买能量上限和回复速度，滚起雪球。</p>
       </div>
 
+      <div class="tw-block warn">
+        <div class="tw-h"><i>⑤</i>一定要定期备份存档！</div>
+        <p>本游戏进度保存在当前浏览器<strong>本地缓存</strong>中，清理缓存、重装系统或更换设备都会<strong>直接丢档</strong>！记得隔几天就点左下角「载入/导出」把存档备份出来（首次导出存档还会送一次性 <b>100 AP + 5 EXP</b> 奖励！）。</p>
+      </div>
+
       <p class="tw-foot">卡住了？随时点各面板右上角的 <b>[?]</b> 看说明，或去「游戏信息 → 游戏玩法」翻这份指南。</p>
     </div>
-    <div class="modal-actions">
+    <div class="modal-actions tw-actions">
+      <button class="btn" id="btn-welcome-export">顺手去导出备份</button>
       <button class="btn btn-gold" id="btn-welcome-ok">我明白了，开始挂机</button>
     </div>
   </div>
@@ -1108,18 +1122,18 @@
 </div>
 
 <!-- 静态配置数据（挂载到 window.GAME_DATA） -->
-  <script src="data/core.js?v=0.12.3"></script>
-  <script src="data/stages.js?v=0.12.3"></script>
-  <script src="data/adventure.js?v=0.12.3"></script>
-  <script src="data/systems.js?v=0.12.3"></script>
+  <script src="data/core.js?v=0.13.0"></script>
+  <script src="data/stages.js?v=0.13.0"></script>
+  <script src="data/adventure.js?v=0.13.0"></script>
+  <script src="data/systems.js?v=0.13.0"></script>
 
   <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
-  <script src="js/state.js?v=0.12.3"></script>
-  <script src="js/formulas.js?v=0.12.3"></script>
-  <script src="js/training.js?v=0.12.3"></script>
-  <script src="js/adventure.js?v=0.12.3"></script>
-  <script src="js/systems.js?v=0.12.3"></script>
-  <script src="js/info_shop.js?v=0.12.3"></script>
-  <script src="js/main.js?v=0.12.3"></script>
+  <script src="js/state.js?v=0.13.0"></script>
+  <script src="js/formulas.js?v=0.13.0"></script>
+  <script src="js/training.js?v=0.13.0"></script>
+  <script src="js/adventure.js?v=0.13.0"></script>
+  <script src="js/systems.js?v=0.13.0"></script>
+  <script src="js/info_shop.js?v=0.13.0"></script>
+  <script src="js/main.js?v=0.13.0"></script>
 </body>
 </html>

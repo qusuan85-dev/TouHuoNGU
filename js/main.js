@@ -1254,6 +1254,28 @@ function bindGlobalHotkeys(){
   bindAllocRightClick();
 }
 
+/** 把 Base64 存档下载成 txt 文件（file:// 下同样可用） */
+function downloadSaveFile(str){
+  try {
+    function p2(v){ return (v < 10 ? '0' : '') + v; }
+    var d = new Date();
+    var name = 'gensokyo-ngu-' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) +
+               '-' + p2(d.getHours()) + p2(d.getMinutes()) + '.txt';
+    var blob = new Blob([str], { type: 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 2000);
+    toast('存档文件已下载：' + name);
+  } catch (e){
+    toast('下载失败，请改用「导出并复制」');
+  }
+}
+
 function bindEvents(){
 
   /* —— NGU 标签切换 —— */
@@ -1491,6 +1513,16 @@ function bindEvents(){
   if (wOk) wOk.addEventListener('click', function(){
     closeWelcome();
     toast('祝你挂机愉快：先把灵力投进「基础修行」吧');
+  });
+  var wExport = E('btn-welcome-export');
+  if (wExport) wExport.addEventListener('click', function(){
+    closeWelcome();
+    showView('settings');
+    switchInfoPage('settings');
+    updateUI();
+    var box = E('exportBox');
+    if (box) box.scrollIntoView({ block:'center' });
+    toast('记得把存档字符串完整复制走');
   });
   var wRe = E('btn-welcome-reopen');
   if (wRe) wRe.addEventListener('click', openWelcome);
@@ -1886,11 +1918,20 @@ function bindEvents(){
 
   E('btn-export').addEventListener('click', function(){
     refreshSettings(true);
+    if (grantFirstExportReward()) refreshSettings(true);   // 奖励会改档，重新生成一次串
     copyText(E('exportBox').value, '存档已生成并复制');
+  });
+
+  var dlBtn = E('btn-download-save');
+  if (dlBtn) dlBtn.addEventListener('click', function(){
+    refreshSettings(true);
+    if (grantFirstExportReward()) refreshSettings(true);
+    downloadSaveFile(E('exportBox').value);
   });
 
   E('btn-copy').addEventListener('click', function(){
     refreshSettings(true);   // 导出串现在是节流生成的，复制前强制刷新一次
+    if (grantFirstExportReward()) refreshSettings(true);
     copyText(E('exportBox').value, '已复制到剪贴板');
   });
 

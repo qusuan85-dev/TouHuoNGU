@@ -1752,3 +1752,61 @@
   border-left:4px solid var(--gold);
   border-radius:2px;
 }
+
+
+/* =========================================================
+   v0.13.0 备份提醒 / 首次导出奖励
+   ========================================================= */
+.export-warn{
+  margin-bottom:10px;
+  padding:7px 10px;
+  font-size:11.5px;
+  line-height:1.55;
+  color:#6B2B21;
+  background:#FBE9E7;
+  border:2px solid #C0392B;
+  border-radius:2px;
+  font-weight:700;
+}
+.first-export-row{ margin-top:6px; }
+.first-export-badge{
+  display:inline-block;
+  padding:2px 7px;
+  font-size:10.5px;
+  font-weight:700;
+  color:#5A4400;
+  background:#FFF3C4;
+  border:1px solid #C9A227;
+  border-radius:2px;
+  animation: fePulse 1.6s ease-in-out infinite;
+}
+.first-export-done{
+  display:inline-block;
+  padding:2px 7px;
+  font-size:10.5px;
+  color:#2C6B34;
+  background:#E8F3E1;
+  border:1px solid #4E7A3A;
+  border-radius:2px;
+}
+@keyframes fePulse{
+  0%, 100%{ transform:scale(1); }
+  50%{ transform:scale(1.04); }
+}
+.tw-block.warn{
+  background:#FDF3E3;
+  border-color:#C9A227;
+  border-left-color:#C0392B;
+}
+.tw-block.warn .tw-h > i{
+  color:#7A1F16;
+  background:#FBE0DC;
+  border-color:#C0392B;
+}
+.tw-block.warn strong{ color:#8E2A1E; }
+.tw-actions{
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+  justify-content:flex-end;
+}

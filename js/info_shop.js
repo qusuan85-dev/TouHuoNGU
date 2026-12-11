@@ -1481,7 +1481,8 @@ var ACH_CHECKS = {
   atk100m: function(){ return getTotals().atk >= 100000000; },
   stage125: function(){ return (gameState.incursion.bestStageEver | 0) >= 125; },
   stage150: function(){ return (gameState.incursion.bestStageEver | 0) >= 150; },
-  stage175: function(){ return (gameState.incursion.bestStageEver | 0) >= 175; }
+  stage175: function(){ return (gameState.incursion.bestStageEver | 0) >= 175; },
+  backup: function(){ return gameState.firstExportRewarded === true; }
 };
 
 /** 检查所有成就；silent=true 时不弹提示（读旧档补发用） */
@@ -1543,6 +1544,14 @@ var achCheckAt = 0;
 
 
 var ACH_REFS = null;
+
+/** 首次导出徽章：领过就隐藏 */
+function syncFirstExportUI(){
+  var badge = E('first-export-badge');
+  if (badge) badge.hidden = gameState.firstExportRewarded === true;
+  var tip = E('first-export-done');
+  if (tip) tip.hidden = gameState.firstExportRewarded !== true;
+}
 
 function buildAchievementsUI(){
   var host = E('ach-grid');

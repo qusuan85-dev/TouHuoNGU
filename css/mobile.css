@@ -822,3 +822,11 @@
 @media (max-width: 860px){
   .adv-drop-line{ font-size:10.5px; line-height:1.55; }
 }
+
+
+@media (max-width: 860px){
+  .export-warn{ font-size:10.5px; padding:6px 8px; }
+  .first-export-badge, .first-export-done{ font-size:10px; }
+  .tw-actions{ flex-direction:column-reverse; }
+  .tw-actions .btn{ width:100%; min-height:38px; }
+}
