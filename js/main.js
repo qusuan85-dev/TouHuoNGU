@@ -58,12 +58,43 @@ function reconcileAway(seconds){
   return applied;
 }
 
-/** 追赶播报：战报里记一行，够长才额外弹个小提示（绝不弹离线大窗） */
-function flashCatchUp(seconds){
-  if (!(seconds >= CATCHUP_LOG_MIN)) return;
-  var text = '后台挂机追赶完成：已补算 ' + durStr(seconds) + ' 进度';
+/* 追赶播报（v0.20.6）——
+   被节流的页面会连着抖出好几段小补算，一条条往战报里塞会把战斗记录顶没。
+   这里把同一段后台期间的所有补算累计起来，等这阵抖动停下来（1.2 秒没有新的）
+   且页面已经可见时，才合并成一条「已补算 X」。 */
+var CATCHUP_FLUSH_MS = 1200;
+var catchUpPending = 0;
+var catchUpTimer = null;
+
+function scheduleCatchUpFlush(){
+  if (catchUpTimer) clearTimeout(catchUpTimer);
+  catchUpTimer = setTimeout(flushCatchUp, CATCHUP_FLUSH_MS);
+}
+
+function flushCatchUp(){
+  catchUpTimer = null;
+  if (!(catchUpPending > 0)) return;
+
+  /* 还在后台：先攒着，等回前台再报，免得夜里每抖一次就写一条 */
+  if (typeof document !== 'undefined' && document.hidden){
+    scheduleCatchUpFlush();
+    return;
+  }
+
+  var sec = catchUpPending;
+  catchUpPending = 0;
+  if (sec < CATCHUP_LOG_MIN) return;
+
+  var text = '后台挂机追赶完成：已补算 ' + durStr(sec) + ' 进度';
   pushLog(text, 'good');
   toast(text);
+}
+
+/** 追赶播报：只累计，合并成一条（够长才写战报 + 弹小提示） */
+function flashCatchUp(seconds){
+  if (!(seconds > 0)) return;
+  catchUpPending += seconds;
+  scheduleCatchUpFlush();
 }
 
 function loop(){
