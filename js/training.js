@@ -491,30 +491,28 @@ function rebirthTimeFactor(minutes){
 }
 
 /**
- * 新手加速（v0.13.1）
- * 只作用于 5～24 关：25 关及以上完全不生效，中后期曲线一个数字都不变；
- * 前 5 分钟（时间系数 = 0）同样完全不生效，秒重生防刷机制不受影响。
+ * 新手倍率系数 λ(关数)（v0.13.2）
  *
- * 形态 = 基础增益 × (1 + 24 × 关卡权重 × 时间权重)，再对「额外部分」封顶，
- * 保证倍率随挂机时间单调递增（不会出现挂到 58 分钟反而比 57 分钟低的情况）。
- * 时间权重：10 分钟 1.0 → 20 分钟 0.55 → 30 分钟 0.35 → 60 分钟 0.20。
+ * 公式：mult = 1 + 基础增益 × 时间系数 × 共鸣 × (1 + λ)
+ * - 25 关及以上 λ = 0 → 中后期曲线一个数字都不变（连乘 1 不改精度）
+ * - 时间系数 ≤5 分钟为 0 → 秒重生依旧恒 ×1.00，防刷分不受影响
+ * - λ 随关数单调递减到 0，因此【任意同一时间点】都严格满足
+ *   第 5 关 < 第 8 关 < 第 10 关 < 第 15 关 < 第 20 关 < 第 25 关，不存在倒挂
+ *
+ * λ 的五个锚点由「30 分钟」的目标手感反解得到：
+ * 5 关 ×1.225 / 10 关 ×1.326 / 15 关 ×1.404 / 20 关 ×1.447 → 25 关原值 ×1.4854
  */
-function newbieTimeWeight(minutes){
-  var t = Math.max(0, minutes - 5);
-  if (t <= 5) return t / 5;                                    // 5→10 分：0 → 1
-  if (t <= 15) return 1 - (t - 5) / 10 * 0.45;                 // 10→20 分：1 → 0.55
-  if (t <= 25) return 0.55 - (t - 15) / 10 * 0.20;             // 20→30 分：0.55 → 0.35
-  return Math.max(0.20, 0.35 - (t - 25) / 30 * 0.15);          // 30→60 分：0.35 → 0.20
-}
-
-/** 新手加速带来的额外倍率增量（不是倍率本身，直接加到 1 + 基础增益 上） */
-function rebirthNewbieGain(best, minutes){
+function newbieLambda(best){
   if (best < 5 || best >= 25) return 0;
-  var stageW = Math.pow(Math.max(0, 25 - best) / 20, 1.15);    // 5 关 1.0 → 10 关 0.69 → 20 关 0.19 → 25 关 0
-  var boost = 1 + 24 * stageW * newbieTimeWeight(minutes);
-  var base = 0.08 * Math.pow(best, 1.05) * rebirthTimeFactor(minutes);
-  var cap = 0.9 * stageW;                                      // 额外增益封顶：既防低关挂满 60 分钟暴走，也让 8→25 关过渡不至于大幅倒挂
-  return Math.min(base * (boost - 1), cap);
+  var P = [[5, 1.51], [10, 0.752], [15, 0.419], [20, 0.164], [25, 0]];
+  for (var i = 0; i < P.length - 1; i++){
+    if (best <= P[i + 1][0]){
+      var span = P[i + 1][0] - P[i][0];
+      var r = span > 0 ? (best - P[i][0]) / span : 0;
+      return P[i][1] + (P[i + 1][1] - P[i][1]) * r;
+    }
+  }
+  return 0;
 }
 
 function rebirthMult(){
@@ -525,7 +523,8 @@ function rebirthMult(){
   var reso = 1 + nguEffects().resonatePct / 100;   // 异变共鸣 NGU
   /* 共鸣必须乘在时间系数「内部」：tf = 0（前 5 分钟）时无论共鸣多高都是 ×1.00，
      否则高共鸣可以靠秒重生无限刷 Number */
-  return Math.max(1, 1 + (bossBonus * tf + rebirthNewbieGain(best, minutes)) * reso);
+  var lambda = newbieLambda(best);
+  return Math.max(1, 1 + bossBonus * tf * reso * (1 + lambda));
 }
 
 /** 轮回减耗倍率：本轮该修行项等级越高，永久能耗越低（预览与实际结算共用） */

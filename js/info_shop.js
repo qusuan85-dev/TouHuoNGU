@@ -1780,7 +1780,7 @@ function tutStepDefs(){
     },
     {
       id:'s4',
-      text:'首次异变轮回：先推到打不动、左侧「异变倍率」攒到 <b>×2.00</b> 以上再点重生（倍率会保留到下一世）',
+      text:'首次异变轮回：推到打不动、左侧「异变倍率」攒到 <b>×1.25</b> 以上（或本轮满 20~30 分钟）就可以点重生——倍率会保留到下一世，越早滚起来越划算',
       done:function(){ return (gameState.rebirth.count | 0) >= 1; },
       go:function(){ showView(gameState.incursion.rebirthUnlocked ? 'rebirth' : 'incursion'); }
     },
