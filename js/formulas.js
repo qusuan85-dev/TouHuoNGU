@@ -31,27 +31,55 @@ function trainSecRate(){
   return Math.max(0.0001, energyPowerEff() * (1 + nguEffects().trainPct / 100));
 }
 
-/** 每秒单点产出：灵力 NGU（含 NGU 速度） */
+/** 每秒单点产出：灵力 NGU（含 NGU 速度 + 经验商店 NGU 修行速度） */
 function nguSecRate(){
   return Math.max(0.0001, energyPowerEff() * (1 + nguSpeedBonus()) * diggerNguMul(false) *
-         (challengeBonus().cirnoLock ? 1 : macMul('orange')));   // ⑨ 挑战：橙欲一并屏蔽
+         (challengeBonus().cirnoLock ? 1 : macMul('orange')) * shopNguSpeedMul());   // ⑨ 挑战：橙欲一并屏蔽
 }
 
-/** 每秒单点产出：魔力 NGU（含 NGU 速度） */
+/** 每秒单点产出：魔力 NGU（含 NGU 速度 + 经验商店 NGU 修行速度） */
 function magicNguSecRate(){
   return Math.max(0.0001, magicPowerEff() * (1 + nguSpeedBonus()) * diggerNguMul(true) *
-         (challengeBonus().cirnoLock ? 1 : macMul('orange')));   // ⑨ 挑战：橙欲一并屏蔽
+         (challengeBonus().cirnoLock ? 1 : macMul('orange')) * shopNguSpeedMul());   // ⑨ 挑战：橙欲一并屏蔽
 }
 
-/** 每秒单点产出：红雾仪式 */
+/** 每秒单点产出：红雾仪式（经验商店：仪式充能 +5% / 级） */
 function ritualSecRate(){
-  return Math.max(0.0001, magicPowerEff());
+  return Math.max(0.0001, magicPowerEff() * shopRitualSpeedMul());
 }
 
 /** 单 tick 满速所需分配量：need = ceil(cost / (secRate × TICK_SEC)) */
 function tickNeed(cost, secRate){
   var perTick = Math.max(0.0001, secRate || 0) * TICK_SEC;
   return Math.max(1, Math.ceil((cost || 0) / perTick));
+}
+
+/* =========================================================
+   v0.20.5：经验商店新商品的派生加成
+   —— 只读 expShop.purchased 的等级，不往存档写任何新字段，
+      在线 / 离线 / 明细三处调的是同一个函数。
+   ========================================================= */
+function shopLootRateMul(){ return 1 + 0.05 * shopLevel('advLootRate'); }        // ×1.00 ~ ×1.50
+function shopMoneyIncomeMul(){ return 1 + 0.08 * shopLevel('moneyIncome'); }     // ×1.00 ~ ×1.64
+function shopRitualSpeedMul(){ return 1 + 0.05 * shopLevel('bloodRitualSpeed'); } // ×1.00 ~ ×1.40
+function shopNguSpeedMul(){ return 1 + 0.04 * shopLevel('nguTrainSpeed'); }       // ×1.00 ~ ×1.40
+function shopSakuraGrowMul(){ return 1 + 0.04 * shopLevel('sakuraGrowSpeed'); }    // ×1.00 ~ ×1.20
+function shopAdvRegenFlat(){ return 0.25 * shopLevel('advRegen'); }                // +0 ~ +25 HP/s
+function shopSakuraSeedFlat(){ return shopLevel('sakuraSeedYield'); }              // +0 ~ +3 颗
+function shopDiggerEffBonus(baseLv){
+  var lv = shopLevel('diggerEfficiency');
+  if (lv <= 0 || !(baseLv > 0)) return 0;
+  return Math.min(2, baseLv * 0.02 * lv);
+}
+
+/** 轮回保底在界面上的预估（不含 50% 上限裁剪，真实发放见 applyRebirthStartBonus） */
+function rebirthStartPreview(){
+  var lvE = shopLevel('rebirthEnergyStart');
+  var lvM = shopLevel('rebirthMagicStart');
+  return {
+    energy: Math.max(0, Math.min(lvE * 25, Math.floor(energyCapEff() * 0.5))),
+    magic: Math.max(0, Math.min(lvM * 20, Math.floor(magicCapEff() * 0.5)))
+  };
 }
 
 function calcUsed(){
@@ -250,7 +278,8 @@ function moneyPerSec(){
          (1 + 0.5 * Math.pow(best, 1.3)) *
          Math.pow(num, 0.22) * equipMoneyMul() * hackMul('h_money') *
          misc5Mul(3) *   // 毗沙门天的财务庇佑：赛钱 ×3.0
-         macMul('gold'); // 小神灵：金欲（赛钱 + 寻宝队）
+         macMul('gold') *     // 小神灵：金欲（赛钱 + 寻宝队）
+         shopMoneyIncomeMul(); // 经验商店：赛钱增产 +8% / 级
 }
 
 /** 每帧：怀表升级 + 赛钱积累 + 赛钱箱冷却 */
@@ -285,8 +314,12 @@ function diggerStrengthMul(){
   return e * misc5Mul(1.5) * macMul('gold');   // 小神灵：金欲同时加成寻宝队效率
 }
 
-/** 有效运行等级（效率按等级放大） */
-function diggerEffLv(id){ return diggersUnlocked() ? diggerState(id).act * diggerStrengthMul() : 0; }
+/** 有效运行等级（效率按等级放大 + 经验商店设备调校，单台最多 +2 级） */
+function diggerEffLv(id){
+  if (!diggersUnlocked()) return 0;
+  var base = diggerState(id).act * diggerStrengthMul();
+  return base + shopDiggerEffBonus(base);
+}
 
 /* —— 经济基准（对照 128 关首开产速 1e10 ~ 1e11 赛钱/秒 标定） ——
    DIGGER_GPS_REF：参考产速；DIGGER_UP_MINUTES：第 N 级上限的「分钟产值」成本；
@@ -332,13 +365,14 @@ function adventureDropModifiers(eq, ngu){
   var digger = diggerDropPct();
   var mac = macMul('rainbow');   // 小神灵：虹欲（掉率，乘算）
   var perk = selloutDropMul();
-  var factor = (1 + ngu.luckPct / 100) * (1 + (eq.dropPct + set) / 100) * perk * mac;
+  var loot = shopLootRateMul();  // 经验商店：普通装备寻宝专精（+5% / 级）
+  var factor = (1 + ngu.luckPct / 100) * (1 + (eq.dropPct + set) / 100) * perk * mac * loot;
   var points = achievement + sakura + blood + digger;   // 这些来源按「百分点」折算成倍率
   /* 纯乘算：实际掉率 = 基础掉率 × factor × (1 + points/100)，最高 100% */
   var total = factor * (1 + points / 100);
   if (!isFinite(total) || total < 0) total = 0;
   return { set: set, sakura: sakura, blood: blood, achievement: achievement, digger: digger, mac: mac,
-           perk: perk, factor: factor, points: points, total: total };
+           perk: perk, loot: loot, factor: factor, points: points, total: total };
 }
 
 /** 掉落总倍率（已含加点折算）：界面显示用 */

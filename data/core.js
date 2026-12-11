@@ -211,7 +211,7 @@
     },
     {
       /* 小神灵挂件槽 2 → 4：限购 2 次，8000 / 40000 EXP（第 153 关后出现） */
-      id:'macSlot', group:'misc', name:'小神灵挂件槽', unit:1, unitLabel:'槽', cost:8000, unlockStage:153, single:true,
+      id:'macSlot', group:'sys', name:'小神灵挂件槽', unit:1, unitLabel:'槽', cost:8000, unlockStage:153, single:true,
       maxBought:2, stepCosts:[8000, 40000],
       costOf:function(bought){ return bought <= 0 ? 8000 : 40000; },
       fmt:function(v){ return String(v); },
@@ -220,7 +220,7 @@
     },
     {
       /* 寻宝队开工槽 2 → 4：限购 2 次，4000 / 20000 EXP（第 128 关后出现） */
-      id:'diggerSlot', group:'misc', name:'寻宝队开工槽', unit:1, unitLabel:'槽', cost:4000, unlockStage:128, single:true,
+      id:'diggerSlot', group:'sys', name:'寻宝队开工槽', unit:1, unitLabel:'槽', cost:4000, unlockStage:128, single:true,
       maxBought:2, stepCosts:[4000, 20000],
       costOf:function(bought){ return bought <= 0 ? 4000 : 20000; },
       fmt:function(v){ return String(v); },
@@ -272,6 +272,116 @@
       fmt:function(v){ return fmt(v) + '%'; },
       get:function(){ return (gameState.expShop.wealthDef | 0) * 10; },
       apply:function(){ gameState.expShop.wealthDef = (gameState.expShop.wealthDef | 0) + 1; }
+    },
+
+    /* =========================================================
+       v0.20.5 新增 10 件
+       —— 全部按 expShop.purchased 的等级实时派生（apply 留空），
+          读档不会重复发放，也不往存档里写新的基础属性。
+       ========================================================= */
+    {
+      /* 轮回初始灵力保底：floor(12 × 1.55^L)，满级合计 1,719 EXP */
+      id:'rebirthEnergyStart', group:'energy', name:'轮回初始灵力保底',
+      unit:1, unitLabel:'级', unlockStage:5, maxBought:10,
+      desc:'每级：普通轮回开场 +25 灵力（满级 +250，最多到有效上限的 50%）',
+      costOf:function(bought){ return Math.floor(12 * Math.pow(1.55, bought)); },
+      fmt:function(v){ return String(Math.max(0, v | 0)); },
+      get:function(){ return shopLevel('rebirthEnergyStart'); },
+      apply:function(){ /* 派生加成：doRebirth 里按等级发放 */ }
+    },
+    {
+      /* 轮回初始魔力保底：floor(35 × 1.58^L)，满级合计 ~5,790 EXP */
+      id:'rebirthMagicStart', group:'magic', name:'轮回初始魔力保底',
+      unit:1, unitLabel:'级', unlockStage:25, maxBought:10,
+      desc:'每级：普通轮回开场 +20 魔力（满级 +200，最多到有效上限的 50%）',
+      costOf:function(bought){ return Math.floor(35 * Math.pow(1.58, bought)); },
+      fmt:function(v){ return String(Math.max(0, v | 0)); },
+      get:function(){ return shopLevel('rebirthMagicStart'); },
+      apply:function(){}
+    },
+    {
+      /* 冒险基础生命恢复：20 + 2L，100 级合计 11,900 EXP */
+      id:'advRegen', group:'adv', name:'冒险基础生命恢复',
+      unit:1, unitLabel:'级', unlockStage:10, maxBought:100,
+      desc:'每级：基础生命恢复 +0.25 / 秒（满级 +25 / 秒，装备百分比照常再乘）',
+      costOf:function(bought){ return 20 + 2 * bought; },
+      fmt:function(v){ return String(Math.max(0, v | 0)); },
+      get:function(){ return shopLevel('advRegen'); },
+      apply:function(){}
+    },
+    {
+      /* 普通装备寻宝专精：100 × 2^L，10 级合计 102,300 EXP */
+      id:'advLootRate', group:'adv', name:'普通装备寻宝专精',
+      unit:1, unitLabel:'级', unlockStage:10, maxBought:10,
+      desc:'每级：普通冒险装备掉率 +5%（线性叠加，满级 ×1.50，照样吃 100% 封顶）',
+      costOf:function(bought){ return 100 * Math.pow(2, bought); },
+      fmt:function(v){ return String(Math.max(0, v | 0)); },
+      get:function(){ return shopLevel('advLootRate'); },
+      apply:function(){}
+    },
+    {
+      /* 赛钱增产：floor(300 × 1.85^L)，8 级合计 ~48,070 EXP */
+      id:'moneyIncome', group:'adv', name:'赛钱增产',
+      unit:1, unitLabel:'级', unlockStage:55, maxBought:8,
+      desc:'每级：怀表每秒赛钱 +8%（满级 ×1.64，怀表没转起来时仍然是 0）',
+      costOf:function(bought){ return Math.floor(300 * Math.pow(1.85, bought)); },
+      fmt:function(v){ return String(Math.max(0, v | 0)); },
+      get:function(){ return shopLevel('moneyIncome'); },
+      apply:function(){}
+    },
+    {
+      /* 红雾仪式充能：floor(90 × 1.85^L)，8 级合计 ~14,420 EXP */
+      id:'bloodRitualSpeed', group:'sys', name:'红雾仪式充能',
+      unit:1, unitLabel:'级', unlockStage:25, maxBought:8,
+      desc:'每级：仪式充能速度 +5%（满级 ×1.40，单次产出不变）',
+      costOf:function(bought){ return Math.floor(90 * Math.pow(1.85, bought)); },
+      fmt:function(v){ return String(Math.max(0, v | 0)); },
+      get:function(){ return shopLevel('bloodRitualSpeed'); },
+      apply:function(){}
+    },
+    {
+      /* NGU 修行速度：floor(180 × 1.90^L)，10 级合计 ~122,400 EXP */
+      id:'nguTrainSpeed', group:'sys', name:'NGU 修行速度',
+      unit:1, unitLabel:'级', unlockStage:38, maxBought:10,
+      desc:'每级：灵力 / 魔力 NGU 进度 +4%（满级 ×1.40，不影响怀表流速）',
+      costOf:function(bought){ return Math.floor(180 * Math.pow(1.90, bought)); },
+      fmt:function(v){ return String(Math.max(0, v | 0)); },
+      get:function(){ return shopLevel('nguTrainSpeed'); },
+      apply:function(){}
+    },
+    {
+      /* 西行妖种子丰收：500 / 1,500 / 4,500，合计 6,500 EXP */
+      id:'sakuraSeedYield', group:'sys', name:'西行妖种子丰收',
+      unit:1, unitLabel:'级', unlockStage:45, maxBought:3,
+      desc:'每级：每次收获额外 +1 颗种子（满级 +3，食用与转种子都吃）',
+      costOf:function(bought){ return bought <= 0 ? 500 : (bought === 1 ? 1500 : 4500); },
+      fmt:function(v){ return String(Math.max(0, v | 0)); },
+      get:function(){ return shopLevel('sakuraSeedYield'); },
+      apply:function(){}
+    },
+    {
+      /* 西行妖催熟：floor(300 × 2.2^L)，5 级合计 12,633 EXP */
+      id:'sakuraGrowSpeed', group:'sys', name:'西行妖催熟',
+      unit:1, unitLabel:'级', unlockStage:45, maxBought:5,
+      desc:'每级：生长速度 +4%（满级 ×1.20，成熟耗时缩短约 16.7%）',
+      costOf:function(bought){ return Math.floor(300 * Math.pow(2.2, bought)); },
+      fmt:function(v){ return String(Math.max(0, v | 0)); },
+      get:function(){ return shopLevel('sakuraGrowSpeed'); },
+      apply:function(){}
+    },
+    {
+      /* 寻宝队设备调校：2,500 / 7,500 / 22,500 / 67,500 / 202,500 */
+      id:'diggerEfficiency', group:'sys', name:'寻宝队设备调校',
+      unit:1, unitLabel:'级', unlockStage:128, maxBought:5,
+      desc:'每级：有效运行等级 +2%，单台最多 +2 级（原有效 20 级时满级变 22 级）',
+      stepCosts:[2500, 7500, 22500, 67500, 202500],
+      costOf:function(bought){
+        var a = [2500, 7500, 22500, 67500, 202500];
+        return a[Math.max(0, Math.min(a.length - 1, bought | 0))];
+      },
+      fmt:function(v){ return String(Math.max(0, v | 0)); },
+      get:function(){ return shopLevel('diggerEfficiency'); },
+      apply:function(){}
     }
   ];
 

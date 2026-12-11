@@ -714,16 +714,62 @@ function doRebirth(){
 
   pushLog('异变轮回：Number ×' + fmtMult(oldNumber) + ' → ×' + fmtMult(newNumber), 'good');
 
+  /* v0.20.5：轮回初始资源保底（经验商店，只对普通轮回发放） */
+  applyRebirthStartBonus();
+
   updateUI();
   saveGame(true);
   toast('轮回完成，Number 增长 ×' + fmtMult(mult));
   macSolidToast(macSolid);
 }
 
+/**
+ * 轮回开场保底：min(等级 × 每级保底, floor(有效上限 × 50%))。
+ * 只由 doRebirth 调用——挑战重置 / 导入 / 读档 / 换装都不发放。
+ */
+function applyRebirthStartBonus(){
+  var lvE = shopLevel('rebirthEnergyStart');
+  var lvM = shopLevel('rebirthMagicStart');
+  var gaveE = 0, gaveM = 0;
+
+  if (lvE > 0){
+    var capE = energyCapEff();
+    gaveE = Math.max(0, Math.min(lvE * 25, Math.floor(capE * 0.5)));
+    if (gaveE > 0) gameState.energy.current = gaveE;
+  }
+  if (lvM > 0){
+    var capM = magicCapEff();
+    gaveM = Math.max(0, Math.min(lvM * 20, Math.floor(capM * 0.5)));
+    if (gaveM > 0) gameState.magic.current = gaveM;
+  }
+
+  refreshIdle();
+  if (typeof refreshMagicIdle === 'function') refreshMagicIdle();
+
+  if (gaveE > 0 || gaveM > 0){
+    var parts = [];
+    if (gaveE > 0) parts.push('灵力 ' + fmt(gaveE));
+    if (gaveM > 0) parts.push('魔力 ' + fmt(gaveM));
+    pushLog('轮回保底：开场获得 ' + parts.join(' · ') + '（已进闲置）', 'good');
+  }
+  return { energy: gaveE, magic: gaveM };
+}
+
 /* ---------- 经验商店：单价 / 限购 ---------- */
 function shopBought(id){
   var n = gameState.expShop.purchased[id];
   return (typeof n === 'number' && isFinite(n)) ? Math.max(0, Math.floor(n)) : 0;
+}
+
+/** 商品当前等级：已买次数，按该商品自己的上限裁一次（派生加成统一读这个） */
+function shopLevel(id){
+  var lv = shopBought(id);
+  for (var i = 0; i < SHOP_ITEMS.length; i++){
+    if (SHOP_ITEMS[i].id === id && SHOP_ITEMS[i].maxBought){
+      return Math.min(lv, SHOP_ITEMS[i].maxBought);
+    }
+  }
+  return lv;
 }
 
 /** 第（已买 + offset + 1）次的单价：支持阶梯价 */

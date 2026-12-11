@@ -945,6 +945,15 @@
 .shop-g-adv{ border-top-color:#C0392B; }
 .shop-g-adv .shop-grp{ background:#C0392B; }
 .shop-g-misc{ border-top-color:#C9A227; }
+.shop-g-sys{ border-top-color:#2E8B8B; }
+.shop-g-sys .shop-grp{ background:#2E8B8B; }
+
+.shop-desc{
+  margin:0 0 6px;
+  font-size:10.5px;
+  line-height:1.45;
+  color:#3C3C3C;
+}
 .shop-g-misc .shop-grp{ background:#C9A227; }
 .shop-g-special{ border-top-color:#B8860B; }
 .shop-g-special .shop-grp{ background:#B8860B; }

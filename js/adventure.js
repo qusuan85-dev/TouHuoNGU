@@ -262,7 +262,9 @@ function adventureStats(){
     power: power,
     toughness: tough,
     maxHp: Math.floor(b.maxHp * m) + Math.floor(tough * 5),
-    regen: ((b.regen * m) + Number((tough * 0.15).toFixed(1))) * (1 + (eq.hpRegenPct || 0) / 100)
+    /* v0.20.5：经验商店「冒险基础生命恢复」直接加在基础恢复层 */
+    regen: ((b.regen * m) + shopAdvRegenFlat() + Number((tough * 0.15).toFixed(1))) *
+           (1 + (eq.hpRegenPct || 0) / 100)
   };
 }
 

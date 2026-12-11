@@ -632,7 +632,7 @@ function defaultState(){
     ui: {
       view: 'training',
       stepIndex: 0,
-      shopTab: 'energy',     // 经验商店分类：energy / magic / faith / adv / misc / special
+      shopTab: 'energy',     // 经验商店分类：energy / magic / faith / adv / sys / misc / special
       shopQty: 0,            // 自定义购买数量（0 = 未启用）
       shopSyncAdv: false,    // 力量 / 韧性同步购买
       shopSyncAtkDef: false, // 土豪攻防同步购买
@@ -1594,7 +1594,7 @@ function sanitize(raw){
       if (raw.ui.view === 'settings') s.ui.view = 'info';
     }
     s.ui.stepIndex = clampInt(numOr(raw.ui.stepIndex, 0), 0, STEP_MODES.length - 1);
-    var tabOk = ['energy', 'magic', 'faith', 'adv', 'misc', 'special'];
+    var tabOk = ['energy', 'magic', 'faith', 'adv', 'sys', 'misc', 'special'];
     s.ui.shopTab = (tabOk.indexOf(raw.ui.shopTab) >= 0) ? raw.ui.shopTab : 'energy';
     s.ui.shopQty = clampInt(numOr(raw.ui.shopQty, 0), 0, SHOP_BATCH_LIMIT);
     s.ui.shopSyncAdv = (raw.ui.shopSyncAdv === true);

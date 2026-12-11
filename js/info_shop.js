@@ -217,6 +217,7 @@ var SHOP_GROUP_META = {
   magic:   { name: '魔力', cls: 'shop-g-magic' },
   faith:   { name: '信仰', cls: 'shop-g-faith' },
   adv:     { name: '冒险', cls: 'shop-g-adv' },
+  sys:     { name: '系统', cls: 'shop-g-sys' },
   misc:    { name: '背包', cls: 'shop-g-misc' },
   special: { name: '特殊', cls: 'shop-g-special' }
 };
@@ -314,6 +315,7 @@ function buildShop(){
 
     card.innerHTML =
       '<h2 class="card-title">' + item.name + '<span class="shop-grp">' + meta.name + '</span></h2>' +
+      '<div class="shop-desc" data-f="desc" hidden></div>' +
       '<div class="shop-val"><span class="num" data-f="val">0</span>' +
         '<span class="shop-unit">' + item.unitLabel + '</span></div>' +
       '<div class="kv"><span>已购买</span><b data-f="bought">0 次</b></div>' +
@@ -338,6 +340,7 @@ function buildShop(){
       plan: card.querySelector('[data-f="plan"]'),
       note: card.querySelector('[data-f="note"]'),
       next: card.querySelector('[data-f="next"]'),
+      desc: card.querySelector('[data-f="desc"]'),
       b1: card.querySelector('[data-buy="one"]'),
       bMax: card.querySelector('[data-buy="max"]')
     };
@@ -389,6 +392,13 @@ function updateShopView(){
   SHOP_ITEMS.forEach(function(item){
     var refs = SHOP_REFS[item.id];
     if (!refs) return;
+
+    /* 每级效果说明（v0.20.5 新商品都有）——未解锁时也照常显示，方便提前规划 */
+    if (refs.desc){
+      var hasDesc = !!item.desc;
+      if (refs.desc.hidden === hasDesc) refs.desc.hidden = !hasDesc;
+      if (hasDesc) setText(refs.desc, item.desc);
+    }
 
     /* 需要解锁关数的商品：未达成时整卡灰掉 */
     if (!stageRequirementMet(item)){

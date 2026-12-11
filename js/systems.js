@@ -519,15 +519,16 @@ function harvestFruit(id, mode){
 
   var s = fruitScale(t);
   var gained;
+  var bonusSeed = shopSakuraSeedFlat();   // 经验商店：种子丰收（每级 +1 颗）
 
   if (mode === 'seed'){
-    gained = Math.floor(10 * s * sakuraSeedMul());
+    gained = Math.floor(10 * s * sakuraSeedMul()) + bonusSeed;
     gameState.sakura.seeds += gained;
     st.maturity = 0;
     pushAdvLog('西行妖：' + def.name + ' 转成 ' + gained + ' 颗种子', 'good');
   } else {
     var info = applyFruitReward(def, t);
-    gained = Math.floor(3 * s * sakuraSeedMul());
+    gained = Math.floor(3 * s * sakuraSeedMul()) + bonusSeed;
     gameState.sakura.seeds += gained;
     st.maturity = 0;
     pushAdvLog('西行妖：食用 ' + def.name + '（' + info.label + ' ' + info.value + '），+' + gained + ' 颗种子', 'good');
@@ -778,7 +779,9 @@ function updateSakuraView(){
       setText(refs.time, '已暂停生长');
     } else {
       var next = Math.floor(st.maturity) + 1;
-      var remain = (next - st.maturity) * SAKURA_GROWTH;
+      /* v0.20.5：剩余时间必须除以同一条生长倍率，否则催熟买了也看不出变化 */
+      var growMul = Math.max(0.0001, sakuraSpeedMul());
+      var remain = (next - st.maturity) * SAKURA_GROWTH / growMul;
       setText(refs.time, '距下一阶 ' + mmss(remain));
     }
 
@@ -949,10 +952,10 @@ function buyBloodPerk(id){
   saveGame(true);
 }
 
-/** 西行妖生长/种子倍率（樱花催熟 NGU + 樱树血肥科技） */
+/** 西行妖生长倍率（樱花催熟 NGU + 樱树血肥科技 + 经验商店催熟） */
 function sakuraSpeedMul(){
   var pct = (nguMagicEffects().sakuraPct || 0) + bloodPerkEffects().sakuraPct;
-  return 1 + pct / 100;
+  return (1 + pct / 100) * shopSakuraGrowMul();
 }
 
 function buildPerkUI(){
