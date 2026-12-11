@@ -643,6 +643,22 @@ function fmtMult(n){
   return fmt(n);
 }
 
+/** 高精度倍率（异变倍率专用）：< 10 时保留 4 位小数，让前期的微小增长肉眼可见 */
+function fmtMultPrec(n){
+  if (typeof n !== 'number' || !isFinite(n)) return '0.0000';
+  if (Math.abs(n) < 10) return n.toFixed(4);
+  return fmtMult(n);
+}
+
+/** 增长百分比文案：+0.33% */
+function growthPctText(mult){
+  var pct = (mult - 1) * 100;
+  if (!isFinite(pct)) return '+0%';
+  var abs = Math.abs(pct);
+  var digits = abs < 10 ? 2 : 1;
+  return (pct >= 0 ? '+' : '') + pct.toFixed(digits) + '%';
+}
+
 function timeStr(ts){
   try {
     return new Date(ts).toLocaleTimeString('zh-CN', { hour12:false });

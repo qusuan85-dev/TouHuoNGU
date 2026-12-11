@@ -599,7 +599,7 @@ function refreshSettings(forceExport){
   setText(E('s-created'), fullTime(gameState.createdAt));
   setText(E('s-play'), durStr(m.playTime));
   setText(E('s-cap'), fmt(gameState.energy.cap));
-  setText(E('s-num'), '×' + fmtMult(getNumberMult()));
+  setText(E('s-num'), '×' + fmtMultPrec(getNumberMult()));
   setText(E('s-exp'), fmt(gameState.exp.total));
   setText(E('s-rebirth'), String(gameState.rebirth.count));
 
@@ -874,7 +874,7 @@ function tipAtk(){
 
   var h = tipHeader('总攻击', '当前 ' + fmt(t.atk));
   h += tipLine('基础修行', fmt(t.rawAtk));
-  h += tipLine('异变倍率', '×' + fmtMult(num));
+  h += tipLine('异变倍率', '×' + fmtMultPrec(num));
   h += tipLine('装备主线加成', '×' + eqMul.toFixed(2) + '（' + tipPct(eq.mainAtkPct) + '）');
   h += tipLine('NGU 符卡增幅', '×' + nguMul.toFixed(2) + '（' + tipPct(ngu.atkPct) + '）');
   h += tipNote(fmt(t.rawAtk) + ' × ' + fmtMult(num) + ' × ' + eqMul.toFixed(2) +
@@ -892,7 +892,7 @@ function tipDef(){
 
   var h = tipHeader('总防御', '当前 ' + fmt(t.def));
   h += tipLine('基础修行', fmt(t.rawDef));
-  h += tipLine('异变倍率', '×' + fmtMult(num));
+  h += tipLine('异变倍率', '×' + fmtMultPrec(num));
   h += tipLine('装备主线加成', '×' + eqMul.toFixed(2) + '（' + tipPct(eq.mainDefPct) + '）');
   h += tipLine('NGU 符卡增幅', '×' + nguMul.toFixed(2) + '（' + tipPct(ngu.atkPct) + '）');
   h += tipNote(fmt(t.rawDef) + ' × ' + fmtMult(num) + ' × ' + eqMul.toFixed(2) +
@@ -905,7 +905,7 @@ function tipNumberStat(){
   var bm = (gameState.blood && gameState.blood.numberMult) || 1;
   var total = getNumberMult();
 
-  var h = tipHeader('异变倍率 Number', '当前 ×' + fmtMult(total));
+  var h = tipHeader('异变倍率 Number', '当前 ×' + fmtMultPrec(total));
   h += tipLine('轮回基础', '×' + fmtMult(base));
   h += tipLine('血月增幅', '×' + fmtMult(bm));
   h += tipLine('虚数之果', '×' + fmtMult((gameState.sakura && gameState.sakura.voidMult) || 1));
@@ -929,7 +929,7 @@ function tipRebirthBtn(){
   h += tipLine('本轮最高击败', gameState.incursion.bestStageThisRebirth + ' / ' + BOSS_COUNT);
   h += tipLine('时间系数', tf.toFixed(3));
   h += tipLine('预计新 Number', '×' + fmtMult(reb.number * mult));
-  h += tipLine('增长倍数', '×' + fmtMult(mult));
+  h += tipLine('增长倍数', '×' + fmtMultPrec(mult) + ' (' + growthPctText(mult) + ')');
   h += tipNote(mult > 1.0001 ? '点一下，清空这一轮，换一个更大的数字。'
                              : '增长不足 ×1.00，先去推图或挂久一点。');
   return h;

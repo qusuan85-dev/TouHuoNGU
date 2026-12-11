@@ -403,7 +403,7 @@ function updateUI(){
   setWidth(E('hp-fill'), maxHp > 0 ? (c.playerHp / maxHp) * 100 : 0);
   setText(E('l-atk'), fmt(totals.atk));
   setText(E('l-def'), fmt(totals.def));
-  setText(E('l-num'), '×' + fmtMult(totals.number));
+  setText(E('l-num'), '×' + fmtMultPrec(totals.number));
   setText(E('l-exp'), fmt(gameState.exp.current));
 
   /* 最左栏：计时 */
@@ -414,7 +414,7 @@ function updateUI(){
   var rbBtn = E('btn-open-rebirth');
   if (rbBtn){
     var unlocked = rebirthUnlocked();   // 与移动 HUD / 更多面板共用同一判定
-    var rbLabel = unlocked ? '异变轮回（重生）' : '异变轮回（未解锁）';
+    var rbLabel = unlocked ? '异变轮回（重生）' : '异变轮回（击败第5关解锁）';
     if (rbBtn.textContent !== rbLabel) rbBtn.textContent = rbLabel;
     if (rbBtn.disabled !== !unlocked) rbBtn.disabled = !unlocked;
     rbBtn.classList.toggle('page-on', unlocked && gameState.ui.view === 'rebirth');
@@ -2294,7 +2294,7 @@ function updateMobileUI(){
   setText(mRef('m-atk'), fmt(tot.atk));
   setText(mRef('m-def'), fmt(tot.def));
   setText(mRef('m-hp'), fmt(c ? c.hp : gameState.combat.playerHp));
-  setText(mRef('m-num'), '×' + fmtMult(c ? c.number : getNumberMult()));
+  setText(mRef('m-num'), '×' + fmtMultPrec(c ? c.number : getNumberMult()));
   setText(mRef('m-exp'), fmt(c ? c.exp : gameState.exp.current));
 
   /* 底部 Tab 高亮：更多菜单里的页面（寻宝队等）收起面板后仍高亮「更多」 */
