@@ -1668,6 +1668,9 @@ b{ font-weight:700; }
   overflow-y:auto;
 }
 .ms-modal-list .ms-row{ font-size:11px; }
+/* v0.16.0：还没揭晓的里程碑只显示关卡号 */
+.ms-row.unknown{ color:#8A8A8A; font-style:italic; }
+.ms-row.unknown .ms-dot{ background:#D2D2D2; border-style:dashed; }
 
 .btn-dot{ display:inline-flex; align-items:center; gap:5px; }
 .btn-dot > .dot{

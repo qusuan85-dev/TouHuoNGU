@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#121114" />
 <title>幻想乡 NGU · 灵力修行</title>
 <!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
-  <link rel="stylesheet" href="css/base.css?v=0.15.0">
-  <link rel="stylesheet" href="css/panels.css?v=0.15.0">
-  <link rel="stylesheet" href="css/mobile.css?v=0.15.0">
+  <link rel="stylesheet" href="css/base.css?v=0.16.0">
+  <link rel="stylesheet" href="css/panels.css?v=0.16.0">
+  <link rel="stylesheet" href="css/mobile.css?v=0.16.0">
 </head>
 <body>
 <div class="app">
@@ -120,7 +120,7 @@
         <button class="btn btn-info-gear" id="btn-open-info-gear" title="游戏信息 → 设置与存档">⚙</button>
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
-      <div class="ver">v0.15.0 · 幻想乡 NGU</div>
+      <div class="ver">v0.16.0 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -564,15 +564,17 @@
 
         <div class="reb-arrow" id="reb-arrow">
           <div class="reb-cell">
-            <span class="reb-cell-k">当前异变倍率 <em>Number</em></span>
+            <span class="reb-cell-k">永久异变倍率 <em>Number</em></span>
             <b class="reb-cell-v" id="r-num">×1.0000</b>
           </div>
           <div class="reb-arrow-mid" id="r-arrow">➜</div>
           <div class="reb-cell next">
-            <span class="reb-cell-k">重生后预计新倍率</span>
+            <span class="reb-cell-k">重生后永久倍率</span>
             <b class="reb-cell-v" id="r-newnum">×1.0000</b>
           </div>
         </div>
+
+        <p class="hint reb-combat-note" id="r-combat-note">当前实战倍率 ×1.0000，没有额外的临时乘区</p>
 
         <div class="reb-verdict" id="r-verdict">先推进关卡并多挂一会儿，倍率涨起来再重生。</div>
 
@@ -836,7 +838,7 @@
 
                 <div class="card">
                   <h2 class="card-title">游戏信息</h2>
-                  <div class="kv"><span>版本</span><b>v0.15.0 原版神韵</b></div>
+                  <div class="kv"><span>版本</span><b>v0.16.0 数据护栏</b></div>
                   <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
                   <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
                   <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
@@ -865,6 +867,7 @@
               <div class="card" style="margin-top:10px">
                 <h2 class="card-title">导出存档</h2>
                 <textarea class="ta" id="exportBox" readonly spellcheck="false" placeholder="点击「导出并复制」生成 Base64 存档字符串"></textarea>
+                <p class="hint export-stamp" id="export-stamp">—</p>
                 <div class="row-actions">
                   <button class="btn" id="btn-copy">复制到剪贴板</button>
                   <button class="btn" id="btn-refresh-export">刷新存档字符串</button>
@@ -1147,18 +1150,18 @@
 </div>
 
 <!-- 静态配置数据（挂载到 window.GAME_DATA） -->
-  <script src="data/core.js?v=0.15.0"></script>
-  <script src="data/stages.js?v=0.15.0"></script>
-  <script src="data/adventure.js?v=0.15.0"></script>
-  <script src="data/systems.js?v=0.15.0"></script>
+  <script src="data/core.js?v=0.16.0"></script>
+  <script src="data/stages.js?v=0.16.0"></script>
+  <script src="data/adventure.js?v=0.16.0"></script>
+  <script src="data/systems.js?v=0.16.0"></script>
 
   <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
-  <script src="js/state.js?v=0.15.0"></script>
-  <script src="js/formulas.js?v=0.15.0"></script>
-  <script src="js/training.js?v=0.15.0"></script>
-  <script src="js/adventure.js?v=0.15.0"></script>
-  <script src="js/systems.js?v=0.15.0"></script>
-  <script src="js/info_shop.js?v=0.15.0"></script>
-  <script src="js/main.js?v=0.15.0"></script>
+  <script src="js/state.js?v=0.16.0"></script>
+  <script src="js/formulas.js?v=0.16.0"></script>
+  <script src="js/training.js?v=0.16.0"></script>
+  <script src="js/adventure.js?v=0.16.0"></script>
+  <script src="js/systems.js?v=0.16.0"></script>
+  <script src="js/info_shop.js?v=0.16.0"></script>
+  <script src="js/main.js?v=0.16.0"></script>
 </body>
 </html>

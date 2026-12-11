@@ -127,6 +127,17 @@ function nguSpeedBonus(){
   return b / 100;
 }
 
+/**
+ * 进度累加（v0.16.0）：非有限增量丢弃、结果封顶 PROGRESS_MAX。
+ * 基础修行走 addProgress()（多一层等级结算），NGU / 红雾 / 奇迹这条链统一走这里，
+ * 保证无论存档里哪个字段被导入成荒唐值，Infinity 都不会落进 state。
+ */
+function addProgressRaw(t, amount){
+  if (!t || !(amount > 0) || !isFinite(amount)) return;
+  var next = t.progress + amount;
+  t.progress = (isFinite(next) && next < PROGRESS_MAX) ? next : PROGRESS_MAX;
+}
+
 /** 每帧推进 NGU 进度 */
 function nguProgressStep(dt){
   if (!nguUnlocked()) return;
@@ -137,13 +148,13 @@ function nguProgressStep(dt){
     var t = gameState.ngu[id];
     if (!t || t.alloc <= 0) continue;
 
-    t.progress += t.alloc * rate * dt;
+    addProgressRaw(t, t.alloc * rate * dt);
 
     var guard = 0;
     var cost = nguCost(id);
     while (Number.isFinite(cost) && cost > 0 && t.progress >= cost && guard++ < 5000){
       t.progress -= cost;
-      t.level += 1;
+      if (t.level < FIELD_MAX) t.level += 1;
       cost = nguCost(id);   // 升级后单价会变；循环外只取一次是错的
     }
   }
@@ -445,13 +456,26 @@ function macSlots(){
 
 function macEquipped(id){ return macSlots().indexOf(id) >= 0; }
 
-/** 槽位：初始 2 + 经验商店 2 + AP 1 + 奇迹 1，上限 6 */
-function macguffinSlotsMax(){
+/**
+ * 槽位：初始 2 + 经验商店 2 + AP 1 + 奇迹 1，上限 6
+ *
+ * v0.16.0：显式接收存档对象。sanitize() 清洗的是「即将载入的新档」，
+ * 此时 gameState 还是旧档；不传参就会拿旧档的商店/AP/奇迹等级去截断新档的槽位
+ * （6 槽档导进 2 槽档只剩 2 件，反过来 2 槽档能保住 6 件并参与倍率）。
+ */
+function macguffinSlotsMax(src){
+  var s = (src && typeof src === 'object') ? src : gameState;
   var n = MACGUFFIN_SLOT_BASE;
-  var bought = (gameState.expShop && gameState.expShop.purchased && gameState.expShop.purchased.macSlot) | 0;
-  n += Math.max(0, Math.min(2, bought));
-  if (typeof selloutHas === 'function' && selloutHas('macguffin_slot')) n += 1;
-  if (typeof wishLv === 'function' && wishLv('wish_macguffin') > 0) n += 1;
+
+  var pur = (s.expShop && s.expShop.purchased) ? s.expShop.purchased : {};
+  n += Math.max(0, Math.min(2, intOf(pur.macSlot)));
+
+  var bought = (s.sellout && s.sellout.bought) ? s.sellout.bought : {};
+  if (intOf(bought.macguffin_slot) > 0) n += 1;
+
+  var wlv = (s.wish && s.wish.lv) ? intOf(s.wish.lv.wish_macguffin) : 0;
+  if (wlv > 0) n += 1;
+
   return Math.min(MACGUFFIN_SLOT_MAX, n);
 }
 
@@ -808,13 +832,13 @@ function stepBlood(dt){
     if (!t || t.alloc <= 0) continue;
     if (!ritualUnlocked(def.id)){ t.alloc = 0; continue; }
 
-    t.progress += t.alloc * power * dt;
+    addProgressRaw(t, t.alloc * power * dt);
 
     var guard = 0;
     var rCost = ritualCost(def.id);
     while (Number.isFinite(rCost) && rCost > 0 && t.progress >= rCost && guard++ < 5000){
       t.progress -= rCost;
-      t.level += 1;
+      if (t.level < FIELD_MAX) t.level += 1;
       b.total += def.yield * bloodYieldMul();
       b.ever  += def.yield * bloodYieldMul();
       rCost = ritualCost(def.id);
@@ -936,7 +960,7 @@ function multRows(totals){
     (function(){
       var r = row('冒险掉率',
         [eq.dropPct, drop.set, ngu.luckPct, drop.achievement, drop.sakura, drop.blood, 0, 0, 0, pct(drop.perk)],
-        drop.total, '基础掉率 × 全部倍率（含成就/雷达等折算），最高 100%', drop.digger, drop.points,
+        drop.total, '基础掉率 × 全部倍率后，再按百分点线性加算（成就 / 西行妖 / 红雾 / 掉落雷达），最高 100%', drop.digger, drop.points,
         pct(macMul('rainbow')));
       r.pointsMul = true;   // 最终列直接显示总倍率，不再追加「+N 点」
       return r;

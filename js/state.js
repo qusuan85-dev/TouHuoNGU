@@ -67,6 +67,8 @@ var ACHIEVEMENTS  = GAME_DATA.ACHIEVEMENTS;
 
 var ACH_BONUS     = GAME_DATA.ACH_BONUS;
 
+var ACH_REVEAL_AT = GAME_DATA.ACH_REVEAL_AT || {};
+
 var CHALLENGES    = GAME_DATA.CHALLENGES;
 
 var VOLUMES       = GAME_DATA.VOLUMES;
@@ -92,6 +94,37 @@ var readonlyToastAt = 0;
  * 避免 1e308 × 2 = Infinity 再次污染存档。
  */
 var NUM_MAX = 1e300;
+
+/**
+ * 用途上限（v0.16.0）
+ *
+ * energy.power 与 training[].alloc 都允许导入任意有限值，
+ * 二者相乘（alloc × powEff × trainMul × dt）可以溢出成 Infinity。
+ * 一旦 Infinity 落进 progress，encodeSave 的有限性校验就会拒绝写盘，
+ * 玩家此后每一秒的进度都存不下来（旧档还在，新进度全丢）。
+ * 所以这条乘法链上的字段在读档时先夹到「用途上限」：
+ * 上限比任何正常玩法能摸到的值高出好几个数量级，正常档一位数字都不会变。
+ */
+var FIELD_MAX    = 1e15;   // 分配量 / 等级：单字段上限
+var POWER_MAX    = 1e9;    // 效率 / 回复倍率：单字段上限
+var PROGRESS_MAX = 1e30;   // 修行进度：单字段上限
+
+/** 任意输入 → 非负整数；NaN / Infinity / 负数一律归 0，且不用 32 位截断（防 2^31 变负） */
+function intOf(v){
+  if (typeof v !== 'number' || !isFinite(v)) return 0;
+  if (v <= 0) return 0;
+  var n = Math.floor(v);
+  if (!isFinite(n)) return FIELD_MAX;
+  return n > FIELD_MAX ? FIELD_MAX : n;
+}
+
+/** 进度值收口：非有限 → 上限，负数 → 0（奇迹 / 微调这类本地累加后统一写回前过一遍） */
+function clampProgress(v){
+  if (typeof v !== 'number' || isNaN(v)) return 0;
+  if (!isFinite(v)) return v > 0 ? PROGRESS_MAX : 0;
+  if (v < 0) return 0;
+  return v > PROGRESS_MAX ? PROGRESS_MAX : v;
+}
 
 /** 把任意输入收进 [0, NUM_MAX]；非数字/NaN/Infinity 一律回落 0 */
 function clampNum(v, max){
@@ -790,17 +823,30 @@ function b64decode(b64){
   return new TextDecoder().decode(bytes);
 }
 
-/** 首次导出存档：一次性 +100 AP / +5 EXP，并解锁「未雨绸缪」 */
+/**
+ * 首次导出存档：一次性 +100 AP / +5 EXP，并解锁「未雨绸缪」
+ *
+ * v0.16.0：改用通用入账 addAp() / addExp()。
+ * 旧版 `(ap | 0) + 100` 会让大于等于 2^31 的合法存量经 32 位转换翻成负数
+ * （余额直接变负，扣不动也买不了），EXP 还绕过了上限校验。
+ */
 function grantFirstExportReward(){
   if (gameState.firstExportRewarded) return false;
   gameState.firstExportRewarded = true;
 
   if (!gameState.sellout || typeof gameState.sellout !== 'object') gameState.sellout = { ap: 0, bought: {} };
-  gameState.sellout.ap = (gameState.sellout.ap | 0) + 100;
+  if (typeof addAp === 'function') addAp(100);
+  else {
+    var ap = numOr(gameState.sellout.ap, 0);
+    gameState.sellout.ap = Math.min(NUM_MAX, Math.max(0, ap) + 100);
+  }
 
-  if (!gameState.exp || typeof gameState.exp !== 'object') gameState.exp = { current: 0, total: 0 };
-  gameState.exp.current = (gameState.exp.current || 0) + 5;
-  gameState.exp.total = (gameState.exp.total || 0) + 5;
+  if (typeof addExp === 'function') addExp(5);
+  else {
+    if (!gameState.exp || typeof gameState.exp !== 'object') gameState.exp = { current: 0, total: 0 };
+    gameState.exp.current = numOr(gameState.exp.current, 0) + 5;
+    gameState.exp.total = numOr(gameState.exp.total, 0) + 5;
+  }
 
   if (typeof checkAchievements === 'function') checkAchievements(true);
   if (typeof pushLog === 'function') pushLog('首次导出存档备份：+100 AP · +5 EXP（成就「未雨绸缪」已解锁）', 'good');
@@ -824,6 +870,11 @@ function decodeSave(text){
 
 function numOr(v, fallback){
   return (typeof v === 'number' && isFinite(v)) ? v : fallback;
+}
+
+/** 严格数值：只认真正的有限 number；字符串 / NaN / Infinity 一律返回 null（不做隐式转换） */
+function strictNum(v){
+  return (typeof v === 'number' && isFinite(v)) ? v : null;
 }
 
 /**
@@ -1262,17 +1313,25 @@ function sanitize(raw){
     }
   }
 
-  /* —— 上次重生快照：只保留必要字段，坏档一律丢弃 —— */
-  var lr = raw.lastRebirth;
-  if (lr && typeof lr === 'object'
-      && isFinite(lr.best) && isFinite(lr.tf) && isFinite(lr.mult)){
+  /* —— 上次重生快照：字段逐个严格校验，坏快照整块丢弃、其它进度照常保留 ——
+     v0.16.0：旧版用 isFinite() 判定，而它会隐式转换类型 ——
+     字符串 "Infinity" 判真、Number() 之后变成数值 Infinity，编码时直接失败，
+     一个坏快照就能让整份存档导不出去。 */
+  var lr = (raw.lastRebirth && typeof raw.lastRebirth === 'object') ? raw.lastRebirth : null;
+  var lrBest = lr ? strictNum(lr.best) : null;
+  var lrTf   = lr ? strictNum(lr.tf) : null;
+  var lrMult = lr ? strictNum(lr.mult) : null;
+  if (lrBest !== null && lrTf !== null && lrMult !== null){
+    var lrMin = strictNum(lr.minutes);
+    var lrUpg = strictNum(lr.upgraded);
+    var lrAt  = strictNum(lr.at);
     s.lastRebirth = {
-      best: Math.max(0, Math.floor(lr.best)),
-      tf: Math.max(0, Number(lr.tf)),
-      mult: Math.max(1, Number(lr.mult)),
-      minutes: Math.max(0, Number(lr.minutes) || 0),
-      upgraded: Math.max(0, Math.floor(lr.upgraded) || 0),
-      at: Math.max(0, Math.floor(lr.at) || 0)
+      best: clampInt(lrBest, 0, BOSS_COUNT),
+      tf: Math.max(0, Math.min(1.01, lrTf)),                     // 理论上限 1 + 新手微启动 0.005
+      mult: clampNum(Math.max(1, lrMult), NUM_MAX),
+      minutes: Math.min(FIELD_MAX, Math.max(0, lrMin === null ? 0 : lrMin)),
+      upgraded: Math.min(ALL_IDS.length, Math.max(0, Math.floor(lrUpg === null ? 0 : lrUpg))),
+      at: Math.min(FIELD_MAX, Math.max(0, Math.floor(lrAt === null ? 0 : lrAt)))
     };
   } else {
     s.lastRebirth = null;
@@ -1489,7 +1548,93 @@ function sanitize(raw){
     }
   }
 
+  clampUsageFields(s);
   return s;
+}
+
+/**
+ * 用途上限收口（v0.16.0）
+ *
+ * 下面这些字段全部挤进同一条乘法链：alloc × powEff × trainMul × dt。
+ * 任意一项是「合法但荒唐」的有限值（例如导入的 1e300）时，乘出来就是 Infinity；
+ * 而 Infinity 一旦写进 progress，encodeSave 的有限性校验就会永久拒绝保存。
+ * 在这里统一夹一次，省得每个字段各写一遍 Math.min。
+ * 上限比任何正常玩法能摸到的值高出好几个数量级，正常档一位数字都不会变。
+ */
+function clampUsageFields(s){
+  function capNumField(obj, key, max){
+    if (!obj) return;
+    var v = obj[key];
+    if (typeof v !== 'number' || !isFinite(v)){ obj[key] = 0; return; }
+    obj[key] = Math.max(0, Math.min(max, v));
+  }
+
+  var e = s.energy;
+  if (e){
+    e.cap = Math.min(FIELD_MAX, Math.max(1, e.cap));
+    e.power = Math.min(POWER_MAX, Math.max(0, e.power));
+    e.bars = Math.min(POWER_MAX, Math.max(0, e.bars));
+    e.current = Math.min(e.cap, Math.max(0, e.current));
+    e.idle = Math.min(e.current, Math.max(0, e.idle));
+  }
+
+  var mg = s.magic;
+  if (mg){
+    mg.cap = Math.min(FIELD_MAX, Math.max(1, mg.cap));
+    mg.power = Math.min(POWER_MAX, Math.max(0, mg.power));
+    mg.bars = Math.min(POWER_MAX, Math.max(0, mg.bars));
+    mg.current = Math.min(mg.cap, Math.max(0, mg.current));
+    mg.idle = Math.min(mg.current, Math.max(0, mg.idle));
+  }
+
+  var fa = s.faith;
+  if (fa){
+    fa.cap = Math.min(FIELD_MAX, Math.max(1, fa.cap));
+    fa.power = Math.min(POWER_MAX, Math.max(0, fa.power));
+    fa.bars = Math.min(POWER_MAX, Math.max(0, fa.bars));
+    fa.current = Math.min(fa.cap, Math.max(0, fa.current));
+  }
+
+  var i, k;
+  for (i = 0; i < ALL_IDS.length; i++){
+    var t = s.training[ALL_IDS[i]];
+    if (!t) continue;
+    capNumField(t, 'level', FIELD_MAX);
+    capNumField(t, 'alloc', FIELD_MAX);
+    capNumField(t, 'progress', PROGRESS_MAX);
+  }
+
+  var pools = [s.ngu, s.nguMagic, s.blood && s.blood.rituals];
+  for (var p = 0; p < pools.length; p++){
+    var pool = pools[p];
+    if (!pool) continue;
+    for (k in pool){
+      if (!Object.prototype.hasOwnProperty.call(pool, k)) continue;
+      var row = pool[k];
+      if (!row || typeof row !== 'object') continue;
+      capNumField(row, 'level', FIELD_MAX);
+      capNumField(row, 'alloc', FIELD_MAX);
+      capNumField(row, 'progress', PROGRESS_MAX);
+      if (row.target !== undefined) capNumField(row, 'target', FIELD_MAX);
+    }
+  }
+
+  if (s.hack){
+    for (k in s.hack.alloc) capNumField(s.hack.alloc, k, FIELD_MAX);
+    for (k in s.hack.prog) capNumField(s.hack.prog, k, PROGRESS_MAX);
+  }
+  if (s.wish){
+    capNumField(s.wish, 'eAlloc', FIELD_MAX);
+    capNumField(s.wish, 'mAlloc', FIELD_MAX);
+    capNumField(s.wish, 'fAlloc', FIELD_MAX);
+    for (k in s.wish.prog) capNumField(s.wish.prog, k, PROGRESS_MAX);
+  }
+  if (s.money){
+    capNumField(s.money, 'speedAlloc', FIELD_MAX);
+    capNumField(s.money, 'multAlloc', FIELD_MAX);
+    capNumField(s.money, 'speedProg', PROGRESS_MAX);
+    capNumField(s.money, 'multProg', PROGRESS_MAX);
+  }
 }
 
 function clampInt(v, min, max){

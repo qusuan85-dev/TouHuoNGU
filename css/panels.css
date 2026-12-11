@@ -491,6 +491,15 @@
 
 .ach-cond{ font-size:10.5px; color:#2E2E2E; line-height:1.4; }
 
+/* v0.16.0：未揭晓的成就只显示占位，名字 / 条件 / 吐槽全藏起来 */
+.ach-card.masked{
+  opacity:.55;
+  background:repeating-linear-gradient(135deg,#D8D8D8 0 6px,#CFCFCF 6px 12px);
+}
+.ach-card.masked .ach-name{ color:#6A6A6A; letter-spacing:.14em; }
+.ach-card.masked .ach-cond{ color:#7A7A7A; font-style:italic; }
+.ach-card.masked .ach-flavor{ color:#8A8A8A; border-top-style:dashed; }
+
 .ach-flavor{
   margin-top:3px;
   padding-top:3px;
@@ -1795,6 +1804,21 @@
   0%, 100%{ transform:scale(1); }
   50%{ transform:scale(1.04); }
 }
+
+/* v0.16.0：导出串生成状态（成功=绿，编码失败=红，提示文本框里可能是旧串） */
+.export-stamp{
+  margin:4px 0 0;
+  font-size:11px;
+  line-height:1.5;
+  color:#3A5A40;
+  font-weight:700;
+}
+.export-stamp.bad{
+  color:#8C1D18;
+  background:#FBE9E7;
+  border-left:3px solid #C0392B;
+  padding:3px 6px;
+}
 .tw-block.warn{
   background:#FDF3E3;
   border-color:#C9A227;
@@ -1896,6 +1920,14 @@
   border-left-color:#1E8E3E;
 }
 .reb-verdict.flat{ color:#5A3A3A; border-left-color:#B0463A; }
+
+/* v0.16.0：箭头下面一行说明「实战倍率 vs 永久倍率」，防止把要清零的乘区当成收益 */
+.reb-combat-note{
+  margin:-4px 0 10px;
+  font-size:11.5px;
+  line-height:1.5;
+  color:#4A4A4A;
+}
 
 .reb-break .card-title{
   display:flex;

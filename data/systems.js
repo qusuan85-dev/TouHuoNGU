@@ -127,7 +127,7 @@
     { id:'exp',   name:'鼠鼠经验探测器', short:'经验', tag:'EXP',     mode:'lin', perLv:0.15,
       upWeight:0.9,  drainWeight:0.8, desc:'每级 +15% EXP 获取（乘区叠加）' },
     { id:'drop',  name:'飞碟掉落雷达',   short:'掉落', tag:'掉率',    mode:'pct', perLv:0.20,
-      upWeight:1.0,  drainWeight:1.0, desc:'每级让装备掉率 ×1.2（相对基础掉率乘算，与其它加成叠乘）' },
+      upWeight:1.0,  drainWeight:1.0, desc:'每有效级 +20 个百分点：相对基础掉率线性累加，与成就 / 西行妖 / 红雾等百分点来源相加，本项最多 +100 点（3 级 = ×1.60，不是 ×1.728）' },
     { id:'stats', name:'毗沙门攻防炉',   short:'攻防', tag:'主线',    mode:'mul', perLv:0.35, softPerLv:0.12,
       upWeight:1.25, drainWeight:1.5, desc:'每级 ×1.35 基础攻击与防御（第 5 级之后每级 ×1.12）' },
     { id:'adv',   name:'幽灵船冒险锚',   short:'冒险', tag:'冒险',    mode:'mul', perLv:0.28, softPerLv:0.12,

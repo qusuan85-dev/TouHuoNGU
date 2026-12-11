@@ -97,6 +97,26 @@
   /* 每个成就的永久加成 */
   var ACH_BONUS = { expPct:1.5, dropPct:1.0 };
 
+  /* 成就的「揭晓关」（v0.16.0）：到达该关之前，卡片只显示占位文案。
+     以前第 1 关就能在成就页读到「击败第 175 关·大祀庙终极变身阵」，
+     等于把后面 170 关的地图、泰坦和终盘 Boss 全剧透了。
+     值是「这个成就所在的剧情节点」：地图 / 泰坦 / 系统各自的开锁关。 */
+  var ACH_REVEAL_AT = {
+    first_blood: 1,   first_rebirth: 5,   rebirth10: 5,    backup: 5,
+    adventure_on: 10, lv100: 10,
+    graduated: 20,    ice_full: 20,
+    magic_on: 25,     first_pill: 26,     stage10: 28,
+    atk100m: 30,      titan1: 32,         ngu10: 38,
+    fruit5: 45,       fruit_tier5: 45,
+    titan2: 50,       autokill: 50,       stage20: 50,
+    time_machine: 55, money_pit5: 65,
+    titan3: 75,       stage75: 75,
+    titan4: 95,       stage100: 100,
+    faith_on: 102,    first_wish: 104,
+    hack_ms: 115,     stage125: 125,
+    stage150: 150,    stage175: 175
+  };
+
 
   /* ---- DEFEAT_TAUNTS ---- */
   var DEFEAT_TAUNTS = [
@@ -426,6 +446,7 @@
   window.GAME_DATA.TRAINING_DEFS = TRAINING_DEFS;
   window.GAME_DATA.ACHIEVEMENTS = ACHIEVEMENTS;
   window.GAME_DATA.ACH_BONUS = ACH_BONUS;
+  window.GAME_DATA.ACH_REVEAL_AT = ACH_REVEAL_AT;
   window.GAME_DATA.DEFEAT_TAUNTS = DEFEAT_TAUNTS;
   window.GAME_DATA.SHOP_ITEMS = SHOP_ITEMS;
   window.GAME_DATA.SELLOUT_PERKS = SELLOUT_PERKS;

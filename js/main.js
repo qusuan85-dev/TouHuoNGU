@@ -89,17 +89,19 @@ function stepGame(dt){
 
 /** 累计进度并结算等级；溢出可连续升级 */
 function addProgress(id, amount){
-  if (!(amount > 0)) return;
+  /* 运行期防线（v0.16.0）：非有限增量一律丢弃，绝不把 Infinity 写进 progress。
+     上游 alloc × powEff × trainMul × dt 任何一项被存档污染都可能算出 Infinity。 */
+  if (!(amount > 0) || !isFinite(amount)) return;
   var t = gameState.training[id];
-  t.progress += amount;
+  var next = t.progress + amount;
+  t.progress = (isFinite(next) && next < PROGRESS_MAX) ? next : PROGRESS_MAX;
 
   var guard = 0;
   /* levelCost 与等级无关：循环外取一次即可，别每升一级重算一遍挑战/商店倍率 */
   var cost = levelCost(id);
   while (cost > 0 && t.progress >= cost){
     t.progress -= cost;
-    t.level += 1;
-    cost = levelCost(id);
+    if (t.level < FIELD_MAX) t.level += 1;
     if (++guard > 5000) break; // 匀速机制下单帧可连升多级，给足上限
   }
 }
@@ -1928,28 +1930,52 @@ function bindEvents(){
     saveGame(false);
   });
 
-  E('btn-export').addEventListener('click', function(){
+  /* 三个导出入口共用：本次真的编码成功才放行，否则中止并说明原因。
+     旧版无论编码成没成都拿去复制 / 下载，等于把上一份旧档当最新备份交出去。 */
+  function freshExportString(){
     refreshSettings(true);
-    if (grantFirstExportReward()) refreshSettings(true);   // 奖励会改档，重新生成一次串
-    copyText(E('exportBox').value, '存档已生成并复制');
+    if (exportState && exportState.ok) return exportState.str;
+    var why = (exportState && exportState.err) ? exportState.err : '未知原因';
+    toast('导出失败：' + why + '（本次没有复制，也没有发首次导出奖励）');
+    pushLog('导出失败：' + why + '（存档未更新，请先看「存档体积」与提示行）', 'bad');
+    return null;
+  }
+
+  E('btn-export').addEventListener('click', function(){
+    var str = freshExportString();
+    if (!str) return;
+    if (grantFirstExportReward()){
+      str = freshExportString();          // 奖励会改档，必须重新生成
+      if (!str) return;
+    }
+    copyText(str, '存档已生成并复制');
   });
 
   var dlBtn = E('btn-download-save');
   if (dlBtn) dlBtn.addEventListener('click', function(){
-    refreshSettings(true);
-    if (grantFirstExportReward()) refreshSettings(true);
-    downloadSaveFile(E('exportBox').value);
+    var str = freshExportString();
+    if (!str) return;
+    if (grantFirstExportReward()){
+      str = freshExportString();
+      if (!str) return;
+    }
+    downloadSaveFile(str);
   });
 
   E('btn-copy').addEventListener('click', function(){
-    refreshSettings(true);   // 导出串现在是节流生成的，复制前强制刷新一次
-    if (grantFirstExportReward()) refreshSettings(true);
-    copyText(E('exportBox').value, '已复制到剪贴板');
+    var str = freshExportString();   // 导出串是节流生成的，复制前强制重算一次
+    if (!str) return;
+    if (grantFirstExportReward()){
+      str = freshExportString();
+      if (!str) return;
+    }
+    copyText(str, '已复制到剪贴板');
   });
 
   E('btn-refresh-export').addEventListener('click', function(){
     refreshSettings(true);
-    toast('存档字符串已刷新');
+    if (exportState && exportState.ok) toast('存档字符串已刷新');
+    else toast('刷新失败：' + ((exportState && exportState.err) || '未知原因') + '（文本框里仍是旧串）');
   });
 
   var msClose = E('btn-ms-close');

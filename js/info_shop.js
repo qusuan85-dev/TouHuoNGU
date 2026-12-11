@@ -591,6 +591,65 @@ function renderSaveStamp(){
  */
 var settingsExportAt = 0;
 
+/**
+ * 导出串状态（v0.16.0）
+ *
+ * 旧版把编码异常 try/catch 吞掉，文本框里继续留着上一份「有效」的串。
+ * 玩家改完进度点导出，看到复制成功，实际上备份的是几分钟前的档。
+ * 现在把「本次是否编码成功」记下来：失败时复制 / 下载 / 首次导出奖励全部中止，
+ * 文本框保留旧串（还能救），但会明确标出它的生成时间与「不是最新进度」。
+ */
+var exportState = { str: '', at: 0, ok: false, err: '' };
+
+/** 生成导出串；成功返回字符串并写回文本框，失败返回 null 并把状态标成 stale */
+function buildExportString(){
+  var str = '';
+  try {
+    str = encodeSave(gameState);
+  } catch (err){
+    exportState.ok = false;
+    exportState.err = (err && err.message) ? err.message : '编码异常';
+    syncExportUI();
+    return null;
+  }
+  if (typeof str !== 'string' || !str.length){
+    exportState.ok = false;
+    exportState.err = '编码结果为空';
+    syncExportUI();
+    return null;
+  }
+  exportState.str = str;
+  exportState.at = Date.now();
+  exportState.ok = true;
+  exportState.err = '';
+
+  var box = E('exportBox');
+  if (box && box.value !== str) box.value = str;
+  setText(E('s-size'), (str.length / 1024).toFixed(1) + ' KB');
+  syncExportUI();
+  return str;
+}
+
+/** 导出串状态提示：成功显示生成时间，失败标红说明不是最新进度 */
+function syncExportUI(){
+  var stamp = E('export-stamp');
+  if (stamp){
+    if (exportState.ok){
+      setText(stamp, '✓ 当前串生成于 ' + fullTime(exportState.at) + '，与本局进度一致');
+      stamp.classList.remove('bad');
+    } else if (exportState.str){
+      setText(stamp, '⚠ 本次编码失败（' + exportState.err + '）：文本框里是 ' +
+        fullTime(exportState.at) + ' 生成的旧串，不是最新进度');
+      stamp.classList.add('bad');
+    } else {
+      setText(stamp, '⚠ 本次编码失败（' + exportState.err + '）：还没有可用的导出串');
+      stamp.classList.add('bad');
+    }
+  }
+  var size = E('s-size');
+  if (size && !exportState.ok) setText(size, exportState.str ? '— 旧串' : '—');
+}
+
 function refreshSettings(forceExport){
   var m = gameState.meta;
 
@@ -606,11 +665,9 @@ function refreshSettings(forceExport){
   var now = Date.now();
   if (forceExport || now - settingsExportAt > 2000){
     settingsExportAt = now;
-    var str = '';
-    try { str = encodeSave(gameState); } catch (err) { str = ''; }
-    setText(E('s-size'), str ? (str.length / 1024).toFixed(1) + ' KB' : '—');
-    var box = E('exportBox');
-    if (box && str) box.value = str;
+    buildExportString();
+  } else {
+    syncExportUI();
   }
 
   markNumFmt();
@@ -1553,6 +1610,24 @@ function syncFirstExportUI(){
   if (tip) tip.hidden = gameState.firstExportRewarded !== true;
 }
 
+function achById(id){
+  for (var i = 0; i < ACHIEVEMENTS.length; i++) if (ACHIEVEMENTS[i].id === id) return ACHIEVEMENTS[i];
+  return null;
+}
+
+/** 已建卡片的真实文案缓存（id → { name, cond, flavor, el }） */
+var ACH_STATIC = null;
+
+function achFlavorText(def){ return '「' + def.flavor + '」'; }
+
+/** 这个成就该不该揭晓：已解锁，或者已经推进到它所在的剧情节点 */
+function achRevealed(def){
+  if (!def) return true;
+  if (achUnlocked(def.id)) return true;
+  var at = intOf(ACH_REVEAL_AT[def.id]);
+  return intOf(gameState.incursion.bestStageEver) >= at;
+}
+
 function buildAchievementsUI(){
   var host = E('ach-grid');
   if (!host) return;
@@ -1569,6 +1644,23 @@ function buildAchievementsUI(){
   }
   host.innerHTML = html;
 
+  /* 真实文案只存在 JS 里，未揭晓时网格里显示占位 —— devtools 里也看不到剧透 */
+  ACH_STATIC = {};
+  var cards = host.querySelectorAll('.ach-card');
+  for (var c = 0; c < cards.length; c++){
+    var id = cards[c].dataset.ach;
+    var def = achById(id);
+    ACH_STATIC[id] = {
+      name: def ? def.name : '？？？',
+      cond: def ? def.cond : '',
+      flavor: def ? achFlavorText(def) : '',
+      el: {
+        name: cards[c].querySelector('.ach-name'),
+        cond: cards[c].querySelector('.ach-cond'),
+        flavor: cards[c].querySelector('.ach-flavor')
+      }
+    };
+  }
 }
 
 function updateAchievementsView(){
@@ -1577,71 +1669,111 @@ function updateAchievementsView(){
   setText(E('ach-count2'), ab.count + ' / ' + ab.total);
   setText(E('ach-bonus2'), '+' + ab.expPct.toFixed(1) + '% EXP · +' + ab.dropPct.toFixed(1) + '% 掉率');
 
-  /* 成就卡片状态 */
+  /* 成就卡片状态 + 未揭晓占位 */
   var cards = document.querySelectorAll('#ach-grid .ach-card');
   for (var i = 0; i < cards.length; i++){
     var id = cards[i].dataset.ach;
+    var def = achById(id);
     var on = achUnlocked(id);
+    var show = achRevealed(def);
     cards[i].classList.toggle('on', on);
+    cards[i].classList.toggle('masked', !show);
+
+    var st = ACH_STATIC ? ACH_STATIC[id] : null;
+    if (!st) continue;
+    setText(st.el.name, show ? st.name : '？？？');
+    setText(st.el.cond, show ? st.cond : '继续推进主线后揭晓');
+    setText(st.el.flavor, show ? st.flavor : '「这一页还没写」');
   }
 }
 
 var STAT_REFS = {};
 
-/** 杂项统计的行定义：标签 + 取值函数（顺序即展示顺序） */
-function statsRowDefs(){
+/**
+ * 杂项统计的聚合值（v0.16.0）
+ *
+ * 图鉴全表、历史首杀、挑战次数、AP 商店逐项累加这几件事每次刷新都要全表扫一遍，
+ * 而它们变化极慢。做成 800ms 缓存：切到统计页时强制重算一次，
+ * 站在这页上时最多慢 0.8 秒，不会漏掉当次变化。
+ */
+var STAT_AGG = {
+  at: 0, bossKills: 0, figDone: 0, figTotal: 0, figSum: 0,
+  titanSum: 0, chDone: 0, apBought: 0
+};
+var STAT_AGG_TTL = 800;
+
+function statsAggregates(force){
+  var now = Date.now();
+  if (!force && STAT_AGG.at && now - STAT_AGG.at < STAT_AGG_TTL) return STAT_AGG;
+
   var inc = gameState.incursion;
-  var st = gameState.stats || {};
-  var mo = moneyState();
-
-  var titanSum = 0;
-  for (var ti = 0; ti < TITANS.length; ti++) titanSum += (titanState(TITANS[ti]).kills | 0);
-
-  var bossKills = 0;
-  for (var bk in inc.killsEver){ if (inc.killsEver[bk]) bossKills++; }
 
   var figDone = 0, figTotal = 0, figSum = 0;
   for (var sk in EQUIP_SETS){
+    if (!Object.prototype.hasOwnProperty.call(EQUIP_SETS, sk)) continue;
     var items = EQUIP_SETS[sk].items || [];
     for (var si = 0; si < items.length; si++){
       figTotal++;
-      var flv = gameState.collection[items[si].id] | 0;
+      var flv = intOf(gameState.collection[items[si].id]);
       figSum += flv;
       if (flv >= EQUIP_MAX_LEVEL) figDone++;
     }
   }
 
+  var titanSum = 0;
+  for (var ti = 0; ti < TITANS.length; ti++) titanSum += intOf(titanState(TITANS[ti]).kills);
+
+  var bossKills = 0;
+  for (var bk in inc.killsEver){ if (inc.killsEver[bk]) bossKills++; }
+
   var chDone = 0;
-  for (var cid in gameState.challenge.done) chDone += (gameState.challenge.done[cid] | 0);
+  for (var cid in gameState.challenge.done) chDone += intOf(gameState.challenge.done[cid]);
 
   var apBought = 0;
-  for (var bid in gameState.sellout.bought) apBought += (gameState.sellout.bought[bid] | 0);
+  for (var bid in gameState.sellout.bought) apBought += intOf(gameState.sellout.bought[bid]);
 
-  return [
-    { k:'play',    label:'累计游玩时长',       val:function(){ return durHMS(st.totalPlaySeconds); } },
+  STAT_AGG.at = now;
+  STAT_AGG.figDone = figDone;
+  STAT_AGG.figTotal = figTotal;
+  STAT_AGG.figSum = figSum;
+  STAT_AGG.titanSum = titanSum;
+  STAT_AGG.bossKills = bossKills;
+  STAT_AGG.chDone = chDone;
+  STAT_AGG.apBought = apBought;
+  return STAT_AGG;
+}
+
+/** 杂项统计的行定义：标签 + 取值函数（顺序即展示顺序）。定义只建一次，取值时才读实时数据 */
+var STAT_DEFS = null;
+
+function statsRowDefs(){
+  if (STAT_DEFS) return STAT_DEFS;
+  STAT_DEFS = [
+    { k:'play',    label:'累计游玩时长',       val:function(){ return durHMS(gameState.stats.totalPlaySeconds); } },
     { k:'cycle',   label:'本次重生时长',       val:function(){ return mmss(gameState.rebirth.elapsed); } },
-    { k:'best',    label:'历史最高关卡',       val:function(){ return inc.bestStageEver + ' / ' + BOSS_COUNT; } },
+    { k:'best',    label:'历史最高关卡',       val:function(){ return intOf(gameState.incursion.bestStageEver) + ' / ' + BOSS_COUNT; } },
     { k:'rebirth', label:'异变轮回次数',       val:function(){ return fmt(gameState.rebirth.count); } },
-    { k:'boss',    label:'历史击败 Boss 总数', val:function(){ return bossKills + ' / ' + BOSS_COUNT; } },
-    { k:'monster', label:'冒险击杀数',         val:function(){ return fmt(st.totalMonstersKilled || 0); } },
-    { k:'titan',   label:'泰坦击杀总数',       val:function(){ return fmt(titanSum); } },
+    { k:'boss',    label:'历史击败 Boss 总数', val:function(){ return statsAggregates().bossKills + ' / ' + BOSS_COUNT; } },
+    { k:'monster', label:'冒险击杀数',         val:function(){ return fmt(gameState.stats.totalMonstersKilled || 0); } },
+    { k:'titan',   label:'泰坦击杀总数',       val:function(){ return fmt(statsAggregates().titanSum); } },
     { k:'expGet',  label:'累计获得 EXP',       val:function(){ return fmt(gameState.exp.total); } },
-    { k:'expSpend',label:'累计花费 EXP',       val:function(){ return fmt(st.totalExpSpent || 0); } },
+    { k:'expSpend',label:'累计花费 EXP',       val:function(){ return fmt(gameState.stats.totalExpSpent || 0); } },
     { k:'money',   label:'当前赛钱',           val:function(){ return fmt(moneyState().current); } },
-    { k:'pit',     label:'赛钱箱投币次数',     val:function(){ return fmt(mo.pitThrows) + ' 次 · 最高 ' + mo.pitBestTier + ' 档'; } },
-    { k:'ap',      label:'当前 AP / 已购特权', val:function(){ return fmt(apNow()) + ' AP · ' + apBought + ' 项'; } },
-    { k:'codex',   label:'装备图鉴（Lv.100）', val:function(){ return figDone + ' / ' + figTotal; } },
-    { k:'codexPct',label:'图鉴总进度',         val:function(){ return (figTotal > 0 ? (figSum / (figTotal * EQUIP_MAX_LEVEL) * 100).toFixed(1) : '0.0') + '%'; } },
-    { k:'chal',    label:'已完成挑战次数',     val:function(){ return String(chDone); } },
-    { k:'fruit',   label:'果实收获次数',       val:function(){ return fmt(st.totalFruitsHarvested || 0); } },
+    { k:'pit',     label:'赛钱箱投币次数',     val:function(){ var mo = moneyState(); return fmt(mo.pitThrows) + ' 次 · 最高 ' + mo.pitBestTier + ' 档'; } },
+    { k:'ap',      label:'当前 AP / 已购特权', val:function(){ return fmt(apNow()) + ' AP · ' + statsAggregates().apBought + ' 项'; } },
+    { k:'codex',   label:'装备图鉴（Lv.100）', val:function(){ var a = statsAggregates(); return a.figDone + ' / ' + a.figTotal; } },
+    { k:'codexPct',label:'图鉴总进度',         val:function(){ var a = statsAggregates(); return (a.figTotal > 0 ? (a.figSum / (a.figTotal * EQUIP_MAX_LEVEL) * 100).toFixed(1) : '0.0') + '%'; } },
+    { k:'chal',    label:'已完成挑战次数',     val:function(){ return String(statsAggregates().chDone); } },
+    { k:'fruit',   label:'果实收获次数',       val:function(){ return fmt(gameState.stats.totalFruitsHarvested || 0); } },
     { k:'wish',    label:'守矢奇迹总等级',     val:function(){ return String(wishLevelSum()); } },
     { k:'hack',    label:'隙间微调总等级',     val:function(){ return String(hackLevelSum()); } },
     { k:'seeds',   label:'樱之种子存量',       val:function(){ return fmt(gameState.sakura.seeds); } },
-    { k:'macCur',  label:'小神灵本轮总等级',   val:function(){ var n = 0; for (var i = 0; i < MACGUFFIN_DEFS.length; i++) n += macState(MACGUFFIN_DEFS[i].id).cur; return String(n); } },
-    { k:'macPerm', label:'小神灵永久总等级',   val:function(){ var n = 0; for (var i = 0; i < MACGUFFIN_DEFS.length; i++) n += macState(MACGUFFIN_DEFS[i].id).perm; return String(n); } },
-    { k:'digger',  label:'寻宝队运行总等级', val:function(){ var s = 0; for (var i = 0; i < DIGGER_DEFS.length; i++) s += diggerState(DIGGER_DEFS[i].id).act; return String(s); } },
+    { k:'macCur',  label:'小神灵本轮总等级',   val:function(){ var n = 0; for (var i = 0; i < MACGUFFIN_DEFS.length; i++) n += intOf(macState(MACGUFFIN_DEFS[i].id).cur); return String(n); } },
+    { k:'macPerm', label:'小神灵永久总等级',   val:function(){ var n = 0; for (var i = 0; i < MACGUFFIN_DEFS.length; i++) n += intOf(macState(MACGUFFIN_DEFS[i].id).perm); return String(n); } },
+    { k:'digger',  label:'寻宝队运行总等级',   val:function(){ var s = 0; for (var i = 0; i < DIGGER_DEFS.length; i++) s += intOf(diggerState(DIGGER_DEFS[i].id).act); return String(s); } },
     { k:'ach',     label:'已解锁成就',         val:function(){ return achCount() + ' / ' + ACHIEVEMENTS.length; } }
   ];
+  return STAT_DEFS;
 }
 
 /** 只刷新数值，不动 DOM 结构 */
@@ -2246,7 +2378,7 @@ function switchInfoPage(page){
     tabs[j].classList.toggle('on', tabs[j].dataset.info === page);
   }
 
-  if (page === 'stats') renderAchStats();
+  if (page === 'stats'){ statsAggregates(true); renderAchStats(); }
   if (page === 'settings') refreshSettings(true);
   if (page === 'log') renderInfoLog(true);
   if (page === 'detail') renderInfoDetail();

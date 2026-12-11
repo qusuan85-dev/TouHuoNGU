@@ -505,10 +505,13 @@ function rebirthTimeFactor(minutes){
 /**
  * 前 5 分钟「微启动」系数（v0.13.3）
  *
- * 只作用于 5～24 关：让新手从第 1 秒起就能看到时间系数在极缓地往上爬，
- * 不再是死锁的 0.000。上限 0.005（相对 60 分钟满系数 1.0 只有 0.5%），
- * 5～45 分钟线性收敛回 0，因此 45 分钟以后与旧公式逐位相同，
- * 25 关及以上完全不受影响（g = 0），防速刷机制原样保留。
+ * 让新手从第 1 秒起就能看到时间系数在极缓地往上爬，不再死锁在 0.000。
+ * 上限 0.005（相对 60 分钟满系数 1.0 只有 0.5%），5～6 分钟保持满值，
+ * 之后线性收敛，46 分钟以后归零。
+ *
+ * v0.16.0：注释以前写「只作用于 5～24 关」，代码其实对所有关卡生效。
+ * 试过关卡门槛，但那会在 24→25 关造出恒定倒挂（见 rebirthTfEff 的推导），
+ * 所以保留全局生效，把注释改成事实，并统一由 rebirthTfEff() 出口。
  */
 function newbieTimeRamp(minutes){
   var m = Math.max(0, minutes);
@@ -518,6 +521,26 @@ function newbieTimeRamp(minutes){
   }
   if (m <= 6) return 0.005;                      // 5~6 分保持满值，避免立刻回落
   return 0.005 * Math.max(0, (46 - m) / 40);     // 6→46 分：0.005 → 0（46 分后归零）
+}
+
+/**
+ * 有效时间系数（v0.16.0）：预览、历史快照、真实结算共用同一个入口，
+ * 面板显示的数字就是真正参与乘法的数字（以前三处各算各的，容易对不上）。
+ *
+ * 为什么【不】按关卡给新手门槛（这条被审查报告点过，实测后决定不加）：
+ * 把 ramp 只给 5~24 关，24→25 关会出现恒定的倒挂 ——
+ *   24 关 = 1 + bossBonus(24)×(tf+0.005)×(1+λ33) = 1 + 2.3243×(tf+0.005)
+ *   25 关 = 1 + bossBonus(25)×tf            = 1 + 2.3490×tf
+ * 两者只在 tf > 0.47（约 42 分钟）之后才恢复正序，也就是 0~42 分钟内
+ * 24 关永远比 25 关高 0.5%~1.2%。这违反「关卡越高倍率不得下降」的硬规矩，
+ * 而且 25 关以上在 5 分钟时干脆被 ×1.0000 硬锁，观感更差。
+ * 因此微启动对所有关卡一致生效：≥25 关的曲线与 v0.15.0 逐位相同（一位数字都没动），
+ * 全关卡单调性由 probe 扫描（0.1~600 分钟 × 0~175 关）验证通过。
+ */
+function rebirthTfEff(best, minutes){
+  var tf = rebirthTimeFactor(minutes);
+  tf += newbieTimeRamp(minutes);
+  return tf;
 }
 
 function newbieLambda(best){
@@ -535,20 +558,19 @@ function newbieLambda(best){
 
 function rebirthMult(){
   var minutes = rebirthMinutes();
-  var tf = rebirthTimeFactor(minutes);
   var best = gameState.incursion.bestStageThisRebirth;
   var bossBonus = 0.08 * Math.pow(best, 1.05);
   var reso = 1 + nguEffects().resonatePct / 100;   // 异变共鸣 NGU
   /* 共鸣乘在时间系数「内部」：高共鸣不能靠秒重生刷 Number。
      新手期（5~24 关）额外叠加一个极小的启动系数，让前 5 分钟也能看到系数在跳。 */
   var lambda = newbieLambda(best);
-  var tfEff = tf + newbieTimeRamp(minutes);
+  var tfEff = rebirthTfEff(best, minutes);
   return Math.max(1, 1 + bossBonus * tfEff * reso * (1 + lambda));
 }
 
 /** 轮回减耗倍率：本轮该修行项等级越高，永久能耗越低（预览与实际结算共用） */
 function rebirthReduceMul(level){
-  var lv = level | 0;
+  var lv = intOf(level);   // 不用 |0：那是 32 位截断，等级到 2^31 会翻负并恒返回 ×1
   if (lv >= 2000) return 0.75;
   if (lv >= 500) return 0.82;
   if (lv >= 50) return 0.88;
@@ -598,9 +620,10 @@ function doRebirth(){
   }
 
   /* 存一份「上次重生」快照，供面板拆解单对比 */
+  var bestNow = intOf(gameState.incursion.bestStageThisRebirth);
   gameState.lastRebirth = {
-    best: gameState.incursion.bestStageThisRebirth | 0,
-    tf: (rebirthTimeFactor(minutes) + newbieTimeRamp(minutes)),
+    best: bestNow,
+    tf: rebirthTfEff(bestNow, minutes),
     mult: mult,
     minutes: minutes,
     upgraded: upgradedCount(),
@@ -1457,11 +1480,11 @@ function nguLevelSum(){
   var n = 0;
   for (var i = 0; i < NGU_DEFS.length; i++){
     var st = gameState.ngu[NGU_DEFS[i].id];
-    if (st) n += st.level | 0;
+    if (st) n += intOf(st.level);   // 不用 |0：2^31 级会被截成负数
   }
   for (var j = 0; j < NGU_MAGIC_DEFS.length; j++){
     var mg = gameState.nguMagic[NGU_MAGIC_DEFS[j].id];
-    if (mg) n += mg.level | 0;
+    if (mg) n += intOf(mg.level);
   }
   return n;
 }
@@ -1470,7 +1493,7 @@ function diggerActSum(){
   var n = 0;
   for (var i = 0; i < DIGGER_DEFS.length; i++){
     var st = gameState.diggers[DIGGER_DEFS[i].id];
-    if (st) n += st.act | 0;
+    if (st) n += intOf(st.act);
   }
   return n;
 }
@@ -1479,7 +1502,7 @@ function macPermSum(){
   var n = 0;
   for (var i = 0; i < MACGUFFIN_DEFS.length; i++){
     var st = gameState.macguffins[MACGUFFIN_DEFS[i].id];
-    if (st) n += st.perm | 0;
+    if (st) n += intOf(st.perm);
   }
   return n;
 }
@@ -1517,12 +1540,17 @@ function updateRebirthView(){
   var timeText = (mm < 10 ? '0' + mm : String(mm)) + ':' + ('0' + ss).slice(-2);
 
   var minutes = rebirthMinutes();
-  var tfBase = rebirthTimeFactor(minutes);
-  var tf = tfBase + newbieTimeRamp(minutes);            // 面板显示实际生效值
+  var best = intOf(inc.bestStageThisRebirth);
+  var tf = rebirthTfEff(best, minutes);                 // 面板显示与实际生效同一口径
   var mult = rebirthMult();
-  var curNum = getNumberMult();
-  var newNum = curNum * mult;
-  var best = inc.bestStageThisRebirth | 0;
+  /* v0.16.0：结算只对「永久」rebirth.number 乘增长倍率，血月 / 虚数之果 / 推图倍率会被清零。
+     所以预览必须用永久倍率，否则会把马上要清掉的临时乘区算给玩家（曾差出 6 倍）。 */
+  var permNum = Math.max(1, numOr(reb.number, 1));
+  var combatNum = getNumberMult();
+  var newNum = permNum * mult;
+  var bloodM = Math.max(1, numOr(gameState.blood && gameState.blood.numberMult, 1));
+  var voidM = Math.max(1, numOr(gameState.sakura && gameState.sakura.voidMult, 1));
+  var incM = Math.max(1, numOr(inc.numberMult, 1));
   var bossBase = 0.08 * Math.pow(best, 1.05);
   var reso = 1 + nguEffects().resonatePct / 100;
   var lambda = newbieLambda(best);
@@ -1533,8 +1561,8 @@ function updateRebirthView(){
   setText(E('r-best'), best + ' / ' + BOSS_COUNT);
   setText(E('r-count'), String(reb.count));
 
-  /* 大箭头对比 */
-  setText(E('r-num'), '×' + fmtMultPrec(curNum));
+  /* 大箭头对比（永久倍率） */
+  setText(E('r-num'), '×' + fmtMultPrec(permNum));
   setText(E('r-newnum'), '×' + fmtMultPrec(newNum));
   var arrow = E('r-arrow');
   var up = mult > 1.0001;
@@ -1544,11 +1572,25 @@ function updateRebirthView(){
     setText(arrow, up ? '➜' : '➜');
   }
 
+  var combatNote = E('r-combat-note');
+  if (combatNote){
+    if (combatNum > permNum * 1.0005){
+      var parts = [];
+      if (bloodM > 1) parts.push('血月 ×' + fmtMult(bloodM));
+      if (voidM > 1) parts.push('虚数之果 ×' + fmtMult(voidM));
+      if (incM > 1) parts.push('推图 ×' + fmtMult(incM));
+      setText(combatNote, '当前实战倍率 ×' + fmtMult(combatNum) +
+        '（永久 ×' + fmtMult(permNum) + ' × ' + parts.join(' · ') + '）——这些临时乘区轮回后清零，不进新 Number');
+    } else {
+      setText(combatNote, '当前实战倍率 ×' + fmtMult(combatNum) + '，没有额外的临时乘区');
+    }
+  }
+
   var verdict = E('r-verdict');
   if (verdict){
     if (up){
-      var txt = '重生后，倍率将提升 ×' + fmtMultPrec(mult) + '（' + growthPctText(mult) + '） → 新 Number ×' + fmtMultPrec(newNum);
-      if (curNum < 1.25) txt += ' · 建议攒到 ×1.25 以上或本轮满 20~30 分钟再重生';
+      var txt = '重生后，永久 Number 将提升 ×' + fmtMultPrec(mult) + '（' + growthPctText(mult) + '） → ×' + fmtMultPrec(newNum);
+      if (permNum < 1.25) txt += ' · 建议攒到 ×1.25 以上或本轮满 20~30 分钟再重生';
       setText(verdict, txt);
     } else {
       setText(verdict, '重生后，异变倍率暂无提升 / 将降低 —— 先推进关卡或多挂一会儿（时间系数正在爬坡）。');
@@ -1746,6 +1788,15 @@ function fillAllTraining(){
 
 var MS_ITEMS = null;
 
+/** 里程碑名字的提前揭晓窗口（关）：超过这么远只显示关卡号，避免提前剧透地图 / 泰坦 / 系统 */
+var MS_REVEAL_AHEAD = 15;
+
+/** 这条里程碑该不该显示名字 */
+function msRevealed(it, best){
+  if (best >= it.n) return true;
+  return (it.n - best) <= MS_REVEAL_AHEAD;
+}
+
 /** 全部里程碑弹窗 */
 function openMilestoneModal(){
   var box = E('milestone-modal');
@@ -1753,16 +1804,18 @@ function openMilestoneModal(){
   if (!box || !list) return;
   if (MS_ITEMS){
     var inc = gameState.incursion;
+    var best = intOf(inc.bestStageEver);
     var html = '';
     for (var i = 0; i < MS_ITEMS.length; i++){
       var it = MS_ITEMS[i];
-      var stageOk = inc.bestStageEver >= it.n;
+      var stageOk = best >= it.n;
       var extraOk = it.need ? !!it.need() : true;
       var on = stageOk && extraOk;
+      var show = msRevealed(it, best);
       var lack = (!on && stageOk && !extraOk && it.needText) ? ('（' + it.needText + '）') : '';
-      html += '<div class="ms-row' + (on ? ' on' : '') + '">' +
+      html += '<div class="ms-row' + (on ? ' on' : '') + (show ? '' : ' unknown') + '">' +
                 '<span class="ms-dot"></span>' +
-                '<span>第 ' + it.n + ' 关 → ' + it.label + lack + '</span>' +
+                '<span>第 ' + it.n + ' 关 → ' + (show ? (it.label + lack) : '？？？') + '</span>' +
               '</div>';
     }
     list.innerHTML = html;

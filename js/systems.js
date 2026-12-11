@@ -73,13 +73,13 @@ function nguMagicProgressStep(dt){
     var t = gameState.nguMagic[id];
     if (!t || t.alloc <= 0) continue;
 
-    t.progress += t.alloc * rate * dt;
+    addProgressRaw(t, t.alloc * rate * dt);
 
     var guard = 0;
     var cost = nguMagicCost(id);
     while (Number.isFinite(cost) && cost > 0 && t.progress >= cost && guard++ < 5000){
       t.progress -= cost;
-      t.level += 1;
+      if (t.level < FIELD_MAX) t.level += 1;
       cost = nguMagicCost(id);
     }
   }
@@ -141,8 +141,10 @@ function stepNguTargets(){
       var id = defs[i].id;
       var cur = store[id];
       if (!cur) continue;
-      if (!cur.target || (cur.alloc | 0) <= 0) continue;
-      if ((cur.level | 0) < cur.target) continue;
+      /* 不用 |0：等级到 2^31 会翻成负数，达标判定永远不成立，灵力会一直卡在这条上 */
+      var curTarget = intOf(cur.target);
+      if (!curTarget || intOf(cur.alloc) <= 0) continue;
+      if (intOf(cur.level) < curTarget) continue;
 
       var give = cur.alloc;
       cur.alloc = 0;
@@ -155,8 +157,9 @@ function stepNguTargets(){
       for (var x = 0; x < targets.length; x++){
         var nt = store[targets[x]];
         if (!nt) continue;
-        if (nt.target && (nt.level | 0) >= nt.target) continue;
-        nt.alloc = (nt.alloc || 0) + give;
+        var ntTarget = intOf(nt.target);
+        if (ntTarget && intOf(nt.level) >= ntTarget) continue;
+        nt.alloc = numOr(nt.alloc, 0) + give;
         moved = true;
         break;
       }
@@ -1886,12 +1889,28 @@ function macguffinDropChance(zoneId){
   return Math.min(0.5, base * (1 + (equipBonus().macPct || 0) / 100));
 }
 
+/**
+ * 本轮等级成长：统一封顶写入（v0.16.0）
+ * 掉落与击杀两条成长路径以前各自 `cur += 1`，Lv.1,000,000 的挂件能被写成 1,000,001，
+ * 靠读取时截断掩盖过去。这里只在「真的涨了」时返回 true，越界直接不写。
+ */
+function macGrowCur(id, n){
+  var st = macState(id);
+  if (!(n > 0)) return false;
+  if (st.cur >= MACGUFFIN_MAX_LEVEL) return false;
+  var next = st.cur + n;
+  if (!isFinite(next) || next > MACGUFFIN_MAX_LEVEL) next = MACGUFFIN_MAX_LEVEL;
+  if (next === st.cur) return false;
+  st.cur = next;
+  return true;
+}
+
 function macguffinRollDrop(zoneId){
   if (!macguffinsUnlocked()) return null;
   if (Math.random() >= macguffinDropChance(zoneId)) return null;
   var idx = Math.floor(Math.random() * MACGUFFIN_DEFS.length);
   var def = MACGUFFIN_DEFS[idx];
-  macState(def.id).cur += 1;
+  if (!macGrowCur(def.id, 1)) return null;   // 已满级：不掉，别刷「+1」的假提示
   return def;
 }
 
@@ -1899,11 +1918,11 @@ function macguffinRollDrop(zoneId){
 function macguffinKillTick(){
   if (!macguffinsUnlocked()) return;
   var mg = gameState.macguffins;
-  mg.kills = (mg.kills | 0) + 1;
+  mg.kills = intOf(mg.kills) + 1;
   if (mg.kills < 15) return;
   mg.kills = 0;
   var slots = macSlots();
-  for (var i = 0; i < slots.length; i++) macState(slots[i]).cur += 1;
+  for (var i = 0; i < slots.length; i++) macGrowCur(slots[i], 1);
 }
 
 /** 重生固化：本轮 ≥30 分钟时，已装备的小神灵按 50%（misc6 +10%）把本轮等级并入永久 */
@@ -2207,15 +2226,15 @@ function stepWishes(dt){
       gameState.wish.active[def.id] = false;   // 满级自动停研，释放槽位与速度
       continue;
     }
-    var p = wishProg(def.id) + rate * dt;
+    var p = clampProgress(wishProg(def.id) + rate * dt);
     var guard = 0;
-    while (p >= wishCost(def) && (gameState.wish.lv[def.id] | 0) < def.maxLv && guard++ < 5000){
+    while (p >= wishCost(def) && intOf(gameState.wish.lv[def.id]) < def.maxLv && guard++ < 5000){
       p -= wishCost(def);
-      gameState.wish.lv[def.id] = (gameState.wish.lv[def.id] | 0) + 1;
+      gameState.wish.lv[def.id] = intOf(gameState.wish.lv[def.id]) + 1;
       pushLog('守矢奇迹：「' + def.name + '」升到 Lv.' + gameState.wish.lv[def.id], 'good');
       toast('奇迹升阶：' + def.name + ' Lv.' + gameState.wish.lv[def.id]);
     }
-    gameState.wish.prog[def.id] = p;
+    gameState.wish.prog[def.id] = clampProgress(p);
   }
 }
 
@@ -2362,18 +2381,18 @@ function stepHacks(dt){
     var d = HACK_DEFS[i];
     var alloc = hackAllocLv(d.id);
     if (alloc <= 0) continue;
-    var p = hackProg(d.id) + alloc * hackSecRate() * dt;
+    var p = clampProgress(hackProg(d.id) + alloc * hackSecRate() * dt);
     var guard = 0;
     while (p >= hackCost(d.id) && guard++ < 5000){
       p -= hackCost(d.id);
-      gameState.hack.lv[d.id] = (gameState.hack.lv[d.id] | 0) + 1;
+      gameState.hack.lv[d.id] = intOf(gameState.hack.lv[d.id]) + 1;
       var lvNow = gameState.hack.lv[d.id];
       if (lvNow % d.msStep === 0){
         pushLog('隙间微调：「' + d.name + '」Lv.' + lvNow + ' 触发里程碑 ×' + d.msMul, 'good');
         toast('隙间微调里程碑：' + d.name + ' ×' + d.msMul);
       }
     }
-    gameState.hack.prog[d.id] = p;
+    gameState.hack.prog[d.id] = clampProgress(p);
   }
 
   /* 河童黑客脚本：到点收手 */
