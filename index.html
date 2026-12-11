@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#121114" />
 <title>幻想乡 NGU · 灵力修行</title>
 <!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
-  <link rel="stylesheet" href="css/base.css?v=0.13.3">
-  <link rel="stylesheet" href="css/panels.css?v=0.13.3">
-  <link rel="stylesheet" href="css/mobile.css?v=0.13.3">
+  <link rel="stylesheet" href="css/base.css?v=0.14.0">
+  <link rel="stylesheet" href="css/panels.css?v=0.14.0">
+  <link rel="stylesheet" href="css/mobile.css?v=0.14.0">
 </head>
 <body>
 <div class="app">
@@ -120,7 +120,7 @@
         <button class="btn btn-info-gear" id="btn-open-info-gear" title="游戏信息 → 设置与存档">⚙</button>
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
-      <div class="ver">v0.13.3 · 幻想乡 NGU</div>
+      <div class="ver">v0.14.0 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -552,34 +552,46 @@
           <span>异变轮回</span>
           <span class="block-sum">放弃本轮进度，换取永久 Number</span>
         </div>
-        <p class="panel-sub">重置本轮修行等级与关卡，但保留「异变倍率」、EXP、装备与 NGU 等永久进度；建议倍率 ≥ ×1.25（或本轮满 20~30 分钟）后再重生。</p>
+        <p class="panel-sub">重置本轮修行与关卡，保留「异变倍率」、EXP、装备与 NGU；建议倍率 ≥ ×1.25（或本轮满 20~30 分钟）再重生。详细机制见右上角 <b>[?]</b>。</p>
 
-        <div class="ngu-note">什么是异变轮回？当你在推图里打不动 Boss 时，就该开启新一轮异变了！轮回会重置你的基础修行等级、红雾存量和当前 Boss 进度，但作为回报，你的「异变倍率（Number）」会大幅暴涨，且本轮升过级的基础修行会永久降低能耗（让你下一轮起手越来越快）。你的装备、EXP、NGU 等级与泰坦进度都会完整保留。小提示：挂满 15~30 分钟并多推几关再轮回最划算！</div>
+        <div class="reb-summary">
+          <span>本轮持续时间 <b id="r-time">00:00</b></span>
+          <i>|</i>
+          <span>本轮最高击败 <b id="r-best">0 / 175</b></span>
+          <i>|</i>
+          <span>累计轮回次数 <b id="r-count">0</b></span>
+        </div>
 
-        <div class="grid2">
-          <div class="card">
-            <h2 class="card-title">本轮进度</h2>
-            <div class="kv"><span>本轮持续时间</span><b id="r-time">00:00</b></div>
-            <div class="kv"><span>本轮最高击败</span><b id="r-best">0 / 175</b></div>
-            <div class="kv"><span>累计轮回次数</span><b id="r-count">0</b></div>
-            <div class="kv"><span>当前 Number</span><b id="r-num">×1.00</b></div>
+        <div class="reb-arrow" id="reb-arrow">
+          <div class="reb-cell">
+            <span class="reb-cell-k">当前异变倍率 <em>Number</em></span>
+            <b class="reb-cell-v" id="r-num">×1.0000</b>
           </div>
-
-          <div class="card">
-            <h2 class="card-title">结算预览</h2>
-            <div class="kv"><span>时间系数 TimeFactor</span><b id="r-tf">0.000</b></div>
-            <div class="kv"><span>预计新 Number</span><b id="r-newnum">×1.00</b></div>
-            <div class="kv"><span>增长倍数</span><b id="r-mult">×1.00</b></div>
-            <div class="kv"><span>本轮升过级的项目</span><b id="r-upgraded">0</b></div>
+          <div class="reb-arrow-mid" id="r-arrow">➜</div>
+          <div class="reb-cell next">
+            <span class="reb-cell-k">重生后预计新倍率</span>
+            <b class="reb-cell-v" id="r-newnum">×1.0000</b>
           </div>
         </div>
 
+        <div class="reb-verdict" id="r-verdict">先推进关卡并多挂一会儿，倍率涨起来再重生。</div>
+
+        <div class="card reb-break" style="margin-top:10px">
+          <h2 class="card-title">倍率构成拆解单<span class="block-sum" id="r-break-sum">本轮 vs 上次重生</span></h2>
+          <div class="reb-break-head"><span>项目</span><span>本轮</span><span>上次重生</span></div>
+          <div class="reb-break-body" id="r-break"></div>
+          <p class="hint" style="margin-top:6px">带 <b>*</b> 的项目只影响下一轮的效率与产出，不改变本次轮回倍率本身。</p>
+        </div>
+
         <div class="card" style="margin-top:10px">
-          <h2 class="card-title">修行减耗预览</h2>
+          <h2 class="card-title">修行减耗预览
+            <button class="btn btn-mini" id="btn-reduce-toggle">收起</button>
+          </h2>
           <div class="reduce-list" id="r-reduction"></div>
           <div class="rebirth-warn" id="rebirth-warn" hidden></div>
-          <div class="row-actions">
-            <button class="btn" id="btn-rebirth">开启新一轮异变</button>
+          <div class="reb-actions">
+            <button class="btn btn-gold" id="btn-rebirth">开启新一轮异变</button>
+            <button class="btn" id="btn-challenge-jump">东方挑战模式</button>
           </div>
           <p class="hint" id="r-hint">确认后将清空本轮修行等级、进度、已分配灵力与推图进度；Number、EXP 与经验商店强化保留。</p>
         </div>
@@ -824,7 +836,7 @@
 
                 <div class="card">
                   <h2 class="card-title">游戏信息</h2>
-                  <div class="kv"><span>版本</span><b>v0.13.3 时间系数</b></div>
+                  <div class="kv"><span>版本</span><b>v0.14.0 轮回面板</b></div>
                   <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
                   <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
                   <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
@@ -1122,18 +1134,18 @@
 </div>
 
 <!-- 静态配置数据（挂载到 window.GAME_DATA） -->
-  <script src="data/core.js?v=0.13.3"></script>
-  <script src="data/stages.js?v=0.13.3"></script>
-  <script src="data/adventure.js?v=0.13.3"></script>
-  <script src="data/systems.js?v=0.13.3"></script>
+  <script src="data/core.js?v=0.14.0"></script>
+  <script src="data/stages.js?v=0.14.0"></script>
+  <script src="data/adventure.js?v=0.14.0"></script>
+  <script src="data/systems.js?v=0.14.0"></script>
 
   <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
-  <script src="js/state.js?v=0.13.3"></script>
-  <script src="js/formulas.js?v=0.13.3"></script>
-  <script src="js/training.js?v=0.13.3"></script>
-  <script src="js/adventure.js?v=0.13.3"></script>
-  <script src="js/systems.js?v=0.13.3"></script>
-  <script src="js/info_shop.js?v=0.13.3"></script>
-  <script src="js/main.js?v=0.13.3"></script>
+  <script src="js/state.js?v=0.14.0"></script>
+  <script src="js/formulas.js?v=0.14.0"></script>
+  <script src="js/training.js?v=0.14.0"></script>
+  <script src="js/adventure.js?v=0.14.0"></script>
+  <script src="js/systems.js?v=0.14.0"></script>
+  <script src="js/info_shop.js?v=0.14.0"></script>
+  <script src="js/main.js?v=0.14.0"></script>
 </body>
 </html>

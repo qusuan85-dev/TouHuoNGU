@@ -347,6 +347,9 @@ function defaultState(){
       elapsed: 0         // 本轮已持续秒数
     },
 
+    /* —— 上一次重生的快照（面板「上次重生」列用） —— */
+    lastRebirth: null,   // { best, tf, mult, minutes, upgraded, at }
+
     /* —— 首次导出备份奖励（每份存档一次，跨重生永久） —— */
     firstExportRewarded: false,
 
@@ -1257,6 +1260,22 @@ function sanitize(raw){
     if (typeof nn === 'string' && nn.trim().length){
       s.inventory.loadoutNames[lni] = nn.trim().slice(0, 12);
     }
+  }
+
+  /* —— 上次重生快照：只保留必要字段，坏档一律丢弃 —— */
+  var lr = raw.lastRebirth;
+  if (lr && typeof lr === 'object'
+      && isFinite(lr.best) && isFinite(lr.tf) && isFinite(lr.mult)){
+    s.lastRebirth = {
+      best: Math.max(0, Math.floor(lr.best)),
+      tf: Math.max(0, Number(lr.tf)),
+      mult: Math.max(1, Number(lr.mult)),
+      minutes: Math.max(0, Number(lr.minutes) || 0),
+      upgraded: Math.max(0, Math.floor(lr.upgraded) || 0),
+      at: Math.max(0, Math.floor(lr.at) || 0)
+    };
+  } else {
+    s.lastRebirth = null;
   }
 
   /* —— 首次导出备份奖励标记 —— */

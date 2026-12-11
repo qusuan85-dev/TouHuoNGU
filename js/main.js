@@ -1940,6 +1940,22 @@ function bindEvents(){
     toast('存档字符串已刷新');
   });
 
+  var chJump = E('btn-challenge-jump');
+  if (chJump) chJump.addEventListener('click', function(){
+    var card = E('challenge-card');
+    if (card && card.scrollIntoView) card.scrollIntoView({ block:'center', behavior:'smooth' });
+    toast('挑一个挑战，完成后 Number 原样奉还（取更高值）');
+  });
+
+  var redToggle = E('btn-reduce-toggle');
+  if (redToggle) redToggle.addEventListener('click', function(){
+    var list = E('r-reduction');
+    if (!list) return;
+    var hide = !list.hidden;
+    list.hidden = hide;
+    setText(redToggle, hide ? '展开' : '收起');
+  });
+
   E('btn-import').addEventListener('click', doImport);
   E('btn-reset').addEventListener('click', armReset);
 

@@ -597,6 +597,16 @@ function doRebirth(){
     macSolid = macguffinSolidify(minutes);
   }
 
+  /* 存一份「上次重生」快照，供面板拆解单对比 */
+  gameState.lastRebirth = {
+    best: gameState.incursion.bestStageThisRebirth | 0,
+    tf: (rebirthTimeFactor(minutes) + newbieTimeRamp(minutes)),
+    mult: mult,
+    minutes: minutes,
+    upgraded: upgradedCount(),
+    at: Date.now()
+  };
+
   reb.number = newNumber;
   reb.count += 1;
   reb.elapsed = 0;
@@ -1415,6 +1425,83 @@ function renderReductionPreview(){
   host.innerHTML = html;
 }
 
+/* ---------- 轮回面板：大箭头对比 + 倍率构成拆解单 ---------- */
+var REB_ROWS = [
+  { k:'best',   label:'首领关卡加成',        last:true },
+  { k:'tf',     label:'时间系数 TimeFactor', last:true, mono:true },
+  { k:'reso',   label:'异变共鸣（NGU）',     last:true,
+    on:function(){ return nguEffects().resonatePct > 0 || (gameState.ngu.resonate && gameState.ngu.resonate.level > 0); } },
+  { k:'newbie', label:'新手加速系数 λ',
+    on:function(){ return newbieLambda(gameState.incursion.bestStageThisRebirth) > 0; } },
+  { k:'mult',   label:'轮回倍率合计',        last:true, hi:true },
+  { k:'upg',    label:'本轮升级修行项',      last:true },
+  { k:'blood',  label:'血月增幅（红雾）',    star:true,
+    on:function(){ return gameState.blood && gameState.blood.numberMult > 1; } },
+  { k:'void',   label:'虚数之果（西行妖）',  star:true,
+    on:function(){ return gameState.sakura && gameState.sakura.voidMult > 1; } },
+  { k:'ngu',    label:'NGU 总等级',          star:true,
+    on:function(){ return gameState.incursion.bestStageEver >= NGU_UNLOCK_STAGE; } },
+  { k:'digger', label:'寻宝队运行总等级',    star:true,
+    on:function(){ return typeof diggersUnlocked === 'function' && diggersUnlocked(); } },
+  { k:'mac',    label:'小神灵永久总等级',    star:true,
+    on:function(){ return typeof macguffinsUnlocked === 'function' && macguffinsUnlocked(); } }
+];
+var REB_REFS = { built:false, map:{} };
+
+function nguLevelSum(){
+  var n = 0;
+  for (var i = 0; i < NGU_DEFS.length; i++){
+    var st = gameState.ngu[NGU_DEFS[i].id];
+    if (st) n += st.level | 0;
+  }
+  for (var j = 0; j < NGU_MAGIC_DEFS.length; j++){
+    var mg = gameState.nguMagic[NGU_MAGIC_DEFS[j].id];
+    if (mg) n += mg.level | 0;
+  }
+  return n;
+}
+
+function diggerActSum(){
+  var n = 0;
+  for (var i = 0; i < DIGGER_DEFS.length; i++){
+    var st = gameState.diggers[DIGGER_DEFS[i].id];
+    if (st) n += st.act | 0;
+  }
+  return n;
+}
+
+function macPermSum(){
+  var n = 0;
+  for (var i = 0; i < MACGUFFIN_DEFS.length; i++){
+    var st = gameState.macguffins[MACGUFFIN_DEFS[i].id];
+    if (st) n += st.perm | 0;
+  }
+  return n;
+}
+
+function buildRebirthBreak(){
+  var host = E('r-break');
+  if (!host || REB_REFS.built) return;
+  host.innerHTML = '';
+  REB_REFS.map = {};
+  for (var i = 0; i < REB_ROWS.length; i++){
+    var row = REB_ROWS[i];
+    var el = document.createElement('div');
+    el.className = 'reb-bk-row' + (row.star ? ' star' : '') + (row.hi ? ' hi' : '');
+    el.dataset.rk = row.k;
+    el.innerHTML = '<span class="reb-bk-k">' + row.label + (row.star ? '<i>*</i>' : '') + '</span>' +
+                   '<span class="reb-bk-v" data-v="cur">—</span>' +
+                   '<span class="reb-bk-l" data-v="last">—</span>';
+    host.appendChild(el);
+    REB_REFS.map[row.k] = {
+      el: el,
+      cur: el.querySelector('[data-v="cur"]'),
+      last: el.querySelector('[data-v="last"]')
+    };
+  }
+  REB_REFS.built = true;
+}
+
 function updateRebirthView(){
   var inc = gameState.incursion;
   var reb = gameState.rebirth;
@@ -1424,22 +1511,93 @@ function updateRebirthView(){
   var ss = sec % 60;
   var timeText = (mm < 10 ? '0' + mm : String(mm)) + ':' + ('0' + ss).slice(-2);
 
-  var tfBase = rebirthTimeFactor(rebirthMinutes());
-  var tf = tfBase + newbieTimeRamp(rebirthMinutes());   // 面板显示实际生效值
+  var minutes = rebirthMinutes();
+  var tfBase = rebirthTimeFactor(minutes);
+  var tf = tfBase + newbieTimeRamp(minutes);            // 面板显示实际生效值
   var mult = rebirthMult();
-  var newNum = reb.number * mult;
+  var curNum = getNumberMult();
+  var newNum = curNum * mult;
+  var best = inc.bestStageThisRebirth | 0;
+  var bossBase = 0.08 * Math.pow(best, 1.05);
+  var reso = 1 + nguEffects().resonatePct / 100;
+  var lambda = newbieLambda(best);
+  var upg = upgradedCount();
 
+  /* 顶部摘要 */
   setText(E('r-time'), timeText);
-  setText(E('r-best'), inc.bestStageThisRebirth + ' / ' + BOSS_COUNT);
+  setText(E('r-best'), best + ' / ' + BOSS_COUNT);
   setText(E('r-count'), String(reb.count));
-  setText(E('r-num'), '×' + fmtMultPrec(reb.number));
-  setText(E('r-tf'), tf < 0.1 ? tf.toFixed(4) : tf.toFixed(3));
+
+  /* 大箭头对比 */
+  setText(E('r-num'), '×' + fmtMultPrec(curNum));
   setText(E('r-newnum'), '×' + fmtMultPrec(newNum));
-  setText(E('r-mult'), '×' + fmtMultPrec(mult) + (mult > 1 ? ' (' + growthPctText(mult) + ')' : ''));
-  setText(E('r-upgraded'), String(upgradedCount()));
+  var arrow = E('r-arrow');
+  var up = mult > 1.0001;
+  if (arrow){
+    arrow.classList.toggle('up', up);
+    arrow.classList.toggle('flat', !up);
+    setText(arrow, up ? '➜' : '➜');
+  }
 
-  renderReductionPreview();
+  var verdict = E('r-verdict');
+  if (verdict){
+    if (up){
+      var txt = '重生后，倍率将提升 ×' + fmtMultPrec(mult) + '（' + growthPctText(mult) + '） → 新 Number ×' + fmtMultPrec(newNum);
+      if (curNum < 1.25) txt += ' · 建议攒到 ×1.25 以上或本轮满 20~30 分钟再重生';
+      setText(verdict, txt);
+    } else {
+      setText(verdict, '重生后，异变倍率暂无提升 / 将降低 —— 先推进关卡或多挂一会儿（时间系数正在爬坡）。');
+    }
+    verdict.classList.toggle('up', up);
+    verdict.classList.toggle('flat', !up);
+  }
 
+  /* 拆解单 */
+  buildRebirthBreak();
+  var last = gameState.lastRebirth;
+  for (var i = 0; i < REB_ROWS.length; i++){
+    var def = REB_ROWS[i];
+    var refs = REB_REFS.map[def.k];
+    if (!refs) continue;
+    var show = def.on ? !!def.on() : true;
+    refs.el.hidden = !show;
+    if (!show) continue;
+
+    var curText = '—', lastText = '—';
+    if (def.k === 'best'){
+      curText = best + ' 关 → ×' + fmtMult(bossBase);
+      if (last) lastText = last.best + ' 关 → ×' + fmtMult(0.08 * Math.pow(last.best, 1.05));
+    } else if (def.k === 'tf'){
+      curText = tf.toFixed(8);
+      if (last) lastText = last.tf.toFixed(8);
+    } else if (def.k === 'reso'){
+      curText = '×' + fmtMult(reso);
+      if (last) lastText = '×1.00';
+    } else if (def.k === 'newbie'){
+      curText = '×' + lambda.toFixed(2) + '（5~24 关专用）';
+    } else if (def.k === 'mult'){
+      curText = '×' + fmtMultPrec(mult) + '（' + growthPctText(mult) + '）';
+      if (last) lastText = '×' + fmtMultPrec(last.mult);
+    } else if (def.k === 'upg'){
+      curText = upg + ' 项';
+      if (last) lastText = last.upgraded + ' 项';
+    } else if (def.k === 'blood'){
+      curText = '×' + fmtMult(gameState.blood.numberMult || 1);
+    } else if (def.k === 'void'){
+      curText = '×' + fmtMult(gameState.sakura.voidMult || 1);
+    } else if (def.k === 'ngu'){
+      curText = nguLevelSum() + ' Lv';
+    } else if (def.k === 'digger'){
+      curText = diggerActSum() + ' 级';
+    } else if (def.k === 'mac'){
+      curText = macPermSum() + ' Lv';
+    }
+    setText(refs.cur, curText);
+    setText(refs.last, def.last ? lastText : '—');
+  }
+  setText(E('r-break-sum'), last ? ('上次重生：' + (last.minutes ? Math.round(last.minutes) + ' 分钟' : '—')) : '还没有上一次记录');
+
+  /* 按钮与提示 */
   var ok = mult > 1.0001;
   var armed = Date.now() < rebirthArmedUntil;
   var btn = E('btn-rebirth');
@@ -1448,13 +1606,20 @@ function updateRebirthView(){
     setText(btn, armed ? '再次点击确认轮回' : '开启新一轮异变');
   }
 
+  var chBtn = E('btn-challenge-jump');
+  if (chBtn){
+    var chOpen = inc.bestStageEver >= CHAL_UNLOCK_STAGE;
+    chBtn.disabled = !chOpen;
+    setText(chBtn, chOpen ? '东方挑战模式' : '东方挑战模式（第 ' + CHAL_UNLOCK_STAGE + ' 关解锁）');
+  }
+
   setText(E('r-hint'), ok
     ? '确认后将清空本轮修行等级、进度、已分配灵力与推图进度；Number、EXP 与经验商店强化保留。'
     : '当前增长倍数不足 ×1.00，先推进更多关卡或延长本轮时间。');
 
+  renderReductionPreview();
   refreshRebirthWarn();
 }
-
 /* =========================================================
    QoL：基础修行【全项拉满】
    ========================================================= */

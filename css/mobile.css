@@ -830,3 +830,29 @@
   .tw-actions{ flex-direction:column-reverse; }
   .tw-actions .btn{ width:100%; min-height:38px; }
 }
+
+
+@media (max-width: 860px){
+  .reb-summary{ font-size:10.5px; gap:4px; }
+  .reb-summary > span{ white-space:nowrap; }
+  .reb-summary > b{ font-size:11px; }
+
+  .reb-arrow{ grid-template-columns:1fr 34px 1fr; }
+  .reb-cell{ padding:8px 4px; }
+  .reb-cell-k{ font-size:9.5px; line-height:1.3; text-align:center; }
+  .reb-cell-v{ font-size:16px; }
+  .reb-arrow-mid{ font-size:19px; }
+
+  .reb-verdict{ font-size:11px; padding:5px 8px; }
+
+  .reb-break-head,
+  .reb-bk-row{
+    grid-template-columns:minmax(84px, 1.3fr) minmax(0, 1.2fr) minmax(0, .9fr);
+    font-size:10px;
+    padding:3px 5px;
+    gap:4px;
+  }
+  .reb-bk-l{ text-align:left; }
+
+  .reb-actions > .btn{ flex:1 1 100%; min-height:38px; }
+}
