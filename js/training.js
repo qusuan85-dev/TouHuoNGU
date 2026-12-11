@@ -1243,7 +1243,8 @@ function updateCards(){
       var reqLv = gameState.training[req.id].level;
       setText(refs.label, def.name);
       setText(refs.lock, '需「' + reqDef.name + '」Lv.' + req.level + ' 解锁（当前 Lv.' + reqLv + '）');
-      setWidth(refs.fill, 0);
+      setBar(refs.fill, 0, false);      // 重生回锁：顺手把满条高亮摘掉
+      refs.node.classList.remove('fullspeed');
       continue;
     }
 

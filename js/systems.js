@@ -1171,7 +1171,8 @@ function updateBloodView(){
 
     if (!unlocked){
       setText(refs.label, def.name + '　需累计红雾 ' + fmt(def.reqBlood));
-      setWidth(refs.fill, 0);
+      setBar(refs.fill, 0, false);
+      refs.node.classList.remove('fullspeed');
       continue;
     }
 
