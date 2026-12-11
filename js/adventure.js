@@ -2136,6 +2136,10 @@ var invSigCache = '';
    --------------------------------------------------------- */
 var dragSrc = null;
 
+/* 拖拽进行中：主循环 / 自动战斗掉落引起的重绘一律延后，
+   否则被拖动的那一格会被 innerHTML 改写，浏览器直接取消这次拖拽 */
+var dragActive = false;
+
 var dragOverCell = null;
 
 function cellPos(node){
@@ -2161,10 +2165,12 @@ function canDropAt(src, dst){
   var a = itemAt(src);
   if (!a) return false;
 
-  /* 灵石：可以扔到任意装备上 */
+  /* 灵石：空背包格（整堆搬家）/ 另一堆灵石（同类合并 · 异类交换）/ 任意装备（强化） */
   if (isStone(a)){
+    if (src.where !== 'bag') return false;      // 石头不会被穿在身上，兜底
     var tgt = itemAt(dst);
-    return !!tgt && !isStone(tgt);
+    if (!tgt) return dst.where === 'bag';       // 空装备槽仍然不收石头
+    return true;
   }
 
   var aDef = ITEM_MAP[a.id];
@@ -2198,11 +2204,42 @@ function handleItemDrop(src, dst){
   var a = itemAt(src);
   var b = itemAt(dst);
 
-  /* 灵石 → 装备：直接注入强化 */
+  /* 灵石：空格搬家 / 同类合并 / 异类交换 / 装备强化 */
   if (isStone(a)){
-    if (!b || isStone(b)) return false;
-    if (!injectStone(b, a)) return false;
-    if (stoneCount(a) <= 0 && src.where === 'bag') inv.bag[src.key] = null;
+    if (src.where !== 'bag') return false;
+
+    /* ① 空背包格：整堆挪过去 */
+    if (!b){
+      inv.bag[dst.key] = a;
+      inv.bag[src.key] = null;
+      inv.selected = null;
+      return true;
+    }
+
+    /* ② 另一堆灵石：同类型同品阶合并，否则两个格子换位 */
+    if (isStone(b)){
+      if (stoneKey(a) === stoneKey(b)){
+        b.count = stoneCount(a) + stoneCount(b);
+        inv.bag[src.key] = null;
+        toast('灵石合并：' + stoneLabel(b) + ' ×' + stoneCount(b));
+      } else {
+        inv.bag[dst.key] = a;
+        inv.bag[src.key] = b;
+      }
+      inv.selected = null;
+      return true;
+    }
+
+    /* ③ 装备（背包里或已穿戴）：消耗 1 颗注入绿字 */
+    var bp0 = itemBoostP(b), bt0 = itemBoostT(b);
+    if (!injectStone(b, a)){
+      toast('「' + itemLabel(b) + '」的' + (a.type === 'tough' ? '韧' : '力') + '强化已满，石头没有消耗');
+      return false;
+    }
+    var gain = a.type === 'tough' ? itemBoostT(b) - bt0 : itemBoostP(b) - bp0;
+    toast('已强化「' + itemLabel(b) + '」' + (dst.where === 'bag' ? '（背包）' : '（已穿戴）') +
+          ' +' + gain + ' ' + (a.type === 'tough' ? '韧' : '力'));
+    if (stoneCount(a) <= 0) inv.bag[src.key] = null;
     inv.selected = null;
     return true;
   }
@@ -2283,8 +2320,15 @@ function clearDragHighlights(){
 }
 
 function endDrag(){
+  var was = dragActive;
   dragSrc = null;
+  dragActive = false;
   clearDragHighlights();
+  /* 拖拽期间攒下的变化在这里一次性补上 */
+  if (was && typeof invSigCache !== 'undefined'){
+    invSigCache = '';
+    if (gameState.ui.view === 'inventory') updateInventoryView();
+  }
 }
 
 function onDragStart(ev){
@@ -2295,6 +2339,7 @@ function onDragStart(ev){
   if (!item){ ev.preventDefault(); return; }
 
   dragSrc = pos;
+  dragActive = true;
   hideTooltip();
   cell.classList.add('dragging');
 
@@ -2359,9 +2404,63 @@ function onDrop(ev){
   }
 
   if (handleItemDrop(src, dst)){
+    normalizeSelection();
     invSigCache = '';
     updateUI();
   }
+}
+
+/** 放置后选中格可能已经空了：清掉悬空的 selected，别让高亮指向空格 */
+function normalizeSelection(){
+  var s = gameState.inventory.selected;
+  if (!s) return;
+  if (!itemAt(s)) gameState.inventory.selected = null;
+  else if (s.where === 'bag' && (s.key < 0 || s.key >= bagSize())) gameState.inventory.selected = null;
+}
+
+/** 点击兜底（触屏 / 不想拖的时候）：先点选中，再点目标格完成移动 · 合并 · 强化 */
+function onInventoryClick(ev){
+  if (dragActive) return;
+  var cell = ev.target.closest('.slot, .bag-cell');
+  if (!cell) return;
+  var pos = cellPos(cell);
+  if (!pos) return;
+
+  var inv = gameState.inventory;
+  var sel = inv.selected;
+  var item = itemAt(pos);
+
+  /* 再点一次同一格：取消选中（给「先点选中」流派留个退出口） */
+  if (sel && samePos(sel, pos)){
+    inv.selected = null;
+    updateUI();
+    return;
+  }
+
+  if (sel){
+    var held = itemAt(sel);
+    /* 灵石认所有目标（空格搬家 / 同类合并 / 异类换位 / 装备强化）；
+       装备只认空格，免得点两下看属性就把东西换走了 */
+    if (held && canDropAt(sel, pos) && (isStone(held) || !item)){
+      if (handleItemDrop(sel, pos)){
+        normalizeSelection();
+        invSigCache = '';
+        updateUI();
+        return;
+      }
+      /* 放不下（比如强化已经满了）：退回到「选中目标」 */
+    }
+  }
+
+  if (item){
+    inv.selected = pos;
+    updateUI();
+    return;
+  }
+
+  if (sel) inv.selected = null;
+  if (pos.where === 'equip') toast('该槽位为空');
+  updateUI();
 }
 
 function onItemDblClick(ev){
@@ -2603,6 +2702,7 @@ function updateLoadoutBar(){
 var invShellSig = '';
 
 function syncInventoryShell(){
+  if (dragActive) return;
   var sig = bagSize() + '|' + trinketSlotCount();
   if (sig === invShellSig) return;
   invShellSig = sig;
@@ -2658,31 +2758,14 @@ function buildInventoryUI(){
 
   var slots = E('equip-slots');
   if (slots){
-    slots.addEventListener('click', function(ev){
-      var node = ev.target.closest('.slot');
-      if (!node) return;
-      var item = gameState.inventory.equipped[node.dataset.slot];
-      if (!item){ toast('该槽位为空'); return; }
-      gameState.inventory.selected = { where:'equip', key:node.dataset.slot };
-      updateUI();
-    });
+    /* 点击：选中 / 取消 / 当作「放这里」（触屏没有拖拽时的兜底） */
+    slots.addEventListener('click', onInventoryClick);
     bindItemContainer(slots);
   }
 
   var bag = E('bag-grid');
   if (bag){
-    bag.addEventListener('click', function(ev){
-      var node = ev.target.closest('.bag-cell');
-      if (!node) return;
-      var idx = parseInt(node.dataset.index, 10);
-      if (!gameState.inventory.bag[idx]){
-        gameState.inventory.selected = null;
-        updateUI();
-        return;
-      }
-      gameState.inventory.selected = { where:'bag', key:idx };
-      updateUI();
-    });
+    bag.addEventListener('click', onInventoryClick);
     bindItemContainer(bag);
 
     /* 容量条：不动物理布局文件，直接在背包上方插一条提示 */
@@ -2749,6 +2832,7 @@ function paintCell(node, it){
 }
 
 function renderInventoryCells(){
+  if (dragActive) return;
   var inv = gameState.inventory;
   var sel = inv.selected;
 
@@ -3102,6 +3186,14 @@ function renderSetProgress(){
 }
 
 function updateInventoryView(){
+  /* 自愈：拖拽被系统打断（页签切走 / 元素被判无效）时不会有 dragend，
+     这里发现没有 .dragging 元素就认为拖拽已经结束，别把界面冻住 */
+  if (dragActive && !document.querySelector('.dragging')){
+    dragActive = false;
+    dragSrc = null;
+    invSigCache = '';
+  }
+  if (dragActive) return;          // 拖拽中不重建任何格子 DOM
   syncInventoryShell();
   syncQolInventory();
   updateOverflowBar();
