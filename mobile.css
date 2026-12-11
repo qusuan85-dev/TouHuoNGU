@@ -1,0 +1,809 @@
+/* =========================================================
+   幻想乡 NGU —— 响应式与移动端适配
+   含 @media (max-width: 860px) 主体，以及 520 / 900 / 1100 / max-height 断点，
+   全部按原文档顺序排列，加载顺序在最后以保证覆盖基础样式。
+   ========================================================= */
+
+/* 移动端专属节点：桌面端（> 860px）一律不显示，绝不影响三栏布局 */
+.m-only{ display:none !important; }
+
+/* ---------------- 窄屏 / 矮屏兜底 ---------------- */
+@media (max-width: 1100px){
+  .battle-wrap{ grid-template-columns:1fr; }
+  .log-list{ min-height:150px; max-height:200px; }
+  .inv-wrap{ grid-template-columns:1fr; }
+}
+
+@media (max-width: 900px){
+  .col-left{ flex:0 0 168px; width:168px; }
+  .spell-grid{ grid-template-columns:1fr; }
+  .col-nav{ flex:0 0 108px; width:108px; }
+  .grid2{ grid-template-columns:1fr; }
+  .shop-grid{ grid-template-columns:1fr; }
+  .fight-cols{ grid-template-columns:1fr; }
+  .vs-col{ padding-top:0; flex-direction:row; justify-content:center; gap:10px; }
+  .tcell{ width:62px; }
+}
+
+@media (max-width: 860px){
+
+  /* ---- 1. 解除一屏锁死，允许纵向自然滚动 ---- */
+  html, body{
+    height:auto;
+    min-height:100%;
+    overflow-x:hidden;
+  }
+  body{ overflow-y:auto; }
+
+  .app{
+    height:auto;
+    min-height:100dvh;
+    flex-direction:column;
+    gap:6px;
+    padding:6px;
+    overflow-x:hidden;
+  }
+
+  /* ---- 2. 顶部：原最左栏 → 全宽紧凑属性面板 ---- */
+  .col-left{
+    width:auto;
+    flex:0 0 auto;
+    overflow:visible;
+    padding:8px 10px;
+    gap:5px;
+  }
+  .col-left .sec-title{ font-size:11px; padding-bottom:2px; }
+  .col-left .resbar{ height:26px; }
+  .col-left .resbar.energy{ height:28px; }
+  .col-left .resbar.locked,
+  .col-left .rate-line.locked{ display:none; }
+  .col-left .rate-line{ font-size:9.5px; }
+  .col-left .hpbar{ height:22px; }
+
+  .col-left .stat-list{
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0,1fr));
+    gap:2px 10px;
+    padding:5px 0;
+  }
+  .col-left .stat{ font-size:11px; }
+  .col-left .stat b{ font-size:11.5px; }
+
+  .col-left .timeline{
+    flex-direction:row;
+    flex-wrap:wrap;
+    gap:1px 10px;
+  }
+  .col-left .timerow{ flex:1 1 auto; }
+
+  /* 泰坦 / 西行妖：压成单行小条 */
+  .col-left .info-block{ padding:4px 6px; font-size:10px; }
+  .col-left .info-block .info-ms{ display:none; }
+  .col-left .info-block .info-row{ font-size:10px; }
+  .col-left .titan-block,
+  .col-left .sakura-block{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    flex-wrap:wrap;
+  }
+  .col-left .titan-block .info-title,
+  .col-left .sakura-block .info-title{
+    border-bottom:0;
+    padding-bottom:0;
+    margin-bottom:0;
+    font-size:9.5px;
+    letter-spacing:.06em;
+    white-space:nowrap;
+  }
+  .col-left .sakura-block .info-title{ display:none; }
+  .col-left .titan-status,
+  .col-left .sakura-status{
+    padding:0;
+    text-align:right;
+    font-size:9.5px;
+    line-height:1.3;
+    flex:1 1 auto;
+  }
+
+  /* 四个核心按钮排成一行 */
+  .col-left .left-actions{
+    margin-top:2px;
+    flex-direction:row;
+    flex-wrap:wrap;
+    gap:5px;
+    padding-top:0;
+  }
+  .col-left .left-actions .btn-wide{ flex:1 1 46%; min-height:34px; }
+  .col-left .left-actions .btn-row{ flex:1 1 100%; gap:5px; }
+  .col-left .left-actions .btn-row .btn{ flex:1 1 0; min-height:34px; }
+  .col-left .ver{ display:none; }
+
+  /* ---- 3. 导航：横向单行滑动条 ---- */
+  .col-nav{
+    width:auto;
+    flex:0 0 auto;
+    flex-direction:row;
+    flex-wrap:nowrap;
+    gap:6px;
+    padding:6px;
+    overflow-x:auto;
+    overflow-y:hidden;
+    white-space:nowrap;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:none;
+  }
+  .col-nav::-webkit-scrollbar{ height:0; width:0; display:none; }
+  .col-nav .nav-item{
+    flex:0 0 auto;
+    min-width:88px;
+    min-height:38px;
+    padding:6px 10px;
+    font-size:11px;
+  }
+
+  /* ---- 4. 主内容区：单栏自适应 ---- */
+  .col-main{ width:100%; flex:1 1 auto; min-height:0; }
+  .content{
+    flex:0 0 auto;
+    overflow:visible;
+    padding:8px 8px 22px;
+  }
+
+  /* 快捷输入条：自动换行 + 手指友好 */
+  .quickbar{
+    flex-wrap:wrap;
+    padding:6px 8px;
+    gap:5px;
+  }
+  .quickbar .spacer{ display:none; }
+  .quickbar .btn{ min-height:34px; min-width:46px; font-size:11.5px; }
+  .quick-input{ height:34px; width:74px; font-size:12px; }
+
+  .btn{ min-height:32px; }
+
+  /* 修行 / NGU / 红雾：上下两层紧凑卡片 */
+  .trow{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:5px;
+    padding:5px 6px;
+    margin-bottom:6px;
+    background:var(--panel-sunk);
+    border:2px solid var(--line);
+    border-radius:2px;
+  }
+  .trow .pbar{
+    flex:1 1 100%;
+    min-width:0;
+    height:30px;
+  }
+  .trow .tcell,
+  .trow.nguMagic .tcell{
+    flex:1 1 0;
+    min-width:0;
+    width:auto;
+    text-align:left;
+  }
+  .trow .tcell b{ font-size:12px; }
+  .trow .tcell .tiny{ font-size:9.5px; }
+  .trow .btn-sq,
+  .trow .btn-cap{
+    min-height:36px;
+    min-width:0;
+    font-size:12px;
+    padding:4px 8px;
+  }
+  .trow .btn-sq{ flex:0 0 42px; font-size:14px; }
+  .trow .btn-cap{ flex:0 0 auto; min-width:48px; }
+
+  /* 异变推图 / 冒险：战斗区与战报上下堆叠，战报内部滚动 */
+  .battle-wrap{
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+    flex:0 0 auto;
+  }
+  .log-block{ min-height:0; }
+  .log-list{ max-height:180px; min-height:120px; }
+
+  /* 物品栏：装备槽 2×2、背包 4 列、右侧详情下沉 */
+  .inv-wrap{ grid-template-columns:1fr; gap:10px; }
+  .inv-left, .inv-right{ min-width:0; width:100%; }
+  .money-grid{ grid-template-columns:1fr; }
+  .perk-grid{ grid-template-columns:1fr; }
+  .sellout-daily{ flex-direction:column; align-items:stretch; }
+  .sellout-daily .btn{ width:100%; }
+  .inv-sub{ flex-wrap:wrap; gap:6px; }
+  .inv-tools{ flex-wrap:wrap; gap:6px; }
+  .inv-tools .btn{ min-height:32px; }
+  .slot-row{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px; }
+  .slot-row.wide{ grid-template-columns:repeat(2, minmax(0,1fr)); }
+  .slot{ min-height:60px; }
+  .bag-grid{ grid-template-columns:repeat(4, minmax(0,1fr)); gap:5px; }
+  .bag-cell{ height:52px; font-size:11px; }
+  .inv-right .card{ margin-top:10px; }
+  .detail-name{ font-size:13px; }
+  .row-actions .btn{
+    flex:1 1 auto;
+    min-height:40px;
+    font-size:12.5px;
+  }
+  .boost-acts .btn-inject{ flex:1 1 46%; min-height:38px; font-size:11.5px; }
+
+  /* 西行妖：2 列自适应（更窄时会变单列） */
+  .sakura-grid{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; }
+  .sk-acts .btn{ min-height:36px; }
+
+  /* 杂项 */
+  .grid2{ grid-template-columns:1fr; gap:8px; }
+  .skill-grid{ gap:5px; }
+  .skill{ min-height:46px; }
+  .stage-strip{ gap:2px; }
+  .stage-strip .cell{ height:14px; }
+
+  /* 触屏反馈：去掉点击高亮与 300ms 延迟 */
+  .btn, .nav-item, .slot, .bag-cell, .sakura-card,
+  .skill, .ngu-tab, .chk{
+    -webkit-tap-highlight-color:transparent;
+    touch-action:manipulation;
+  }
+}
+
+/* 更窄的手机：西行妖单列、技能 2 列，按钮再紧凑一点 */
+@media (max-width: 520px){
+  .sakura-grid{ grid-template-columns:1fr; }
+  .skill-grid{ grid-template-columns:repeat(2, minmax(0,1fr)); }
+  .col-left .stat-list{ gap:2px 8px; }
+  .quickbar .btn{ min-width:40px; font-size:11px; }
+  .trow .btn-sq{ min-width:38px; }
+}
+
+/* 手机端：工具条与预设栏跟着换行 */
+@media (max-width: 860px){
+  .train-hint, .shop-mult-hint{ flex:1 1 100%; }
+  .loadout-bar{ width:100%; }
+  .btn-lo-save{ min-height:28px; padding:2px 8px; }
+  .train-toolbar .btn-gold{ min-height:38px; flex:1 1 auto; }
+}
+
+@media (max-width: 860px){
+  .ach-grid{ grid-template-columns:1fr; }
+  .stat-grid{ grid-template-columns:1fr; }
+  .mt-row{
+    grid-template-columns:68px repeat(11, minmax(0,1fr)) 44px;
+    font-size:9px;
+    min-width:515px;
+  }
+  .ach-tab{ min-height:34px; }
+  .mult-table{ overflow-x:auto; }
+  .ach-toasts{ top:6px; right:6px; left:6px; align-items:stretch; }
+  .ach-toast{ font-size:11px; }
+}
+
+@media (max-width: 860px){
+  .challenge-banner{ font-size:11px; padding:6px 8px; }
+  .ch-row .row-actions .btn{ min-height:38px; }
+}
+
+@media (max-width: 520px){
+  .skill-grid{ grid-template-columns:repeat(2, minmax(0,1fr)); }
+  .charge-badge{ font-size:9px; }
+}
+
+/* 手机端：左栏中部不再内部滚动，跟随页面自然滚动 */
+@media (max-width: 860px){
+  .col-left{ overflow:visible; }
+  .col-left .left-mid{
+    flex:0 0 auto;
+    min-height:0;
+    overflow:visible;
+  }
+}
+
+/* 矮窗口：压缩左栏顶部次要元素，给中部摘要留出可读空间（资源条始终保留） */
+@media (max-height: 700px) and (min-width: 861px){
+  .col-left{ gap:3px; padding:6px 8px; }
+  .col-left .resbar.locked{ display:none; }
+  .col-left .timeline{ display:none; }
+  .col-left .stat-list{ padding:3px 0; gap:0; }
+  .col-left .sec-title{ padding-bottom:2px; font-size:11px; }
+  .col-left .left-actions{ gap:4px; }
+  .col-left .left-actions .btn{ min-height:22px; }
+}
+
+@media (max-width: 860px){
+  .wish-pool{ grid-template-columns:1fr; }
+}
+
+@media (max-width: 860px){
+  .shop-qty{ width:76px; }
+  .qc-wrap .qc{ min-width:38px; }
+  .ngu-tools{ gap:6px; }
+  .rebirth-warn{ font-size:10.5px; }
+}
+
+@media (max-width: 860px){
+  .ap-group-title{ font-size:11px; }
+  .hk-row > b{ flex:0 0 62px; font-size:10px; }
+  .qol-lock{ font-size:10px; }
+  .lo-item .btn-lo{ min-width:44px; }
+}
+
+@media (max-width: 860px){
+  .ngu-target{ width:48px; height:16px; font-size:9.5px; }
+  .sk-mode .btn{ font-size:9.5px; }
+  .zone-mastery{ font-size:9px; }
+}
+
+@media (max-width: 860px){
+  .tut-row{ flex-wrap:wrap; row-gap:2px; }
+  .tut-box{ order:1; }
+  .tut-text{ order:2; flex:1 1 180px; }
+  .tut-go{ order:3; margin-left:auto; min-height:28px; }
+  .tut-acts{ margin-left:0; width:100%; justify-content:flex-end; }
+  .tut-banner{ flex-wrap:wrap; }
+  .tb-text{ flex:1 1 100%; order:2; }
+  .tb-star{ order:1; }
+  .tb-go{ order:3; margin-left:auto; }
+  .help-popover{ box-shadow:0 6px 18px rgba(0,0,0,.3); }
+  .hp-body{ max-height:44vh; }
+}
+
+@media (max-width: 860px){
+  .res-tag{ font-size:8.5px; padding:0 2px; }
+}
+
+@media (max-width: 860px){
+  .info-wrap{ flex-direction:column; }
+
+  .info-body{ width:100%; max-width:100%; }
+
+  .info-body .mult-table{ max-width:100%; }
+  .info-menu{
+    position:static;
+    flex:1 1 auto;
+    width:100%;
+    flex-direction:row;
+    flex-wrap:wrap;
+  }
+  .info-tab{ flex:1 1 30%; text-align:center; font-size:11px; padding:6px 4px; }
+  .info-letter{ font-size:11.5px; padding:8px 10px; }
+  .info-log-list{ max-height:none; }
+  .detail-rows{ grid-template-columns:1fr; }
+}
+
+
+@media (max-width: 860px){
+  .dg-top{ gap:6px; }
+  .dg-acts{ margin-left:0; width:100%; }
+  .dg-acts .btn{ flex:1 1 auto; min-height:34px; }
+  .dg-row{ flex-direction:column; gap:6px; }
+  .dg-ctrl{ flex:1 1 auto; width:100%; }
+  .dg-line .btn-mini{ min-height:30px; min-width:34px; }
+}
+
+
+/* =========================================================
+   v0.9.0 移动端 UI 重设计
+   ① 顶部两行迷你 HUD + 左栏抽屉  ② 底部 5 格 Tab + 更多抽屉
+   ③ 输入栏 1 行 + 更多气泡        ④ 卡片 2 行式 / 信息页标签网格
+   ========================================================= */
+@media (max-width: 860px){
+
+  :root{
+    --m-hud-h: 62px;
+    --m-tab-h: 56px;
+  }
+
+  /* 移动端专属节点在这里才出现 */
+  .m-only{ display:flex !important; }
+  button.m-only{ display:inline-flex !important; }
+  .m-hud[hidden], .m-tabbar[hidden], .m-more[hidden], .m-more-mask[hidden],
+  .m-qmore[hidden], .m-left-mask[hidden]{ display:none !important; }
+
+  /* 给 HUD / Tab 留出空间，避免遮住内容 */
+  body{
+    padding-top:calc(var(--m-hud-h) + env(safe-area-inset-top, 0px));
+    padding-bottom:calc(var(--m-tab-h) + env(safe-area-inset-bottom, 0px) + 6px);
+  }
+
+  /* ---------- ① 顶部两行 HUD ---------- */
+  .m-hud{
+    position:fixed;
+    left:0; right:0; top:0;
+    z-index:60;
+    flex-direction:column;
+    gap:2px;
+    padding:4px 6px calc(4px + env(safe-area-inset-top, 0px));
+    padding-top:calc(4px + env(safe-area-inset-top, 0px));
+    background:var(--panel);
+    border-bottom:3px solid var(--line);
+    box-shadow:0 2px 6px rgba(0,0,0,.22);
+  }
+  .m-hud-row{
+    display:flex;
+    align-items:center;
+    gap:5px;
+    min-width:0;
+  }
+  .m-hud-r1{ height:24px; }
+  .m-hud-r2{ height:24px; }
+
+  .m-res{
+    position:relative;
+    flex:1 1 0;
+    min-width:0;
+    height:20px;
+    background:#9A9A9A;
+    border:2px solid var(--line);
+    border-radius:2px;
+    overflow:hidden;
+  }
+  .m-res-fill{
+    position:absolute;
+    left:0; top:0; bottom:0;
+    width:0;
+    display:block;
+  }
+  .m-res-energy .m-res-fill{ background:#2FA84F; }
+  .m-res-magic  .m-res-fill{ background:#3A7BD5; }
+  .m-res-faith  .m-res-fill{ background:#8E5BC4; }
+  .m-res-txt{
+    position:absolute;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:1px;
+    font-size:9.5px;
+    font-weight:700;
+    color:#111;
+    text-shadow:0 1px 0 rgba(255,255,255,.55);
+    white-space:nowrap;
+  }
+  .m-hud-toggle{
+    flex:0 0 auto;
+    min-height:22px;
+    padding:0 7px;
+    font-size:10.5px;
+  }
+
+  .m-stat{
+    display:inline-flex;
+    align-items:baseline;
+    gap:2px;
+    min-width:0;
+    font-size:10px;
+    color:#2B2B2B;
+    white-space:nowrap;
+  }
+  .m-stat > i{ font-style:normal; color:#5A5A5A; font-size:9px; }
+  .m-stat > b{ font-size:10.5px; font-weight:700; }
+  .m-hud-quick{ margin-left:auto; display:flex; gap:4px; }
+  .m-hud-quick .btn{ min-height:22px; padding:0 7px; font-size:10.5px; }
+
+  /* 提示层让位：成就弹窗在 HUD 下方，普通 toast 在 Tab 上方 */
+  .ach-toasts{
+    top:calc(var(--m-hud-h) + env(safe-area-inset-top, 0px) + 6px) !important;
+    right:6px !important;
+    left:6px;
+    align-items:flex-end;
+  }
+  .ach-toasts > *{ max-width:100%; }
+  .toasts{
+    bottom:calc(var(--m-tab-h) + env(safe-area-inset-bottom, 0px) + 10px);
+    width:calc(100% - 16px);
+  }
+  .toasts > *{ max-width:100%; }
+
+  /* ---------- ① 左栏 → 抽屉 ---------- */
+  .col-left{
+    position:fixed;
+    left:0; right:0;
+    top:calc(var(--m-hud-h) + env(safe-area-inset-top, 0px));
+    z-index:55;
+    max-height:calc(100dvh - var(--m-hud-h) - var(--m-tab-h) - 16px);
+    overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
+    transform:translateY(-108%);
+    transition:transform .22s ease;
+    border-bottom:3px solid var(--line);
+    box-shadow:0 6px 14px rgba(0,0,0,.28);
+  }
+  body.m-left-open .col-left{ transform:translateY(0); }
+  /* 属性抽屉的遮罩改成真实节点：可以点，点了就关（原来只是 ::after 装饰，点不掉） */
+  .m-left-mask{
+    position:fixed;
+    left:0; right:0;
+    top:calc(var(--m-hud-h) + env(safe-area-inset-top, 0px));
+    bottom:calc(var(--m-tab-h) + env(safe-area-inset-bottom, 0px));
+    z-index:54;
+    background:rgba(0,0,0,.28);
+  }
+
+  /* ---------- ② 隐藏原中栏导航，改用底部 Tab ---------- */
+  .col-nav{ display:none !important; }
+
+  .m-tabbar{
+    position:fixed;
+    left:0; right:0; bottom:0;
+    z-index:60;
+    display:grid !important;
+    grid-template-columns:repeat(5, 1fr);
+    gap:2px;
+    padding:4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
+    background:var(--panel);
+    border-top:3px solid var(--line);
+    box-shadow:0 -2px 8px rgba(0,0,0,.22);
+  }
+  .m-tab{
+    position:relative;
+    font-family:var(--sans);
+    font-size:11.5px;
+    min-height:44px;
+    padding:2px 0;
+    color:#2B2B2B;
+    background:var(--btn);
+    border:2px solid var(--line);
+    border-radius:3px;
+    box-shadow:var(--shadow-in);
+    cursor:pointer;
+  }
+  .m-tab.on{ background:var(--gold); font-weight:700; color:#111; }
+  .m-tab-more{ letter-spacing:.02em; }
+  /* Tab 右上角提醒点：冒险=泰坦苏醒，更多=挑战/隐藏页提醒 */
+  .m-tab-dot{
+    position:absolute;
+    top:3px; right:6px;
+    width:7px; height:7px;
+    border-radius:50%;
+    background:var(--red);
+    box-shadow:0 0 0 1px #fff;
+  }
+  .m-tab-dot[hidden]{ display:none !important; }
+
+  /* ---------- ② 更多抽屉（3 列九宫格） ---------- */
+  .m-more-mask{
+    position:fixed;
+    inset:0;
+    z-index:64;
+    background:rgba(0,0,0,.42);
+  }
+  .m-more{
+    position:fixed;
+    left:0; right:0;
+    bottom:calc(var(--m-tab-h) + env(safe-area-inset-bottom, 0px));
+    z-index:65;
+    flex-direction:column;
+    gap:6px;
+    padding:8px;
+    background:var(--panel);
+    border-top:3px solid var(--line);
+    border-radius:4px 4px 0 0;
+    box-shadow:0 -8px 18px rgba(0,0,0,.35);
+    max-height:calc(100dvh - var(--m-hud-h) - var(--m-tab-h) - 24px);
+    overflow-y:auto;
+  }
+  .m-more-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    font-size:12px;
+    font-weight:700;
+    padding-bottom:4px;
+    border-bottom:2px solid var(--line);
+  }
+  .m-more-grid{
+    display:grid;
+    grid-template-columns:repeat(3, minmax(0,1fr));
+    gap:6px;
+  }
+  .m-more-item{
+    position:relative;
+    font-family:var(--sans);
+    font-size:11.5px;
+    min-height:52px;
+    padding:4px 2px;
+    color:#2B2B2B;
+    background:var(--btn);
+    border:2px solid var(--line);
+    border-radius:3px;
+    box-shadow:var(--shadow-in);
+    cursor:pointer;
+  }
+  .m-more-item.locked{ opacity:.45; }
+  /* 当前所在页：面板收起后底部「更多」仍高亮，这里也标出来 */
+  .m-more-item.on{
+    background:var(--gold);
+    border-color:#8A6A10;
+    font-weight:700;
+  }
+  .m-more-dot{
+    position:absolute;
+    top:4px; right:5px;
+    width:7px; height:7px;
+    border-radius:50%;
+    background:#2FA84F;
+    box-shadow:0 0 0 1px #1A1A1A;
+  }
+
+  /* ---------- ③ 输入栏压成 1 行 + 更多气泡 ---------- */
+  .quickbar{
+    position:relative;
+    flex-wrap:nowrap;
+    overflow:visible;
+    gap:4px;
+    padding:5px 6px;
+  }
+  .quickbar .lbl{ display:none; }
+  .quickbar .quick-input{ flex:0 0 62px; min-width:0; height:34px; font-size:12px; }
+  .quickbar .quick-custom{ display:none; }
+  .quickbar .quick-sep{ display:none; }
+  .quickbar > [data-quick],
+  .quickbar > [data-preset="quarter"],
+  .quickbar > [data-preset="spareHalf"],
+  .quickbar > #btn-reclaim-magic,
+  .quickbar > #btn-reclaim-faith,
+  .quickbar > #btn-hotkeys2{ display:none; }
+  .quickbar .btn{ min-height:34px; min-width:0; padding:0 8px; font-size:11.5px; }
+  .m-qmore-btn{ flex:0 0 auto; }
+
+  .m-qmore{
+    position:absolute;
+    left:4px; right:4px;
+    top:calc(100% + 4px);
+    z-index:58;
+    flex-direction:column;
+    gap:5px;
+    padding:7px 8px;
+    background:var(--panel);
+    border:2px solid var(--line);
+    border-radius:3px;
+    box-shadow:0 6px 16px rgba(0,0,0,.32);
+  }
+  .m-qmore-row{
+    display:flex;
+    align-items:center;
+    gap:5px;
+    flex-wrap:wrap;
+  }
+  .m-qmore-row > span{
+    flex:0 0 34px;
+    font-size:10.5px;
+    color:#5A5A5A;
+  }
+  .m-qmore-row .btn{ min-height:32px; min-width:46px; font-size:11px; }
+  #quick-custom{ display:flex !important; gap:4px; flex-wrap:wrap; }
+
+  /* ---------- ④ 修行 / NGU 条目 → 2 行式 ---------- */
+  .trow{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 40px 40px 66px;
+    grid-template-areas:
+      "bar bar bar lv"
+      "alloc sub add cap";
+    align-items:center;
+    gap:4px 5px;
+    padding:6px;
+  }
+  .trow .pbar{ grid-area:bar; height:30px; }
+  .trow .pbar .plabel{ font-size:11px; }
+  .trow .tcell[data-f="lvbox"]{
+    grid-area:lv;
+    width:auto;
+    text-align:right;
+    font-size:10px;
+    line-height:1.15;
+  }
+  .trow .tcell[data-f="lvbox"] b{ font-size:11px; white-space:nowrap; }
+  .trow .tcell[data-f="lvbox"] .tiny{ font-size:9px; }
+  .trow .tcell[data-f="allocbox"]{
+    grid-area:alloc;
+    width:auto;
+    text-align:left;
+    display:flex;
+    align-items:baseline;
+    gap:4px;
+    font-size:10px;
+  }
+  .trow .tcell[data-f="allocbox"] br{ display:none; }
+  .trow .tcell[data-f="allocbox"] b{ font-size:11.5px; }
+  .trow .tcell[data-f="allocbox"] .tiny{ font-size:9.5px; }
+  .trow .btn-sq[data-act="sub"]{ grid-area:sub; }
+  .trow .btn-sq[data-act="add"]{ grid-area:add; }
+  .trow .btn-cap{ grid-area:cap; }
+  .trow .btn-sq,
+  .trow .btn-cap{
+    min-height:36px;
+    width:100%;
+    font-size:13px;
+    padding:0;
+  }
+  .trow .btn-cap{ font-size:11.5px; }
+  .trow .tcell.lock{ grid-column:1 / -1; }
+  .trow .ngu-target-wrap{ display:inline-flex; }
+
+  /* ---------- ④ 游戏信息：子页标签 2 行网格 ---------- */
+  .info-wrap{ flex-direction:column; gap:8px; }
+  .info-menu{
+    position:static;
+    display:grid;
+    grid-template-columns:repeat(4, minmax(0,1fr));
+    gap:4px;
+    width:100%;
+  }
+  .info-tab{
+    font-size:11px;
+    padding:7px 2px;
+    text-align:center;
+    min-height:36px;
+  }
+  .info-body{ width:100%; }
+  .info-letter{ padding:8px 10px; font-size:11.5px; }
+  .info-log-list{ max-height:none; }
+  .detail-rows{ grid-template-columns:1fr; }
+
+  /* ---------- ④ 物品栏 / 弹窗不超屏 ---------- */
+  #view-inventory,
+  .inv-wrap,
+  .inv-main,
+  .inv-side{ max-width:100%; overflow-x:hidden; }
+  .bag-grid{ grid-template-columns:repeat(auto-fill, minmax(46px, 1fr)); }
+  .slot-grid{ grid-template-columns:repeat(auto-fill, minmax(46px, 1fr)); }
+  .tooltip{
+    max-width:calc(100vw - 16px);
+    max-height:60vh;
+    overflow:auto;
+  }
+  .modal-body{ max-width:100%; }
+}
+
+
+/* 窄屏（<=520px）再收一档，保证 360~420 的真机也不挤 */
+@media (max-width: 520px){
+  :root{ --m-hud-h: 60px; }
+  .m-res{ height:19px; }
+  .m-res-txt{ font-size:9px; }
+  .m-hud-toggle{ font-size:10px; padding:0 5px; }
+  .m-stat{ font-size:9.5px; }
+  .m-stat > b{ font-size:10px; }
+  .m-hud-quick .btn{ font-size:10px; padding:0 6px; }
+  .m-tab{ font-size:11px; min-height:42px; }
+  .m-more-item{ font-size:11px; min-height:48px; }
+  .info-tab{ font-size:10.5px; min-height:34px; }
+  .trow{ grid-template-columns:minmax(0,1fr) 36px 36px 60px; gap:3px 4px; }
+  .trow .btn-sq, .trow .btn-cap{ min-height:34px; font-size:12px; }
+  .m-qmore-row > span{ flex:0 0 30px; font-size:10px; }
+}
+
+
+/* =========================================================
+   引导升级（<= 860px）：欢迎卡与清单不吃掉整屏、不压底栏
+   ========================================================= */
+@media (max-width: 860px){
+  .panel-sub{
+    font-size:10.5px;
+    line-height:1.5;
+    margin:-2px 0 6px;
+  }
+
+  /* 欢迎卡：夹在吸顶 HUD 与底部 Tab 之间，内部滚动 */
+  #tut-welcome{
+    padding:calc(var(--m-hud-h) + env(safe-area-inset-top, 0px) + 6px) 8px
+             calc(var(--m-tab-h) + env(safe-area-inset-bottom, 0px) + 6px);
+    align-items:flex-start;
+  }
+  .tut-welcome-card{
+    width:100%;
+    max-width:100%;
+    max-height:calc(100dvh - var(--m-hud-h) - var(--m-tab-h) - 24px);
+  }
+  .tw-h{ font-size:11.5px; }
+  .tw-block{ padding:5px 8px; margin-bottom:6px; }
+  .tw-block p{ font-size:11px; line-height:1.6; }
+  .tw-lead, .tw-foot{ font-size:10.5px; }
+  .tut-welcome-card .modal-actions .btn{ min-height:38px; }
+}

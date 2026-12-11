@@ -1,0 +1,2646 @@
+/* =========================================================
+   js/systems.js —— NGU / 红雾仪式 / 西行妖 / 挑战 / 怀表 / 赛钱箱 / 信仰与奇迹微调
+   ========================================================= */
+
+function reclaimAll(){
+  var refund = 0;
+  for (var i = 0; i < ALL_IDS.length; i++){
+    var t = gameState.training[ALL_IDS[i]];
+    refund += t.alloc;
+    t.alloc = 0;
+  }
+  /* 永久 NGU 也吃灵力：一并回收，避免「回收了却还占着闲置」 */
+  if (gameState.ngu){
+    for (var nk in gameState.ngu){
+      refund += gameState.ngu[nk].alloc || 0;
+      gameState.ngu[nk].alloc = 0;
+    }
+  }
+  if (gameState.money){
+    refund += gameState.money.speedAlloc || 0;
+    gameState.money.speedAlloc = 0;
+  }
+  if (gameState.wish){
+    refund += gameState.wish.eAlloc || 0;
+    gameState.wish.eAlloc = 0;
+  }
+  refreshIdle();
+  if (refund > 0) toast('已回收 ' + fmt(refund) + ' 点灵力');
+  else toast('当前没有已分配的灵力');
+}
+
+/* ---------- 幻想乡 NGU 界面 ---------- */
+var NGU_REFS = {};
+
+/* =========================================================
+   魔力 NGU（消耗闲置魔力，重生只回收魔力）
+   ========================================================= */
+function nguMagicDef(id){
+  for (var i = 0; i < NGU_MAGIC_DEFS.length; i++){
+    if (NGU_MAGIC_DEFS[i].id === id) return NGU_MAGIC_DEFS[i];
+  }
+  return null;
+}
+
+function nguMagicCost(id){
+  var def = nguMagicDef(id);
+  var t = gameState.nguMagic ? gameState.nguMagic[id] : null;
+  if (!def || !t) return 1;
+  /* 不用 |0：那是 32 位截断，等级/数值一大就翻负 */
+  return Math.floor(def.baseCost * (Math.floor(numOr(t.level, 0)) + 1));
+}
+
+function nguMagicEffects(){
+  var out = { bloodPct:0, expPct:0, cdPct:0, sakuraPct:0, boostPct:0 };
+  if (challengeBonus().nguDisabled) return out;   // 琪露诺智商挑战：NGU 全线停摆
+  if (!nguMagicUnlocked()) return out;            // 第 50 关之前魔力 NGU 未开通
+  var g = gameState.nguMagic;
+  if (!g) return out;
+  out.bloodPct = nguPctOf('mBlood');
+  out.expPct   = nguPctOf('mExp');
+  out.cdPct    = nguPctOf('mCd');   // 双曲渐近，天然封顶 50%
+  out.sakuraPct= nguPctOf('mSakura');   // 樱花催熟
+  out.boostPct = nguPctOf('mBoost');
+  return out;
+}
+
+function nguMagicProgressStep(dt){
+  if (!nguMagicUnlocked()) return;
+  var rate = magicNguSecRate();
+
+  for (var i = 0; i < NGU_MAGIC_DEFS.length; i++){
+    var id = NGU_MAGIC_DEFS[i].id;
+    var t = gameState.nguMagic[id];
+    if (!t || t.alloc <= 0) continue;
+
+    t.progress += t.alloc * rate * dt;
+
+    var guard = 0;
+    var cost = nguMagicCost(id);
+    while (Number.isFinite(cost) && cost > 0 && t.progress >= cost && guard++ < 5000){
+      t.progress -= cost;
+      t.level += 1;
+      cost = nguMagicCost(id);
+    }
+  }
+}
+
+var nguTab = 'energy';
+
+function switchNguTab(mode){
+  nguTab = (mode === 'magic') ? 'magic' : 'energy';
+
+  var tabs = document.querySelectorAll('.ngu-tab');
+  for (var i = 0; i < tabs.length; i++){
+    tabs[i].classList.toggle('on', tabs[i].dataset.nguTab === nguTab);
+  }
+  var eList = E('ngu-list');
+  if (eList) eList.hidden = (nguTab !== 'energy');
+  var mList = E('ngu-magic-list');
+  if (mList) mList.hidden = (nguTab !== 'magic');
+}
+
+function buildNGUUI(){
+  buildNguList('ngu-list', NGU_DEFS, 'energy');
+  buildNguList('ngu-magic-list', NGU_MAGIC_DEFS, 'magic');
+  switchNguTab(nguTab);
+}
+
+/** AP「NGU 智能挂机芯片」：达标后停投并顺流给下一条 */
+function qolNguTarget(){ return selloutHas('ngu_target'); }
+
+function setNguTarget(id, mode, v){
+  if (!qolNguTarget()){ toast('「NGU 智能挂机芯片」未解锁：去八云紫的圈钱小店购买'); return; }
+  var store = (mode === 'magic') ? gameState.nguMagic : gameState.ngu;
+  var t = store ? store[id] : null;
+  if (!t) return;
+  var n = Math.floor(parseFloat(v));
+  if (!isFinite(n) || n < 0) n = 0;
+  t.target = Math.min(999999, n);
+  toast(t.target > 0
+    ? ('目标等级：Lv.' + t.target + '（达标后自动顺延）')
+    : '已取消目标等级');
+  updateUI();
+  saveGame(true);
+}
+
+/** 每 tick：达标的 NGU 把分配顺流给下一条没达标的 */
+function stepNguTargets(){
+  if (!qolNguTarget()) return;
+  var chains = [
+    { defs: NGU_DEFS, store: gameState.ngu, refresh: refreshIdle },
+    { defs: NGU_MAGIC_DEFS, store: gameState.nguMagic, refresh: refreshMagicIdle }
+  ];
+
+  for (var c = 0; c < chains.length; c++){
+    var defs = chains[c].defs;
+    var store = chains[c].store;
+    var moved = false;
+
+    for (var i = 0; i < defs.length; i++){
+      var id = defs[i].id;
+      var cur = store[id];
+      if (!cur) continue;
+      if (!cur.target || (cur.alloc | 0) <= 0) continue;
+      if ((cur.level | 0) < cur.target) continue;
+
+      var give = cur.alloc;
+      cur.alloc = 0;
+
+      /* 先往后找，再从头找 */
+      var targets = [];
+      for (var j = i + 1; j < defs.length; j++) targets.push(defs[j].id);
+      for (var k = 0; k < i; k++) targets.push(defs[k].id);
+
+      for (var x = 0; x < targets.length; x++){
+        var nt = store[targets[x]];
+        if (!nt) continue;
+        if (nt.target && (nt.level | 0) >= nt.target) continue;
+        nt.alloc = (nt.alloc || 0) + give;
+        moved = true;
+        break;
+      }
+    }
+
+    if (moved) chains[c].refresh();
+  }
+}
+
+function buildNguList(hostId, defs, mode){
+  var host = E(hostId);
+  if (!host) return;
+  host.innerHTML = '';
+
+  var resName = (mode === 'magic') ? '魔力' : '灵力';
+
+  defs.forEach(function(def){
+    var node = document.createElement('div');
+    node.className = 'trow ' + (mode === 'magic' ? 'nguMagic' : 'ngu');
+    node.dataset.id = def.id;
+    node.dataset.nguMode = mode;
+    node.setAttribute('data-tip', 'ngu-row');
+    node.title = def.effect;
+    node.innerHTML =
+      '<div class="pbar">' +
+        '<i data-f="fill"></i>' +
+        '<span class="plabel"><span data-f="label">' + def.name + '</span></span>' +
+      '</div>' +
+      '<div class="tcell" data-f="lvbox"><b data-f="lv">Lv.0</b><i class="soft-tag" data-f="tag" hidden></i><br><span class="tiny" data-f="effect">+0%</span>' +
+        '<span class="ngu-target-wrap" data-f="targetwrap" hidden>' +
+          '<input class="ngu-target" type="number" min="0" step="1" data-f="target" value="0" title="目标等级（0 = 不设目标）">' +
+        '</span>' +
+      '</div>' +
+      '<div class="tcell" data-f="allocbox"><b data-f="alloc">0</b><br><span class="tiny">已分配</span></div>' +
+      '<button class="btn btn-sq" data-act="add" title="分配' + resName + '">+</button>' +
+      '<button class="btn btn-sq" data-act="sub" title="回收' + resName + '">−</button>' +
+      '<button class="btn btn-cap" data-act="cap" data-tip="cap-btn" title="补足到单 tick 满速">上限</button>';
+    host.appendChild(node);
+
+    NGU_REFS[def.id] = {
+      node: node,
+      fill: node.querySelector('[data-f="fill"]'),
+      label: node.querySelector('[data-f="label"]'),
+      lv: node.querySelector('[data-f="lv"]'),
+      tag: node.querySelector('[data-f="tag"]'),
+      targetWrap: node.querySelector('[data-f="targetwrap"]'),
+      targetInput: node.querySelector('[data-f="target"]'),
+      effect: node.querySelector('[data-f="effect"]'),
+      alloc: node.querySelector('[data-f="alloc"]'),
+      add: node.querySelector('[data-act="add"]'),
+      sub: node.querySelector('[data-act="sub"]'),
+      cap: node.querySelector('[data-act="cap"]')
+    };
+  });
+
+  host.addEventListener('click', function(ev){
+    var btn = ev.target.closest('button[data-act]');
+    if (!btn) return;
+    var row = btn.closest('.trow');
+    if (!row) return;
+    var id = row.dataset.id;
+    var act = btn.dataset.act;
+
+    if (mode === 'magic'){
+      if (act === 'add') nguMagicAlloc(id, 1);
+      else if (act === 'sub') nguMagicAlloc(id, -1);
+      else if (act === 'cap') nguMagicCap(id);
+    } else {
+      if (act === 'add') nguAlloc(id, 1);
+      else if (act === 'sub') nguAlloc(id, -1);
+      else if (act === 'cap') nguCap(id);
+    }
+    updateUI();
+  });
+}
+
+function nguEffectText(id, level){
+  var def = nguDefAny(id);
+  if (!def) return '';
+  var lv = (level === undefined) ? nguCurrentLevel(id) : (level | 0);
+  var pct = nguBonusOfDef(def, lv) * 100;
+  var sign = (def.mode === 'cd') ? '-' : '+';
+  return sign + (Math.round(pct * 10) / 10).toFixed(1) + '% ' + (def.label || '');
+}
+
+/* ---------- 魔力 NGU：分配 ---------- */
+function nguMagicAmountFor(id, dir){
+  var t = gameState.nguMagic[id];
+  var pool = dir > 0 ? Math.floor(gameState.magic.idle) : t.alloc;
+
+  if (allocPreset === 'input') return Math.max(1, Math.floor(inputAmount));
+  if (allocPreset === 'max') return pool;
+  if (allocPreset === 'half') return Math.max(1, Math.floor(pool / 2));
+  if (allocPreset === 'quarter') return Math.max(1, Math.floor(pool / 4));
+  if (allocPreset === 'spareHalf'){
+    var need = tickNeed(nguMagicCost(id), magicNguSecRate()) - t.alloc;
+    return Math.max(1, Math.ceil(need / 2));
+  }
+  return 1;
+}
+
+function nguMagicAlloc(id, dir){
+  if (!nguMagicUnlocked()) return;
+  var t = gameState.nguMagic[id];
+  if (!t) return;
+
+  if (dir > 0){
+    var idle = Math.floor(gameState.magic.idle);
+    if (idle < 1){ toast('没有闲置魔力'); return; }
+    var add = Math.min(nguMagicAmountFor(id, 1), idle);
+    if (add < 1) add = Math.min(1, idle);
+    t.alloc += add;
+  } else {
+    if (t.alloc < 1) return;
+    t.alloc = Math.max(0, t.alloc - Math.min(nguMagicAmountFor(id, -1), t.alloc));
+  }
+  refreshMagicIdle();
+}
+
+function nguMagicCap(id){
+  if (!nguMagicUnlocked()) return;
+  var t = gameState.nguMagic[id];
+  if (!t) return;
+
+  var need = tickNeed(nguMagicCost(id), magicNguSecRate());
+  var def = nguDefAny(id);
+
+  applyCapExact(t, need, gameState.magic.idle, def ? def.name : '魔力 NGU', refreshMagicIdle);
+}
+
+function nguAmountFor(id, dir){
+  var t = gameState.ngu[id];
+  var e = gameState.energy;
+  var pool = dir > 0 ? Math.floor(e.idle) : t.alloc;
+
+  if (allocPreset === 'input') return Math.max(1, Math.floor(inputAmount));
+  if (allocPreset === 'max') return pool;
+  if (allocPreset === 'half') return Math.max(1, Math.floor(pool / 2));
+  if (allocPreset === 'quarter') return Math.max(1, Math.floor(pool / 4));
+  if (allocPreset === 'spareHalf'){
+    var need = tickNeed(nguCost(id), nguSecRate()) - t.alloc;
+    return Math.max(1, Math.ceil(need / 2));
+  }
+  return 1;
+}
+
+function nguAlloc(id, dir){
+  if (!nguUnlocked()) return;
+
+  var t = gameState.ngu[id];
+  var e = gameState.energy;
+
+  if (dir > 0){
+    var idle = Math.floor(e.idle);
+    if (idle < 1){ toast('没有闲置灵力可分配'); return; }
+    var add = Math.min(nguAmountFor(id, 1), idle);
+    if (add < 1) add = Math.min(1, idle);
+    t.alloc += add;
+  } else {
+    if (t.alloc < 1) return;
+    var sub = Math.min(nguAmountFor(id, -1), t.alloc);
+    t.alloc = Math.max(0, t.alloc - sub);
+  }
+
+  refreshIdle();
+}
+
+function nguCap(id){
+  if (!nguUnlocked()) return;
+  var t = gameState.ngu[id];
+  if (!t) return;
+
+  var need = tickNeed(nguCost(id), nguSecRate());
+  var def = nguDefAny(id);
+
+  applyCapExact(t, need, gameState.energy.idle, def ? def.name : 'NGU', refreshIdle);
+}
+
+function updateNGUView(){
+  setText(E('ngu-speed'), '+' + fmtRate(nguSpeedBonus() * 100) + '%');
+
+  var magicOn = nguMagicUnlocked();
+  var tabMagic = E('ngu-tab-magic');
+  if (tabMagic) tabMagic.disabled = !magicOn;
+  if (!magicOn && nguTab === 'magic') switchNguTab('energy');
+
+  var spreadE = E('btn-ngu-spread-energy');
+  if (spreadE) spreadE.disabled = !nguUnlocked();
+  var spreadM = E('btn-ngu-spread-magic');
+  if (spreadM) spreadM.disabled = !magicOn;
+
+  updateNguList(NGU_DEFS, 'energy');
+  updateNguList(NGU_MAGIC_DEFS, 'magic');
+}
+
+function updateNguList(defs, mode){
+  var isMagic = (mode === 'magic');
+  var idle = Math.floor(isMagic ? gameState.magic.idle : gameState.energy.idle);
+  var state = isMagic ? gameState.nguMagic : gameState.ngu;
+
+  var qolTarget = qolNguTarget();
+
+  for (var i = 0; i < defs.length; i++){
+    var def = defs[i];
+    var t = state[def.id];
+    var refs = NGU_REFS[def.id];
+    if (!t || !refs) continue;
+
+    if (refs.targetWrap){
+      refs.targetWrap.hidden = !qolTarget;
+      if (qolTarget && refs.targetInput){
+        var tv = String(t.target | 0);
+        if (refs.targetInput.value !== tv && document.activeElement !== refs.targetInput){
+          refs.targetInput.value = tv;
+        }
+        refs.node.classList.toggle('tgt-done', !!(t.target && (t.level | 0) >= t.target));
+      }
+    }
+
+    var cost = isMagic ? nguMagicCost(def.id) : nguCost(def.id);
+    var pct = cost > 0 ? Math.min(100, (t.progress / cost) * 100) : 0;
+
+    /* 满速锁满条（与修行同一套判定） */
+    var nguNeed = tickNeed(cost, isMagic ? magicNguSecRate() : nguSecRate());
+    var nguFull = nguNeed > 0 && t.alloc >= nguNeed;
+    if (nguFull) pct = 100;
+
+    setText(refs.label, def.name + '　' + def.short + '　' + (nguFull ? '满速' : pct.toFixed(1) + '%'));
+    refs.node.classList.toggle('fullspeed', nguFull);
+    setText(refs.lv, 'Lv.' + t.level);
+    setText(refs.effect, nguEffectText(def.id, t.level));
+
+    /* 软上限标识：>100 橙色一阶，>1000 红金二阶 */
+    var tier = nguSoftTier(t.level);
+    if (refs.tag){
+      refs.tag.hidden = (tier === 0);
+      if (tier > 0){
+        setText(refs.tag, tier === 2 ? '二阶软上限' : '一阶软上限');
+        refs.tag.className = 'soft-tag' + (tier === 2 ? ' tier2' : '');
+      }
+    }
+    setText(refs.alloc, String(t.alloc));
+    setWidth(refs.fill, pct);
+
+    refs.add.disabled = idle < 1;
+    refs.sub.disabled = t.alloc < 1;
+    refs.cap.disabled = idle < 1;
+  }
+}
+
+/* ---------- 红雾仪式界面 ---------- */
+var BLOOD_REFS = {};
+
+/* =========================================================
+   西行妖（Sakura Tree）
+   ========================================================= */
+function sakuraUnlocked(){
+  return gameState.incursion.bestStageEver >= SAKURA_UNLOCK_STAGE;
+}
+
+function fruitDef(id){
+  for (var i = 0; i < SAKURA_FRUITS.length; i++){
+    if (SAKURA_FRUITS[i].id === id) return SAKURA_FRUITS[i];
+  }
+  return null;
+}
+
+function fruitState(id){
+  var f = gameState.sakura.fruits;
+  if (!f[id]) f[id] = { maxTier: 1, maturity: 0, active: true };
+  return f[id];
+}
+
+function fruitUnlocked(def){
+  return gameState.incursion.bestStageEver >= def.unlockStage;
+}
+
+function fruitTier(id){
+  return Math.floor(fruitState(id).maturity);
+}
+
+function fruitScale(t){
+  return Math.pow(Math.max(0, t), 1.5);
+}
+
+/** 樱之种子产出倍率（装备「西行妖种子产出%」词条：食用附赠与转种子共享） */
+function sakuraSeedMul(){
+  return 1 + (equipBonus().sakuraSeedPct || 0) / 100;
+}
+
+function fruitUpgradeCost(def, st){
+  return Math.floor(def.baseSeedCost * Math.pow(2.2, st.maxTier - 1));
+}
+
+/** 每帧生长 */
+function sakuraStep(dt){
+  if (!sakuraUnlocked()) return;
+  /* 奇迹「冥界自动园丁」：满阶自动收获（模式取 gameState.sakura.autoMode，默认食用） */
+  if (wishAutoSakuraOn()){
+    for (var ai = 0; ai < SAKURA_FRUITS.length; ai++){
+      var ad = SAKURA_FRUITS[ai];
+      if (!fruitUnlocked(ad)) continue;
+      var ast = fruitState(ad.id);
+      if (ast.active && ast.maturity >= ast.maxTier && ast.maxTier >= 1){
+        harvestFruit(ad.id, fruitModeOf(ad.id));
+      }
+    }
+  }
+  var rate = dt / SAKURA_GROWTH * sakuraSpeedMul();
+
+  for (var i = 0; i < SAKURA_FRUITS.length; i++){
+    var def = SAKURA_FRUITS[i];
+    var st = fruitState(def.id);
+    if (!st.active) continue;
+    if (!fruitUnlocked(def)) continue;
+    if (st.maturity >= st.maxTier) continue;
+    st.maturity = Math.min(st.maxTier, st.maturity + rate);
+  }
+}
+
+function sakuraHarvestable(){
+  var n = 0;
+  for (var i = 0; i < SAKURA_FRUITS.length; i++){
+    var def = SAKURA_FRUITS[i];
+    if (!fruitUnlocked(def)) continue;
+    if (fruitTier(def.id) >= 1) n++;
+  }
+  return n;
+}
+
+/** 食用收益预览（不应用） */
+function fruitRewardInfo(def, t){
+  var s = fruitScale(t);
+
+  if (def.type === 'energy') return { label:'灵力上限', value:'+' + fmt(Math.floor(15 * s)) };
+  if (def.type === 'exp')    return { label:'EXP', value:'+' + fmt(Math.floor(8 * s * expGainMul())) };
+  if (def.type === 'body'){
+    var v = Math.floor(6 * s);
+    return { label:'冒险力量 / 韧性', value:'+' + fmt(v) + ' / +' + fmt(v) };
+  }
+  if (def.type === 'blood')  return { label:'红雾', value:'+' + fmt(Math.floor(300 * s * bloodYieldRaw())) };
+  if (def.type === 'luck')   return { label:'永久掉率', value:'+' + (0.5 * t).toFixed(1) + '% · +1 颗' + stoneTierDef(highestStoneTier()).name };
+  if (def.type === 'void')   return { label:'本轮 Number', value:'×' + fmtMult(1 + 0.15 * s) };
+  return { label:'', value:'' };
+}
+
+/** 收割：mode = 'eat' | 'seed' */
+function harvestFruit(id, mode){
+  var def = fruitDef(id);
+  if (!def || !fruitUnlocked(def)) return false;
+
+  var st = fruitState(id);
+  var t = Math.floor(st.maturity);
+  if (t < 1) return false;
+
+  gameState.stats.totalFruitsHarvested = (gameState.stats.totalFruitsHarvested || 0) + 1;
+
+  var s = fruitScale(t);
+  var gained;
+
+  if (mode === 'seed'){
+    gained = Math.floor(10 * s * sakuraSeedMul());
+    gameState.sakura.seeds += gained;
+    st.maturity = 0;
+    pushAdvLog('西行妖：' + def.name + ' 转成 ' + gained + ' 颗种子', 'good');
+  } else {
+    var info = applyFruitReward(def, t);
+    gained = Math.floor(3 * s * sakuraSeedMul());
+    gameState.sakura.seeds += gained;
+    st.maturity = 0;
+    pushAdvLog('西行妖：食用 ' + def.name + '（' + info.label + ' ' + info.value + '），+' + gained + ' 颗种子', 'good');
+  }
+
+  return true;
+}
+
+function fruitModeOf(id){
+  if (qolSakuraAuto() && gameState.sakura.fruitMode && gameState.sakura.fruitMode[id]){
+    return gameState.sakura.fruitMode[id] === 'seed' ? 'seed' : 'eat';
+  }
+  return (gameState.sakura.autoMode === 'seed') ? 'seed' : 'eat';
+}
+
+function setFruitMode(id, mode){
+  if (!qolSakuraAuto()){ toast('「西行妖自动园丁」未解锁：去八云紫的圈钱小店购买'); return; }
+  if (!gameState.sakura.fruitMode || typeof gameState.sakura.fruitMode !== 'object') gameState.sakura.fruitMode = {};
+  gameState.sakura.fruitMode[id] = (mode === 'seed') ? 'seed' : 'eat';
+  updateSakuraView();
+  saveGame(true);
+  var d = fruitDef(id);
+  toast('「' + (d ? d.name : id) + '」预设已设为：' + (mode === 'seed' ? '换 3× 种子' : '直接吃掉'));
+}
+
+/** AP 一键收割：按各自预设收掉所有成熟果实 */
+function harvestAllPreset(){
+  if (!qolSakuraAuto()){ toast('「西行妖自动园丁」未解锁：去八云紫的圈钱小店购买'); return; }
+  if (!sakuraUnlocked()){ toast('西行妖尚未解锁'); return; }
+
+  var n = 0;
+  var eat = 0;
+  var seed = 0;
+  for (var i = 0; i < SAKURA_FRUITS.length; i++){
+    var def = SAKURA_FRUITS[i];
+    if (!fruitUnlocked(def)) continue;
+    if (fruitTier(def.id) < 1) continue;
+    var m = fruitModeOf(def.id);
+    if (harvestFruit(def.id, m)){
+      n++;
+      if (m === 'seed') seed++; else eat++;
+    }
+  }
+
+  invSigCache = '';
+  updateUI();
+  toast(n > 0 ? ('已收割 ' + n + ' 颗（食用 ' + eat + ' · 转种子 ' + seed + '）') : '当前没有成熟的果实');
+}
+
+/** 一键收获 */
+function harvestAll(mode){
+  if (!sakuraUnlocked()){ toast('西行妖尚未解锁'); return; }
+
+  var n = 0;
+  for (var i = 0; i < SAKURA_FRUITS.length; i++){
+    var def = SAKURA_FRUITS[i];
+    if (!fruitUnlocked(def)) continue;
+    if (fruitTier(def.id) < 1) continue;
+    if (harvestFruit(def.id, mode)) n++;
+  }
+
+  toast(n > 0 ? ('已收获 ' + n + ' 颗果实') : '当前没有成熟的果实');
+}
+
+/** 用种子升阶 */
+function upgradeFruit(id){
+  var def = fruitDef(id);
+  var st = fruitState(id);
+  if (!def || !fruitUnlocked(def)) return;
+
+  if (st.maxTier >= SAKURA_MAX_TIER){
+    toast('已达最高 ' + SAKURA_MAX_TIER + ' 阶');
+    return;
+  }
+
+  var cost = fruitUpgradeCost(def, st);
+  if (gameState.sakura.seeds < cost){
+    toast('樱之种子不足（需要 ' + fmt(cost) + ' 颗）');
+    return;
+  }
+
+  gameState.sakura.seeds -= cost;
+  st.maxTier += 1;
+  toast(def.name + ' 升到 ' + st.maxTier + ' 阶');
+}
+
+/* ---------- 西行妖界面 ---------- */
+var SAKURA_REFS = {};
+
+function buildSakuraUI(){
+  var host = E('sakura-grid');
+  if (!host) return;
+  host.innerHTML = '';
+  SAKURA_REFS = {};
+
+  SAKURA_FRUITS.forEach(function(def){
+    var card = document.createElement('div');
+    card.className = 'sakura-card';
+    card.dataset.id = def.id;
+    card.setAttribute('data-tip', 'sakura-card');
+    card.innerHTML =
+      '<div class="sk-head">' +
+        '<span class="sk-name">' + def.name + '</span>' +
+        '<label class="sk-toggle"><input type="checkbox" data-f="active" checked> 激活</label>' +
+      '</div>' +
+      '<div class="sk-tier">成熟 <b data-f="tier">0</b> / <b data-f="max">1</b> 阶</div>' +
+      '<div class="bar sk-bar"><i data-f="fill"></i></div>' +
+      '<div class="sk-time" data-f="time">生长中</div>' +
+      '<div class="sk-mode" data-f="modewrap" hidden>' +
+        '<button class="btn btn-mini" data-mode="eat">直接吃掉</button>' +
+        '<button class="btn btn-mini" data-mode="seed">换 3× 种子</button>' +
+      '</div>' +
+      '<div class="sk-acts">' +
+        '<button class="btn btn-mini" data-act="eat" data-tip="sakura-eat">食用</button>' +
+        '<button class="btn btn-mini" data-act="seed" data-tip="sakura-seed">转种子</button>' +
+        '<button class="btn btn-mini" data-act="up" data-tip="sakura-up">升阶</button>' +
+      '</div>' +
+      '<div class="sk-lock" data-f="lock" hidden></div>';
+    host.appendChild(card);
+
+    SAKURA_REFS[def.id] = {
+      card: card,
+      tier: card.querySelector('[data-f="tier"]'),
+      max: card.querySelector('[data-f="max"]'),
+      fill: card.querySelector('[data-f="fill"]'),
+      time: card.querySelector('[data-f="time"]'),
+      lock: card.querySelector('[data-f="lock"]'),
+      acts: card.querySelector('.sk-acts'),
+      modeWrap: card.querySelector('[data-f="modewrap"]'),
+      active: card.querySelector('[data-f="active"]'),
+      eat: card.querySelector('[data-act="eat"]'),
+      seed: card.querySelector('[data-act="seed"]'),
+      up: card.querySelector('[data-act="up"]')
+    };
+  });
+
+  host.addEventListener('click', function(ev){
+    var modeBtn = ev.target.closest('button[data-mode]');
+    if (modeBtn){
+      var mcard = modeBtn.closest('.sakura-card');
+      if (mcard) setFruitMode(mcard.dataset.id, modeBtn.dataset.mode);
+      return;
+    }
+
+    var btn = ev.target.closest('button[data-act]');
+    if (!btn) return;
+    var card = btn.closest('.sakura-card');
+    if (!card) return;
+
+    var id = card.dataset.id;
+    var act = btn.dataset.act;
+
+    if (act === 'eat') harvestFruit(id, 'eat');
+    else if (act === 'seed') harvestFruit(id, 'seed');
+    else if (act === 'up') upgradeFruit(id);
+
+    invSigCache = '';
+    updateUI();
+  });
+
+  host.addEventListener('change', function(ev){
+    var cb = ev.target.closest('input[data-f="active"]');
+    if (!cb) return;
+    var card = cb.closest('.sakura-card');
+    if (!card) return;
+    fruitState(card.dataset.id).active = !!cb.checked;
+    updateUI();
+  });
+}
+
+function updateSakuraView(){
+  setText(E('sakura-seeds'), fmt(gameState.sakura.seeds));
+
+  var qh = E('btn-sakura-harvest-preset');
+  if (qh){
+    var canHarvest = qolSakuraAuto() && sakuraUnlocked();
+    qh.hidden = !canHarvest;
+    qh.disabled = !canHarvest || sakuraHarvestable() < 1;
+  }
+  setText(E('sakura-hint'), '成熟 ' + sakuraHarvestable() + ' 颗 · 最高 ' + SAKURA_MAX_TIER + ' 阶');
+
+  /* 自动园丁模式（守矢奇迹「冥界自动园丁」） */
+  var autoOn = wishAutoSakuraOn();
+  var mode = (gameState.sakura.autoMode === 'seed') ? 'seed' : 'eat';
+  var btnEat = E('btn-sakura-auto-eat');
+  var btnSeed = E('btn-sakura-auto-seed');
+  if (btnEat){
+    btnEat.disabled = !autoOn;
+    btnEat.classList.toggle('on', autoOn && mode === 'eat');
+  }
+  if (btnSeed){
+    btnSeed.disabled = !autoOn;
+    btnSeed.classList.toggle('on', autoOn && mode === 'seed');
+  }
+  var note = E('sakura-auto-note');
+  if (note){
+    note.classList.toggle('off', !autoOn);
+    setText(note, autoOn
+      ? ('自动园丁已启用：果实长到当前满阶时自动' + (mode === 'seed' ? '转成种子（放弃属性，种子 ×3）' : '食用（拿属性与 EXP）'))
+      : '自动园丁未启用：研究守矢奇迹「冥界自动园丁」（第 104 关解锁）后可在此切换模式');
+  }
+
+  for (var i = 0; i < SAKURA_FRUITS.length; i++){
+    var def = SAKURA_FRUITS[i];
+    var st = fruitState(def.id);
+    var refs = SAKURA_REFS[def.id];
+    if (!refs) continue;
+
+    var unlocked = fruitUnlocked(def);
+    var t = Math.floor(st.maturity);
+
+    refs.card.classList.toggle('locked', !unlocked);
+    refs.card.classList.toggle('ripe', unlocked && t >= 1);
+
+    if (!unlocked){
+      refs.lock.hidden = false;
+      setText(refs.lock, '需历史击败第 ' + def.unlockStage + ' 关解锁');
+      refs.acts.hidden = true;
+      refs.time.hidden = true;
+      setWidth(refs.fill, 0);
+      continue;
+    }
+
+    refs.lock.hidden = true;
+    refs.acts.hidden = false;
+    refs.time.hidden = false;
+
+    /* AP「西行妖自动园丁」：每颗果实独立预设 */
+    if (refs.modeWrap){
+      var qolMode = qolSakuraAuto();
+      refs.modeWrap.hidden = !qolMode;
+      if (qolMode){
+        var fm = fruitModeOf(def.id);
+        var mBtns = refs.modeWrap.querySelectorAll('button[data-mode]');
+        for (var mb = 0; mb < mBtns.length; mb++){
+          mBtns[mb].classList.toggle('on', mBtns[mb].dataset.mode === fm);
+        }
+      }
+    }
+
+    setText(refs.tier, String(t));
+    setText(refs.max, String(st.maxTier));
+    setWidth(refs.fill, st.maxTier > 0 ? Math.min(100, (st.maturity / st.maxTier) * 100) : 0);
+
+    if (st.maturity >= st.maxTier){
+      setText(refs.time, '已完全成熟' + (st.active ? '' : '（已暂停）'));
+    } else if (!st.active){
+      setText(refs.time, '已暂停生长');
+    } else {
+      var next = Math.floor(st.maturity) + 1;
+      var remain = (next - st.maturity) * SAKURA_GROWTH;
+      setText(refs.time, '距下一阶 ' + mmss(remain));
+    }
+
+    if (refs.active && refs.active.checked !== !!st.active) refs.active.checked = !!st.active;
+
+    refs.eat.disabled = t < 1;
+    refs.seed.disabled = t < 1;
+
+    var maxed = st.maxTier >= SAKURA_MAX_TIER;
+    var cost = maxed ? 0 : fruitUpgradeCost(def, st);
+    refs.up.disabled = maxed || gameState.sakura.seeds < cost;
+    setText(refs.up, maxed ? '已满阶' : ('升阶 (' + fmt(cost) + ')'));
+  }
+}
+
+/** 左栏状态 */
+function updateSakuraStatus(){
+  var node = E('sakura-status');
+  if (!node) return;
+
+  if (!sakuraUnlocked()){
+    node.className = 'sakura-status locked';
+    setText(node, '未解锁 · 击败第 ' + SAKURA_UNLOCK_STAGE + ' 关');
+    return;
+  }
+
+  var n = sakuraHarvestable();
+  node.className = 'sakura-status' + (n > 0 ? ' ready' : '');
+  setText(node, n > 0 ? ('西行妖：' + n + ' 颗果实可收获') : '西行妖：生长中…');
+}
+
+/* ---------- 西行妖悬停提示 ---------- */
+function sakuraIdOf(el){
+  var card = el.closest('.sakura-card');
+  return card ? card.dataset.id : '';
+}
+
+/* =========================================================
+   NGU 软上限 + 红雾永久科技树
+   ========================================================= */
+var NGU_SOFT_CAP  = 100;    // 一阶软上限
+
+var NGU_SOFT_CAP2 = 1000;   // 二阶软上限
+
+/**
+ * 成长倍率类总加成（返回小数：0.015 → 1.5%/级）
+ *   L <= 100  ：线性
+ *   L <= 1000 ：100 级之后按 0.65 次方（系数 2.2）
+ *   L > 1000  ：1000 级之后按 0.40 次方（系数 1.5）
+ */
+function getNguBonus(level, rate){
+  var L = Math.max(0, Math.floor(level || 0));
+  var r = rate || 0;
+  if (L <= NGU_SOFT_CAP) return L * r;
+  if (L <= NGU_SOFT_CAP2){
+    return NGU_SOFT_CAP * r + 2.2 * r * Math.pow(L - NGU_SOFT_CAP, 0.65);
+  }
+  var at1000 = NGU_SOFT_CAP * r + 2.2 * r * Math.pow(NGU_SOFT_CAP2 - NGU_SOFT_CAP, 0.65);
+  return at1000 + 1.5 * r * Math.pow(L - NGU_SOFT_CAP2, 0.40);
+}
+
+/** 冷却缩减类（双曲渐近）：maxRed × L / (L + k)，返回小数 */
+function getNguCooldown(level, maxRed, k){
+  var L = Math.max(0, Math.floor(level || 0));
+  if (L <= 0) return 0;
+  var kk = (k && k > 0) ? k : 1;
+  return (maxRed || 0) * (L / (L + kk));
+}
+
+/** 按 def 取当前加成（小数）：growth 用 rate，cd 用 maxRed/k */
+function nguBonusOfDef(def, level){
+  if (!def) return 0;
+  if (def.mode === 'cd') return getNguCooldown(level, def.maxRed, def.k);
+  return getNguBonus(level, def.rate || 0);
+}
+
+/** 在两组 NGU 定义里找 id */
+function nguDefAny(id){
+  var i;
+  for (i = 0; i < NGU_DEFS.length; i++) if (NGU_DEFS[i].id === id) return NGU_DEFS[i];
+  for (i = 0; i < NGU_MAGIC_DEFS.length; i++) if (NGU_MAGIC_DEFS[i].id === id) return NGU_MAGIC_DEFS[i];
+  return null;
+}
+
+/** 某条 NGU 的当前等级（灵力 / 魔力共用） */
+function nguCurrentLevel(id){
+  if (gameState.ngu && gameState.ngu[id]) return gameState.ngu[id].level | 0;
+  if (gameState.nguMagic && gameState.nguMagic[id]) return gameState.nguMagic[id].level | 0;
+  return 0;
+}
+
+/** 某条 NGU 的当前总加成，百分数形式（45.3 表示 +45.3%） */
+function nguPctOf(id, level){
+  var def = nguDefAny(id);
+  if (!def) return 0;
+  var lv = (level === undefined) ? nguCurrentLevel(id) : level;
+  return nguBonusOfDef(def, lv) * 100;
+}
+
+/** 软上限档位：0 = 无，1 = 一阶(>100)，2 = 二阶(>1000) */
+function nguSoftTier(level){
+  var L = level | 0;
+  if (L > NGU_SOFT_CAP2) return 2;
+  if (L > NGU_SOFT_CAP) return 1;
+  return 0;
+}
+
+/* ---------- 红雾科技树 ---------- */
+function bloodPerkDef(id){
+  for (var i = 0; i < BLOOD_PERKS.length; i++){
+    if (BLOOD_PERKS[i].id === id) return BLOOD_PERKS[i];
+  }
+  return null;
+}
+
+function bloodPerkLv(id){
+  var p = gameState.blood.perks;
+  if (!p) return 0;
+  return Math.max(0, p[id] | 0);
+}
+
+function bloodPerkCost(id){
+  var d = bloodPerkDef(id);
+  if (!d) return 0;
+  return Math.floor(d.base * Math.pow(d.mul, bloodPerkLv(id)));
+}
+
+function bloodPerkEffects(){
+  var out = {
+    pillCd: BLOOD_PILL_CD,
+    pillGain: 1,
+    nguSpeedPct: 0,
+    thriftPct: 0,
+    expPct: 0,
+    sakuraPct: 0
+  };
+  if (!gameState.blood || !gameState.blood.perks) return out;
+
+  var a = bloodPerkLv('alchemy');
+  out.pillCd = Math.max(5 * 60, BLOOD_PILL_CD - a * 60);   // 最低 5 分钟
+  out.pillGain = 1 + a * 0.15;
+
+  out.nguSpeedPct = bloodPerkLv('nguFeed') * 12;
+  out.thriftPct = Math.min(25, bloodPerkLv('thrift') * 5);
+  out.expPct = bloodPerkLv('wisdom') * 4;
+  out.sakuraPct = bloodPerkLv('sakuraFert') * 5;
+  return out;
+}
+
+function buyBloodPerk(id){
+  var d = bloodPerkDef(id);
+  if (!d) return;
+
+  var lv = bloodPerkLv(id);
+  if (lv >= d.maxLv){ toast('「' + d.name + '」已满级'); return; }
+
+  var cost = bloodPerkCost(id);
+  if (gameState.blood.total < cost){
+    toast('红雾不足（需要 ' + fmt(cost) + '）');
+    return;
+  }
+
+  gameState.blood.total -= cost;
+  gameState.blood.perks[id] = lv + 1;
+  pushLog('红雾科技：「' + d.name + '」Lv.' + (lv + 1), 'good');
+  toast('「' + d.name + '」升到 Lv.' + (lv + 1));
+  updateUI();
+  saveGame(true);
+}
+
+/** 西行妖生长/种子倍率（樱花催熟 NGU + 樱树血肥科技） */
+function sakuraSpeedMul(){
+  var pct = (nguMagicEffects().sakuraPct || 0) + bloodPerkEffects().sakuraPct;
+  return 1 + pct / 100;
+}
+
+function buildPerkUI(){
+  var host = E('perk-grid');
+  if (!host) return;
+  host.innerHTML = '';
+  PERK_REFS = {};
+
+  BLOOD_PERKS.forEach(function(def){
+    var card = document.createElement('div');
+    card.className = 'perk-card';
+    card.dataset.perk = def.id;
+    card.innerHTML =
+      '<div class="perk-head">' +
+        '<b class="perk-name">' + def.name + '</b>' +
+        '<span class="perk-lv" data-f="lv">Lv.0 / ' + def.maxLv + '</span>' +
+      '</div>' +
+      '<div class="perk-desc">' + def.effect + '</div>' +
+      '<div class="perk-foot">' +
+        '<span class="perk-cost" data-f="cost">0 红雾</span>' +
+        '<button class="btn btn-mini" data-perk-up="' + def.id + '">升级</button>' +
+      '</div>';
+    host.appendChild(card);
+
+    PERK_REFS[def.id] = {
+      card: card,
+      lv: card.querySelector('[data-f="lv"]'),
+      cost: card.querySelector('[data-f="cost"]'),
+      btn: card.querySelector('[data-perk-up]')
+    };
+  });
+
+  host.addEventListener('click', function(ev){
+    var btn = ev.target.closest('button[data-perk-up]');
+    if (!btn) return;
+    buyBloodPerk(btn.dataset.perkUp);
+  });
+}
+
+function updatePerkUI(){
+  for (var i = 0; i < BLOOD_PERKS.length; i++){
+    var def = BLOOD_PERKS[i];
+    var refs = PERK_REFS[def.id];
+    if (!refs) continue;
+
+    var lv = bloodPerkLv(def.id);
+    var maxed = lv >= def.maxLv;
+    var cost = bloodPerkCost(def.id);
+
+    setText(refs.lv, 'Lv.' + lv + ' / ' + def.maxLv);
+    refs.card.classList.toggle('maxed', maxed);
+
+    if (maxed){
+      setText(refs.cost, '已满级');
+      refs.btn.disabled = true;
+      refs.btn.textContent = '满级';
+    } else {
+      setText(refs.cost, fmt(cost) + ' 红雾');
+      refs.btn.disabled = gameState.blood.total < cost;
+      refs.btn.textContent = '升级';
+    }
+  }
+}
+
+function buildBloodUI(){
+  var host = E('blood-list');
+  if (!host) return;
+  host.innerHTML = '';
+  BLOOD_REFS = {};
+
+  BLOOD_RITUALS.forEach(function(def){
+    var node = document.createElement('div');
+    node.className = 'trow blood';
+    node.dataset.id = def.id;
+    node.setAttribute('data-tip', 'blood-row');
+    node.title = '每次完成产出 ' + def.yield + ' 红雾';
+    node.innerHTML =
+      '<div class="pbar">' +
+        '<i data-f="fill"></i>' +
+        '<span class="plabel"><span data-f="label">' + def.name + '</span></span>' +
+      '</div>' +
+      '<div class="tcell" data-f="lvbox"><b data-f="lv">Lv.0</b><br><span class="tiny">+' + def.yield + ' / 次</span></div>' +
+      '<div class="tcell" data-f="allocbox"><b data-f="alloc">0</b><br><span class="tiny">已分配</span></div>' +
+      '<button class="btn btn-sq" data-act="add" title="分配魔力">+</button>' +
+      '<button class="btn btn-sq" data-act="sub" title="回收魔力">−</button>' +
+      '<button class="btn btn-cap" data-act="cap" data-tip="cap-btn" title="补足到单 tick 满速">上限</button>';
+    host.appendChild(node);
+
+    BLOOD_REFS[def.id] = {
+      node: node,
+      fill: node.querySelector('[data-f="fill"]'),
+      label: node.querySelector('[data-f="label"]'),
+      lvbox: node.querySelector('[data-f="lvbox"]'),
+      lv: node.querySelector('[data-f="lv"]'),
+      allocbox: node.querySelector('[data-f="allocbox"]'),
+      alloc: node.querySelector('[data-f="alloc"]'),
+      add: node.querySelector('[data-act="add"]'),
+      sub: node.querySelector('[data-act="sub"]'),
+      cap: node.querySelector('[data-act="cap"]')
+    };
+  });
+
+  host.addEventListener('click', function(ev){
+    var btn = ev.target.closest('button[data-act]');
+    if (!btn) return;
+    var row = btn.closest('.trow');
+    if (!row) return;
+    var id = row.dataset.id;
+    if (!ritualUnlocked(id)){ toast('该仪式尚未解锁'); return; }
+    if (btn.dataset.act === 'add') ritualAlloc(id, 1);
+    else if (btn.dataset.act === 'sub') ritualAlloc(id, -1);
+    else ritualCap(id);
+    updateUI();
+  });
+}
+
+function ritualAmountFor(id, dir){
+  var t = gameState.blood.rituals[id];
+  var pool = dir > 0 ? Math.floor(gameState.magic.idle) : t.alloc;
+
+  if (allocPreset === 'input') return Math.max(1, Math.floor(inputAmount));
+  if (allocPreset === 'max') return pool;
+  if (allocPreset === 'half') return Math.max(1, Math.floor(pool / 2));
+  if (allocPreset === 'quarter') return Math.max(1, Math.floor(pool / 4));
+  if (allocPreset === 'spareHalf'){
+    var need = tickNeed(ritualCost(id), ritualSecRate()) - t.alloc;
+    return Math.max(1, Math.ceil(need / 2));
+  }
+  return 1;
+}
+
+function ritualAlloc(id, dir){
+  if (!magicUnlocked()) return;
+  var t = gameState.blood.rituals[id];
+  if (!ritualUnlocked(id)) return;
+
+  if (dir > 0){
+    var idle = Math.floor(gameState.magic.idle);
+    if (idle < 1){ toast('没有闲置魔力'); return; }
+    var add = Math.min(ritualAmountFor(id, 1), idle);
+    if (add < 1) add = Math.min(1, idle);
+    t.alloc += add;
+  } else {
+    if (t.alloc < 1) return;
+    t.alloc = Math.max(0, t.alloc - Math.min(ritualAmountFor(id, -1), t.alloc));
+  }
+  refreshMagicIdle();
+}
+
+function ritualCap(id){
+  if (!magicUnlocked()) return;
+  var t = gameState.blood.rituals[id];
+  var need = tickNeed(ritualCost(id), ritualSecRate());
+  var diff = need - t.alloc;
+
+  if (diff <= 0){ toast('已达到单 tick 满速'); return; }
+  var idle = Math.floor(gameState.magic.idle);
+  if (idle < 1){ toast('没有闲置魔力'); return; }
+
+  t.alloc += Math.min(diff, idle);
+  refreshMagicIdle();
+}
+
+function reclaimMagic(){
+  var refund = 0;
+  for (var i = 0; i < BLOOD_RITUALS.length; i++){
+    var t = gameState.blood.rituals[BLOOD_RITUALS[i].id];
+    refund += t.alloc;
+    t.alloc = 0;
+  }
+  /* 魔力 NGU 与怀表倍率的分配一并回收，避免「回收了却还占着闲置」 */
+  if (gameState.nguMagic){
+    for (var k in gameState.nguMagic){
+      refund += gameState.nguMagic[k].alloc || 0;
+      gameState.nguMagic[k].alloc = 0;
+    }
+  }
+  if (gameState.money){
+    refund += gameState.money.multAlloc || 0;
+    gameState.money.multAlloc = 0;
+  }
+  if (gameState.wish){
+    refund += gameState.wish.mAlloc || 0;
+    gameState.wish.mAlloc = 0;
+  }
+  refreshMagicIdle();
+  toast(refund > 0 ? ('已回收 ' + fmt(refund) + ' 点魔力') : '当前没有已分配的魔力');
+}
+
+function updateBloodView(){
+  syncBloodQol();
+  var b = gameState.blood;
+  var magicOn = magicUnlocked();
+  var idle = Math.floor(gameState.magic.idle);
+
+  setText(E('blood-total'), fmt(b.total));
+  setText(E('blood-rate'), fmtRate(bloodRate()));
+
+  for (var i = 0; i < BLOOD_RITUALS.length; i++){
+    var def = BLOOD_RITUALS[i];
+    var t = b.rituals[def.id];
+    var refs = BLOOD_REFS[def.id];
+    if (!refs) continue;
+
+    var unlocked = ritualUnlocked(def.id);
+    var isLocked = refs.node.classList.contains('locked');
+    /* 节点 class 与解锁状态不一致时才改（比 isLocked === unlocked 一眼可读） */
+    if (isLocked !== !unlocked){
+      refs.node.classList.toggle('locked', !unlocked);
+      refs.lvbox.hidden = !unlocked;
+      refs.allocbox.hidden = !unlocked;
+      refs.add.hidden = !unlocked;
+      refs.sub.hidden = !unlocked;
+      refs.cap.hidden = !unlocked;
+    }
+
+    if (!unlocked){
+      setText(refs.label, def.name + '　需累计红雾 ' + fmt(def.reqBlood));
+      setWidth(refs.fill, 0);
+      continue;
+    }
+
+    var cost = ritualCost(def.id);
+    var pct = cost > 0 ? Math.min(100, (t.progress / cost) * 100) : 0;
+
+    var rNeed = tickNeed(cost, ritualSecRate());
+    var rFull = rNeed > 0 && t.alloc >= rNeed;
+    if (rFull) pct = 100;
+
+    setText(refs.label, def.name + '　成本 ' + fmt(cost) + '　' + (rFull ? '满速' : pct.toFixed(1) + '%'));
+    refs.node.classList.toggle('fullspeed', rFull);
+    setText(refs.lv, 'Lv.' + t.level);
+    setText(refs.alloc, String(t.alloc));
+    setWidth(refs.fill, pct);
+
+    refs.add.disabled = !magicOn || idle < 1;
+    refs.sub.disabled = t.alloc < 1;
+    refs.cap.disabled = !magicOn || idle < 1;
+  }
+
+  /* 秘术信息 */
+  var numNode = E('sp-number-info');
+  if (numNode){
+    var next = b.total >= 10 ? (1 + Math.log10(1 + b.total) * 0.35) : 0;
+    setText(numNode, '当前 ×' + fmtMult(b.numberMult) + (next ? '　本次 ×' + fmtMult(next) : '　红雾不足 10'));
+  }
+  var pillNode = E('sp-pill-info');
+  if (pillNode){
+    if (b.pillCd > 0) setText(pillNode, '冷却中 ' + mmss(b.pillCd));
+    else if (b.total < 500) setText(pillNode, '红雾不足 500（当前 ' + fmt(b.total) + '）');
+    else setText(pillNode, '可炼成 +' + fmt(Math.floor(Math.pow(b.total, 0.35) * bloodPerkEffects().pillGain)));
+  }
+  var findNode = E('sp-find-info');
+  if (findNode) setText(findNode, '当前 +' + b.dropBonus + '%');
+
+  var bn = E('btn-spell-number');
+  if (bn) bn.disabled = b.total < 10;
+  var bp = E('btn-spell-pill');
+  if (bp) bp.disabled = b.pillCd > 0 || b.total < 500;
+  var bf = E('btn-spell-find');
+  if (bf) bf.disabled = b.total < 100 || b.dropBonus >= 100;
+
+  updatePerkUI();
+}
+
+function deepestRitual(){
+  var best = null;
+  for (var i = 0; i < BLOOD_RITUALS.length; i++){
+    if (ritualUnlocked(BLOOD_RITUALS[i].id)) best = BLOOD_RITUALS[i];
+  }
+  return best;
+}
+
+function fillDeepestRitual(){
+  if (!qolBloodFill()){ toast('「红雾一键献祭」未解锁：去八云紫的圈钱小店购买'); return; }
+  if (!magicUnlocked()){ toast('魔力尚未解锁（第 25 关）'); return; }
+
+  var def = deepestRitual();
+  if (!def){ toast('还没有解锁任何红雾仪式'); return; }
+
+  /* 先把其它仪式的分配收回，再全部灌进最深那层 */
+  var recovered = 0;
+  for (var i = 0; i < BLOOD_RITUALS.length; i++){
+    var rid = BLOOD_RITUALS[i].id;
+    var rt = gameState.blood.rituals[rid];
+    if (!rt) continue;
+    if (rid === def.id) continue;
+    recovered += rt.alloc || 0;
+    rt.alloc = 0;
+  }
+  var target = gameState.blood.rituals[def.id];
+  if (!target){ toast('仪式状态异常'); return; }
+
+  refreshMagicIdle();
+  var idle = Math.floor(gameState.magic.idle);
+  var need = tickNeed(ritualCost(def.id), ritualSecRate());
+  var give = Math.min(need, idle + (target.alloc || 0));
+  if (give < 1){ toast('没有闲置魔力可投入'); return; }
+
+  target.alloc = give;
+  refreshMagicIdle();
+  updateUI();
+  toast('已把 ' + fmt(give) + ' 点魔力灌进「' + def.name + '」' +
+        (give >= need ? '（已达单 tick 满速）' : '（闲置不足，已全投）'));
+}
+
+/* ---------- 红雾秘术 ---------- */
+function spellBloodNumber(){
+  if (challengeBonus().bloodDisabled){ toast('无红雾挑战中禁用红雾仪式'); return; }
+  var b = gameState.blood;
+  if (b.total < 10){ toast('红雾不足 10 点'); return; }
+  var blood = b.total;
+  b.total = 0;
+  var mult = 1 + Math.log10(1 + blood) * 0.35;
+  if (mult > b.numberMult) b.numberMult = mult;
+  toast('血月增幅：Number ×' + fmtMult(b.numberMult));
+  updateUI();
+}
+
+function spellIronPill(){
+  if (challengeBonus().bloodDisabled){ toast('无红雾挑战中禁用红雾仪式'); return; }
+  var b = gameState.blood;
+  if (b.pillCd > 0){ toast('猩红灵丹冷却中：' + mmss(b.pillCd)); return; }
+  if (b.total < 500){ toast('红雾不足 500 点'); return; }
+
+  var perk = bloodPerkEffects();
+  var pts = Math.floor(Math.pow(b.total, 0.35) * perk.pillGain);
+  b.total = 0;
+  b.pillCd = perk.pillCd;
+  gameState.stats.totalPills = (gameState.stats.totalPills | 0) + 1;
+  gameState.adventure.base.power += pts;
+  gameState.adventure.base.toughness += pts;
+  toast('猩红灵丹：永久 +' + pts + ' 力量 / 韧性');
+  updateUI();
+}
+
+function spellBloodFind(){
+  if (challengeBonus().bloodDisabled){ toast('无红雾挑战中禁用红雾仪式'); return; }
+  var b = gameState.blood;
+  if (b.dropBonus >= 100){ toast('红雾寻宝已达上限 +100%'); return; }
+  if (b.total < 100){ toast('红雾不足 100 点'); return; }
+  b.total -= 100;
+  b.dropBonus = Math.min(100, b.dropBonus + 10);
+  toast('红雾寻宝：本轮掉率 +' + b.dropBonus + '%');
+  updateUI();
+}
+
+/* =========================================================
+   信仰与奇迹（Wishes + Hacks）界面
+   ========================================================= */
+var WISH_REFS = { research:{}, rows:{}, hackRows:{} };
+
+var wishTab = 'wish';
+
+function wishTabSwitch(tab){
+  wishTab = (tab === 'hack') ? 'hack' : 'wish';
+  var a = E('wish-panel-wish'), b = E('wish-panel-hack');
+  if (a) a.hidden = (wishTab !== 'wish');
+  if (b) b.hidden = (wishTab !== 'hack');
+  var tabs = document.querySelectorAll('[data-wish-tab]');
+  for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].dataset.wishTab === wishTab);
+  updateWishView();
+}
+
+function buildWishUI(){
+  /* 研究池三行 */
+  var pool = E('wish-pool');
+  if (pool){
+    pool.innerHTML = '';
+    WISH_REFS.research = {};
+    var defs = [
+      { key:'e', name:'灵力投入', pool:'灵力' },
+      { key:'m', name:'魔力投入', pool:'魔力' },
+      { key:'f', name:'信仰投入', pool:'信仰', mul:3 }
+    ];
+    for (var i = 0; i < defs.length; i++){
+      (function(d){
+        var node = document.createElement('div');
+        node.className = 'money-row';
+        node.dataset.pool = d.key;
+        node.innerHTML =
+          '<div class="money-row-head"><b>' + d.name + '</b><span data-f="info">0 点</span></div>' +
+          '<div class="money-row-foot">' +
+            '<span data-f="hint">—</span>' +
+            '<span class="money-acts">' +
+              '<button class="btn btn-mini" data-pool-act="sub">−</button>' +
+              '<button class="btn btn-mini" data-pool-act="add">+</button>' +
+              '<button class="btn btn-mini" data-pool-act="cap">上限</button>' +
+            '</span>' +
+          '</div>';
+        pool.appendChild(node);
+        WISH_REFS.research[d.key] = {
+          node: node,
+          info: node.querySelector('[data-f="info"]'),
+          hint: node.querySelector('[data-f="hint"]'),
+          btns: node.querySelectorAll('[data-pool-act]')
+        };
+      })(defs[i]);
+    }
+  }
+
+  /* 奇迹列表 */
+  var host = E('wish-list');
+  if (host){
+    host.innerHTML = '';
+    WISH_REFS.rows = {};
+    for (var w = 0; w < WISH_DEFS.length; w++){
+      (function(def){
+        var node = document.createElement('div');
+        node.className = 'wish-row';
+        node.dataset.wish = def.id;
+        node.innerHTML =
+          '<div class="wish-head"><b>' + def.name + '</b>' +
+            '<span class="wish-lv" data-f="lv">Lv.0 / ' + def.maxLv + '</span></div>' +
+          '<div class="wish-desc">' + def.desc + '</div>' +
+          '<div class="money-bar"><i data-f="fill" style="width:0%"></i></div>' +
+          '<div class="wish-foot">' +
+            '<span data-f="cost">—</span>' +
+            '<button class="btn btn-mini" data-wish-toggle="' + def.id + '">激活研究</button>' +
+          '</div>';
+        host.appendChild(node);
+        WISH_REFS.rows[def.id] = {
+          node: node,
+          lv: node.querySelector('[data-f="lv"]'),
+          fill: node.querySelector('[data-f="fill"]'),
+          cost: node.querySelector('[data-f="cost"]'),
+          btn: node.querySelector('[data-wish-toggle]')
+        };
+      })(WISH_DEFS[w]);
+    }
+  }
+
+  /* 微调列表 */
+  var hHost = E('hack-list');
+  if (hHost){
+    hHost.innerHTML = '';
+    WISH_REFS.hackRows = {};
+    for (var k = 0; k < HACK_DEFS.length; k++){
+      (function(def){
+        var node = document.createElement('div');
+        node.className = 'wish-row';
+        node.dataset.hack = def.id;
+        node.innerHTML =
+          '<div class="wish-head"><b>' + def.name + '</b><span class="wish-lv" data-f="lv">Lv.0</span></div>' +
+          '<div class="wish-desc">' + def.desc + '</div>' +
+          '<div class="money-bar"><i data-f="fill" style="width:0%"></i></div>' +
+          '<div class="wish-foot">' +
+            '<span data-f="cost">—</span>' +
+            '<span class="money-acts">' +
+              '<button class="btn btn-mini" data-hack-act="sub">−</button>' +
+              '<button class="btn btn-mini" data-hack-act="add">+</button>' +
+              '<button class="btn btn-mini" data-hack-act="cap">上限</button>' +
+            '</span>' +
+          '</div>';
+        hHost.appendChild(node);
+        WISH_REFS.hackRows[def.id] = {
+          node: node,
+          lv: node.querySelector('[data-f="lv"]'),
+          fill: node.querySelector('[data-f="fill"]'),
+          cost: node.querySelector('[data-f="cost"]'),
+          btns: node.querySelectorAll('[data-hack-act]')
+        };
+      })(HACK_DEFS[k]);
+    }
+  }
+}
+
+function wishPoolValue(key){
+  var w = gameState.wish;
+  return key === 'e' ? (w.eAlloc || 0) : key === 'm' ? (w.mAlloc || 0) : (w.fAlloc || 0);
+}
+
+function wishPoolSet(key, v){
+  var w = gameState.wish;
+  v = Math.max(0, Math.floor(v));
+  if (key === 'e'){ w.eAlloc = v; refreshIdle(); }
+  else if (key === 'm'){ w.mAlloc = v; refreshMagicIdle(); }
+  else { w.fAlloc = v; refreshFaithIdle(); }
+}
+
+function wishPoolAct(key, act){
+  if (!wishUnlocked()){ toast(wishLockHint()); return; }
+  var cur = wishPoolValue(key);
+  var idle = Math.floor(key === 'e' ? gameState.energy.idle : key === 'm' ? gameState.magic.idle : gameState.faith.idle);
+  if (act === 'add'){
+    if (idle < 1){ toast('没有闲置資源可投入'); return; }
+    wishPoolSet(key, cur + Math.max(1, Math.min(idle, moneyAllocAmount(1, idle))));
+  } else if (act === 'sub'){
+    wishPoolSet(key, cur - Math.max(1, Math.min(cur, moneyAllocAmount(-1, cur))));
+  } else if (act === 'cap'){
+    wishPoolSet(key, cur + idle);
+  }
+  updateUI();
+}
+
+function updateWishView(){
+  if (!E('view-wish')) return;
+  var on = wishUnlocked();
+  var hk = hackUnlocked();
+  setText(E('wish-faith'), fmt(gameState.faith.current) + ' / ' + fmt(faithCapEff()));
+  setText(E('wish-slots'), wishActiveIds().length + ' / ' + wishSlots());
+  setText(E('wish-rate'), fmtRate(wishSecRate()) + ' / 秒（均分给 ' + Math.max(1, wishActiveIds().length) + ' 条）');
+
+  var poolNames = { e:'灵力', m:'魔力', f:'信仰' };
+  for (var k in WISH_REFS.research){
+    var r = WISH_REFS.research[k];
+    if (!r) continue;
+    var v = wishPoolValue(k);
+    setText(r.info, fmt(v) + ' 点' + poolNames[k]);
+    setText(r.hint, !on ? wishLockHint()
+      : (k === 'f' ? '信仰权重最高：开方指数 0.28' : '开方指数 0.18'));
+    r.node.classList.toggle('locked', !on);
+    if (r.btns){
+      for (var bi = 0; bi < r.btns.length; bi++){
+        var bEl = r.btns[bi];
+        var subtract = (bEl.dataset.poolAct === 'sub');
+        bEl.disabled = !on || (subtract && wishPoolValue(k) < 1);
+      }
+    }
+  }
+
+  for (var i = 0; i < WISH_DEFS.length; i++){
+    var def = WISH_DEFS[i];
+    var refs = WISH_REFS.rows[def.id];
+    if (!refs) continue;
+    var lv = wishLv(def.id);
+    var maxed = lv >= def.maxLv;
+    var cost = wishCost(def);
+    var pct = maxed ? 100 : Math.min(100, (wishProg(def.id) / cost) * 100);
+    setText(refs.lv, 'Lv.' + lv + ' / ' + def.maxLv);
+    setText(refs.cost, maxed ? '已满级' : ('下一级 ' + fmt(cost) + ' 进度'));
+    setWidth(refs.fill, pct);
+    refs.node.hidden = !stageRequirementMet(def);
+    refs.node.classList.toggle('active', !!gameState.wish.active[def.id]);
+    refs.node.classList.toggle('maxed', maxed);
+    refs.btn.disabled = !on || maxed;
+    refs.btn.textContent = gameState.wish.active[def.id] ? '研究中（点击停研）' : (maxed ? '已满级' : '激活研究');
+  }
+
+  var msWrap = E('hack-ms-wrap');
+  if (msWrap) msWrap.hidden = !(qolHackMs() && hk);
+  var msBox = E('hack-ms-mode');
+  if (msBox){
+    var want = !!gameState.hack.milestoneMode;
+    if (msBox.checked !== want) msBox.checked = want;
+  }
+  if (msWrap && !msWrap.hidden){
+    var msHint = msWrap.querySelector('.hack-ms-note');
+    if (!msHint){
+      msHint = document.createElement('span');
+      msHint.className = 'hack-ms-note';
+      msWrap.appendChild(msHint);
+    }
+    var cur = '';
+    for (var mi3 = 0; mi3 < HACK_DEFS.length; mi3++){
+      if (hackAtMilestone(HACK_DEFS[mi3].id)) cur += HACK_DEFS[mi3].name + '（Lv.' + hackLv(HACK_DEFS[mi3].id) + '） ';
+    }
+    msHint.textContent = cur ? ('· 已在里程碑：' + cur) : '';
+  }
+
+  for (var j = 0; j < HACK_DEFS.length; j++){
+    var hdef = HACK_DEFS[j];
+    var hr = WISH_REFS.hackRows[hdef.id];
+    if (!hr) continue;
+    var lv2 = hackLv(hdef.id);
+    var cost2 = hackCost(hdef.id);
+    var alloc2 = hackAllocLv(hdef.id);
+    var need = tickNeed(cost2, hackSecRate());
+    setText(hr.lv, 'Lv.' + lv2 + ' · 已分配 ' + alloc2 + (hk ? (' / 满速 ' + fmt(need)) : ''));
+    setText(hr.cost, hk
+      ? ('成本 ' + fmt(cost2) + ' 信仰 · 当前加成 ×' + hackMul(hdef.id).toFixed(2))
+      : hackLockHint());
+    setWidth(hr.fill, Math.min(100, (hackProg(hdef.id) / cost2) * 100));
+    hr.node.classList.toggle('locked', !hk);
+    if (hr.btns){
+      for (var hi = 0; hi < hr.btns.length; hi++){
+        var hb = hr.btns[hi];
+        var hSub = (hb.dataset.hackAct === 'sub');
+        hb.disabled = !hk || (hSub && alloc2 < 1);
+      }
+    }
+  }
+}
+
+/* =========================================================
+   咲夜怀表 / 博丽赛钱箱界面
+   ========================================================= */
+var MONEY_REFS = {};
+
+function buildMoneyUI(){
+  var host = E('money-rows');
+  if (!host) return;
+  host.innerHTML = '';
+  MONEY_REFS = {};
+
+  var rows = [
+    { kind:'speed', name:'怀表流速', pool:'灵力' },
+    { kind:'mult',  name:'怀表倍率', pool:'魔力' }
+  ];
+
+  for (var i = 0; i < rows.length; i++){
+    (function(r){
+      var node = document.createElement('div');
+      node.className = 'money-row';
+      node.dataset.kind = r.kind;
+      node.innerHTML =
+        '<div class="money-row-head"><b>' + r.name + '</b><span data-f="lv">Lv.0</span></div>' +
+        '<div class="money-bar"><i data-f="fill" style="width:0%"></i></div>' +
+        '<div class="money-row-foot">' +
+          '<span data-f="info">—</span>' +
+          '<span class="money-acts">' +
+            '<button class="btn btn-mini" data-money-act="sub">−</button>' +
+            '<button class="btn btn-mini" data-money-act="add">+</button>' +
+            '<button class="btn btn-mini" data-money-act="cap">上限</button>' +
+          '</span>' +
+        '</div>';
+      host.appendChild(node);
+
+      MONEY_REFS[r.kind] = {
+        node: node,
+        lv: node.querySelector('[data-f="lv"]'),
+        fill: node.querySelector('[data-f="fill"]'),
+        info: node.querySelector('[data-f="info"]'),
+        add: node.querySelector('[data-money-act="add"]'),
+        sub: node.querySelector('[data-money-act="sub"]'),
+        cap: node.querySelector('[data-money-act="cap"]')
+      };
+    })(rows[i]);
+  }
+}
+
+function timeSplitEven(){
+  if (!qolTimeSplit()){ toast('「咲夜的时间均分」未解锁：去八云紫的圈钱小店购买'); return; }
+  if (!moneyUnlocked()){ toast('咲夜怀表尚未解锁（第 55 关）'); return; }
+
+  var m = moneyState();
+  var s = Math.max(0, m.speedAlloc | 0);
+  var u = Math.max(0, m.multAlloc | 0);
+  if (s === u){ toast('速度与倍率已经是 1:1 了'); return; }
+
+  refreshIdle();
+  refreshMagicIdle();
+  var idleE = Math.floor(gameState.energy.idle);
+  var idleM = Math.floor(gameState.magic.idle);
+  if (idleE < 1 && idleM < 1 && s !== u){
+    toast('两侧都没有闲置资源，先把灵力 / 魔力空出来再均分');
+    return;
+  }
+
+  var target = Math.floor((s + u) / 2);
+  var newS = Math.min(target, s + idleE);
+  var newU = Math.min(target, u + idleM);
+  var even = Math.min(newS, newU);      // 只减不加也能对齐，避免把资源卡死
+
+  m.speedAlloc = even;
+  m.multAlloc = even;
+  refreshIdle();
+  refreshMagicIdle();
+  updateUI();
+  toast('已 1:1 均分：速度 ' + fmt(even) + ' · 倍率 ' + fmt(even));
+}
+
+function updateMoneyView(){
+  syncMoneyQol();
+  var m = moneyState();
+  var on = moneyUnlocked();
+  var idleE = Math.floor(gameState.energy.idle);
+  var idleM = Math.floor(gameState.magic.idle);
+
+  setText(E('money-current'), fmt(m.current));
+  setText(E('money-rate'), fmt(moneyPerSec()));
+
+  /* 怀表流速 */
+  var s = MONEY_REFS.speed;
+  if (s){
+    var costS = moneySpeedCost();
+    setText(s.lv, 'Lv.' + m.speedLv);
+    setWidth(s.fill, costS > 0 ? Math.min(100, (m.speedProg / costS) * 100) : 0);
+    setText(s.info, m.speedAlloc + ' 点灵力 · 成本 ' + fmt(costS) +
+      ' · 满速 ' + fmt(tickNeed(costS, moneySpeedSecRate())));
+    s.add.disabled = !on || idleE < 1;
+    s.sub.disabled = m.speedAlloc < 1;
+    s.cap.disabled = !on;
+  }
+
+  /* 怀表倍率 */
+  var u = MONEY_REFS.mult;
+  if (u){
+    var costM = moneyMultCost();
+    setText(u.lv, 'Lv.' + m.multLv);
+    setWidth(u.fill, costM > 0 ? Math.min(100, (m.multProg / costM) * 100) : 0);
+    setText(u.info, m.multAlloc + ' 点魔力 · 成本 ' + fmt(costM) +
+      ' · 满速 ' + fmt(tickNeed(costM, moneyMultSecRate())));
+    u.add.disabled = !on || idleM < 1;
+    u.sub.disabled = m.multAlloc < 1;
+    u.cap.disabled = !on;
+  }
+
+  /* 赛钱箱 */
+  setText(E('pit-amount'), fmt(m.current));
+  var amount = Math.floor(m.current);
+  var tier = pitTierOf(amount);
+  setText(E('pit-tier'), tier > 0
+    ? (tier + ' 档 · 保底 ' + fmt(Math.pow(10, 3 + tier)))
+    : ('不足 1 档（需 ' + fmt(PIT_BASE) + '）'));
+  setText(E('pit-cd'), m.pitCd > 0 ? mmss(m.pitCd) : '就绪');
+  setText(E('pit-best'), (m.pitBestTier || 0) + ' 档');
+
+  var btn = E('btn-pit-throw');
+  if (btn) btn.disabled = !pitUnlocked() || m.pitCd > 0 || amount < PIT_BASE;
+
+  setText(E('pit-note'), pitUnlocked()
+    ? ('将投入 ' + fmt(amount) + ' 赛钱 · 冷却 ' + Math.round(pitCdEff() / 60) + ' 分钟（离线照走，重生不清）')
+    : ('历史击败第 ' + PIT_UNLOCK_STAGE + ' 关后解锁'));
+}
+
+/* =========================================================
+   第三资源：信仰（紫条）
+   —— 与灵力 / 魔力对称；琪露诺智商挑战只锁灵力/魔力上限，信仰不受影响
+   ========================================================= */
+/* =========================================================
+   娜兹玲寻宝队（Diggers）界面与结算
+   ========================================================= */
+var DG_REFS = {};
+var dgPauseToastAt = 0;
+
+function diggerEffectText(id){
+  var def = diggerDef(id);
+  var st = diggerState(id);
+  if (!def) return '';
+  var lv = st.act;
+  if (lv <= 0) return '未开工';
+  if (def.id === 'drop'){
+    return '掉率 +' + (def.perLv * 100 * diggerEffLv(id)).toFixed(0) + ' 个百分点';
+  }
+  var mul = diggerEffectMul(id);
+  if (def.mode === 'lin'){
+    return 'EXP ×' + mul.toFixed(2);
+  }
+  var label = { stats:'攻防', adv:'冒险', engu:'E-NGU', mngu:'M-NGU', wish:'奇迹/微调', blood:'红雾' }[def.id] || '效果';
+  return label + ' ×' + fmtMult(mul);
+}
+
+function buildDiggerUI(){
+  var host = E('dg-list');
+  if (!host) return;
+  host.innerHTML = '';
+  DG_REFS = {};
+
+  for (var i = 0; i < DIGGER_DEFS.length; i++){
+    var def = DIGGER_DEFS[i];
+    var row = document.createElement('div');
+    row.className = 'dg-row';
+    row.dataset.dg = def.id;
+    row.innerHTML =
+      '<div class="dg-info">' +
+        '<div class="dg-name">' + def.name + '<i class="dg-tag">' + def.tag + '</i></div>' +
+        '<div class="dg-desc">' + def.desc + '</div>' +
+        '<div class="dg-eff" data-f="eff">未开工</div>' +
+      '</div>' +
+      '<div class="dg-ctrl">' +
+        '<div class="dg-line"><span>上限</span><b data-f="max">Lv.0</b>' +
+          '<button class="btn btn-mini" data-dg-act="up">升级 <i data-f="cost">—</i></button></div>' +
+        '<div class="dg-line"><span>运行</span><b data-f="act">Lv.0</b>' +
+          '<button class="btn btn-mini" data-dg-act="sub">−</button>' +
+          '<button class="btn btn-mini" data-dg-act="add">+</button>' +
+          '<button class="btn btn-mini" data-dg-act="cap">匹配</button></div>' +
+        '<div class="dg-line"><span>耗钱</span><b data-f="drain">—</b></div>' +
+      '</div>';
+    host.appendChild(row);
+    DG_REFS[def.id] = {
+      row: row,
+      eff: row.querySelector('[data-f="eff"]'),
+      max: row.querySelector('[data-f="max"]'),
+      act: row.querySelector('[data-f="act"]'),
+      cost: row.querySelector('[data-f="cost"]'),
+      drain: row.querySelector('[data-f="drain"]'),
+      up: row.querySelector('[data-dg-act="up"]')
+    };
+  }
+}
+
+function updateDiggerView(){
+  var note = E('dg-note');
+  if (note){
+    if (!diggersUnlocked()){
+      setText(note, '历史击败第 ' + DIGGER_UNLOCK_STAGE + ' 关「娜兹玲·视符『娜兹玲灵摆』」后解锁：花赛钱雇老鼠，用赛钱维持运行加成。');
+    } else {
+      setText(note, '每台寻宝机先用赛钱「升级上限」，再把「运行等级」开起来——运行期间持续扣除赛钱并提供加成。赛钱不足时自动暂停。');
+    }
+  }
+
+  setText(E('dg-drain'), fmtRate(diggerDrainTotal()) + ' / 秒');
+  setText(E('dg-gps'), fmtRate(moneyPerSec()) + ' / 秒');
+  setText(E('dg-slots'), diggerActiveCount() + ' / ' + diggerSlotsMax());
+
+  for (var i = 0; i < DIGGER_DEFS.length; i++){
+    var def = DIGGER_DEFS[i];
+    var refs = DG_REFS[def.id];
+    if (!refs) continue;
+    var st = diggerState(def.id);
+    var on = st.act > 0;
+
+    setText(refs.max, 'Lv.' + st.max);
+    setText(refs.act, 'Lv.' + st.act);
+    setText(refs.eff, diggerEffectText(def.id));
+    var upgradeCost = diggerUpgradeCost(def.id);
+    setText(refs.cost, Number.isFinite(upgradeCost) ? fmt(upgradeCost) : '已满级');
+    setText(refs.drain, on ? (fmtRate(diggerDrainOf(def.id, st.act)) + ' / 秒') : '—');
+
+    refs.row.classList.toggle('on', on);
+    refs.row.classList.toggle('locked', !diggersUnlocked());
+    if (refs.up) refs.up.disabled = !diggersUnlocked() || !Number.isFinite(upgradeCost) || moneyState().current < upgradeCost;
+  }
+}
+
+/* ---------- 操作 ---------- */
+function diggerNeedUnlock(){
+  if (diggersUnlocked()) return false;
+  toast('历史击败第 ' + DIGGER_UNLOCK_STAGE + ' 关后解锁寻宝队');
+  return true;
+}
+
+function diggerBuyUpgrade(id){
+  if (!diggerDef(id) || diggerNeedUnlock()) return;
+  var st = diggerState(id);
+  var cost = diggerUpgradeCost(id);
+  if (!Number.isFinite(cost)) return;
+  var m = moneyState();
+  if (m.current < cost){ toast('赛钱不足：还差 ' + fmt(cost - m.current)); return; }
+  m.current -= cost;
+  st.max += 1;
+  refreshIdle();
+  saveGame(true);
+  updateDiggerView();
+  toast('寻宝机上限 → Lv.' + st.max);
+}
+
+function diggerSetAct(id, lv){
+  if (!diggerDef(id) || !Number.isFinite(lv) || diggerNeedUnlock()) return;
+  var st = diggerState(id);
+  lv = Math.max(0, Math.min(st.max, Math.floor(lv)));
+  if (lv > 0 && st.act === 0 && diggerActiveCount() >= diggerSlotsMax()){
+    toast('开工槽位已满（' + diggerSlotsMax() + ' 个）');
+    return;
+  }
+  if (lv > st.act){
+    var due = (diggerDrainExcept(id) + diggerDrainOf(id, lv)) * TICK_MS / 1000;
+    var available = moneyState().current + moneyPerSec() * TICK_MS / 1000;
+    if (available < due){ toast('赛钱不足，无法维持开工'); return; }
+  }
+  st.act = lv;
+  saveGame(true);
+  updateDiggerView();
+}
+
+function diggerStep(id, delta){
+  if (!diggerDef(id)) return;
+  diggerSetAct(id, diggerState(id).act + delta);
+}
+
+function diggerCapOne(id){
+  if (!diggerDef(id) || diggerNeedUnlock()) return;
+  diggerSetAct(id, diggerSustainableLv(id));
+}
+
+/** 一键匹配：按当前每秒赛钱的 95% 逐台往上顶，能开几级开几级 */
+function diggerCapAll(){
+  if (diggerNeedUnlock()) return;
+  var slots = diggerSlotsMax();
+  var before = DIGGER_DEFS.map(function(def){ return diggerState(def.id).act; });
+
+  /* 先降低超预算的运行等级，腾出的槽位供随后匹配。 */
+  DIGGER_DEFS.forEach(function(def){
+    var st = diggerState(def.id);
+    if (st.act > 0) st.act = Math.min(st.act, diggerSustainableLv(def.id));
+  });
+
+  var active = diggerActiveCount();
+  var order = DIGGER_DEFS.slice().sort(function(a, b){ return priority(a) - priority(b); });
+  function priority(def){
+    if (diggerState(def.id).act > 0) return 0;
+    return before[DIGGER_DEFS.indexOf(def)] === 0 ? 1 : 2;
+  }
+  order.forEach(function(def){
+    var st = diggerState(def.id);
+    if (st.max <= 0 || (st.act === 0 && active >= slots)) return;
+    var target = diggerSustainableLv(def.id);
+    if (st.act === 0 && target > 0) active++;
+    st.act = target;
+  });
+
+  var moved = before.filter(function(lv, i){ return lv !== diggerState(DIGGER_DEFS[i].id).act; }).length;
+  if (moved > 0) saveGame(true);
+  updateDiggerView();
+  toast(moved > 0 ? ('已按可持续上限匹配 ' + moved + ' 台寻宝机') : '当前运行等级符合匹配结果');
+}
+
+function diggerPauseAll(reason){
+  var changed = false;
+  for (var i = 0; i < DIGGER_DEFS.length; i++){
+    var st = diggerState(DIGGER_DEFS[i].id);
+    if (st.act > 0){ st.act = 0; changed = true; }
+  }
+  if (!changed) return;
+  if (Date.now() - dgPauseToastAt > 5000){
+    dgPauseToastAt = Date.now();
+    toast((reason || '赛钱不足') + '：寻宝队已全部暂停');
+  }
+  updateDiggerView();
+}
+
+/** 每 tick 结算：扣赛钱；付不出就停摆 */
+function stepDiggers(dt){
+  if (!diggersUnlocked() || !(dt > 0)) return;
+
+  var drain = diggerDrainTotal();
+  if (drain <= 0) return;
+
+  var m = moneyState();
+  var cost = drain * dt;
+  if (m.current >= cost){ m.current -= cost; return; }
+
+  diggerPauseAll('赛钱不足以支付下一次运行');
+}
+
+function faithUnlocked(){ return gameState.incursion.bestStageEver >= FAITH_UNLOCK_STAGE; }
+
+/** 信仰上限：基础 × (1 + 装备上限%) × 赞助徽章 ×1.3；琪露诺挑战中锁死 99 */
+function faithCapEff(){
+  var f = gameState.faith;
+  if (challengeBonus().cirnoLock) return 99;   // ⑨⑨！
+  var mul = 1 + (equipBonus().faithCapPct || 0) / 100;
+  if (selloutHas('moriya_badge')) mul *= 1.3;
+  return f.cap * mul;
+}
+
+/** 信仰效率：基础 × (1 + 装备效率%) × 香火鼎盛 */
+function faithPowerEff(){
+  var f = gameState.faith;
+  return f.power * (1 + (equipBonus().faithPowerPct || 0) / 100) * wishFaithMul();
+}
+
+/** 信仰恢复：基础 × (1 + 装备恢复%) × 香火鼎盛 × 徽章 ×1.3 */
+function faithBarsEff(){
+  var f = gameState.faith;
+  var mul = (1 + (equipBonus().faithBarsPct || 0) / 100) * wishFaithMul();
+  if (selloutHas('moriya_badge')) mul *= 1.3;
+  return f.bars * mul;
+}
+
+function wishFaithMul(){ return 1 + wishLv('wish_faith') * 0.25; }
+
+/** 已分配的信仰总量 = 隙间微调 + 奇迹研究池 */
+function calcFaithUsed(){
+  var used = gameState.wish ? (gameState.wish.fAlloc || 0) : 0;
+  if (gameState.hack && gameState.hack.alloc){
+    for (var k in gameState.hack.alloc) used += gameState.hack.alloc[k] || 0;
+  }
+  return used;
+}
+
+function refreshFaithIdle(){
+  gameState.faith.idle = Math.max(0, gameState.faith.current - calcFaithUsed());
+}
+
+/** 每秒信仰恢复 + 超限裁剪 */
+function stepFaith(dt){
+  if (!faithUnlocked()) return;
+  var f = gameState.faith;
+  var cap = faithCapEff();
+  f.current = Math.min(cap, f.current + faithBarsEff() * faithPowerEff() * dt);
+
+  var used = calcFaithUsed();
+  if (used > f.current){
+    var over = used - f.current;
+    if (gameState.hack && gameState.hack.alloc){
+      for (var k in gameState.hack.alloc){
+        if (over <= 0) break;
+        var take = Math.min(gameState.hack.alloc[k] || 0, Math.ceil(over));
+        gameState.hack.alloc[k] = Math.max(0, (gameState.hack.alloc[k] || 0) - take);
+        over -= take;
+      }
+    }
+    if (over > 0 && gameState.wish){
+      var take2 = Math.min(gameState.wish.fAlloc || 0, Math.ceil(over));
+      gameState.wish.fAlloc = Math.max(0, (gameState.wish.fAlloc || 0) - take2);
+      over -= take2;
+    }
+  }
+  refreshFaithIdle();
+}
+
+function reclaimFaith(){
+  gameState.wish.fAlloc = 0;
+  for (var k in gameState.hack.alloc) gameState.hack.alloc[k] = 0;
+  refreshFaithIdle();
+}
+
+function wishLevelSum(){
+  var n = 0;
+  for (var i = 0; i < WISH_DEFS.length; i++) n += wishLv(WISH_DEFS[i].id);
+  return n;
+}
+
+function hackLevelSum(){
+  var n = 0;
+  for (var i = 0; i < HACK_DEFS.length; i++) n += hackLv(HACK_DEFS[i].id);
+  return n;
+}
+
+/* =========================================================
+   守矢神社奇迹（Wishes）
+   ========================================================= */
+function wishUnlocked(){
+  if (gameState.incursion.bestStageEver < WISH_UNLOCK_STAGE) return false;
+  var t4 = TITANS[3];
+  if (!t4) return true;
+  return (titanState(t4).kills | 0) >= 1;   // 必须先打赢 4 号泰坦
+}
+
+function wishDef(id){
+  for (var i = 0; i < WISH_DEFS.length; i++) if (WISH_DEFS[i].id === id) return WISH_DEFS[i];
+  return null;
+}
+
+function wishLv(id){
+  var v = gameState.wish && gameState.wish.lv ? gameState.wish.lv[id] : 0;
+  return (typeof v === 'number' && isFinite(v)) ? Math.max(0, Math.floor(v)) : 0;
+}
+
+function wishProg(id){
+  var v = gameState.wish && gameState.wish.prog ? gameState.wish.prog[id] : 0;
+  return (typeof v === 'number' && isFinite(v)) ? Math.max(0, v) : 0;
+}
+
+function wishCost(def){
+  if (!def) return 1;
+  var lv = wishLv(def.id);
+  if (typeof def.costAt === 'function') return Math.max(1, Math.floor(def.costAt(lv)));
+  return Math.max(1, Math.floor(def.baseCost));
+}
+
+function wishMaxed(def){ return !!def && wishLv(def.id) >= def.maxLv; }
+
+/** 可同时激活的奇迹数量：1 + 双倍愿望位等级 */
+function wishSlots(){ return 1 + wishLv('wish_slot'); }
+
+function wishActiveIds(){
+  var out = [];
+  for (var i = 0; i < WISH_DEFS.length; i++){
+    var def = WISH_DEFS[i];
+    if (stageRequirementMet(def) && gameState.wish.active[def.id]) out.push(def.id);
+  }
+  return out;
+}
+
+/** 三资源研究池的每秒基础进度：三资源乘积开方（信仰权重更高，防老资源秒杀奇迹） */
+function wishBaseRate(){
+  var w = gameState.wish;
+  var e = Math.max(0, Math.floor(w.eAlloc || 0));
+  var m = Math.max(0, Math.floor(w.mAlloc || 0));
+  var f = Math.max(0, Math.floor(w.fAlloc || 0));
+  return Math.pow(1 + e * energyPowerEff(), 0.18) *
+         Math.pow(1 + m * magicPowerEff(), 0.18) *
+         Math.pow(1 + f * faithPowerEff(), 0.28) *
+         3;
+}
+
+/** 研究速度倍率：装备/套装/徽章/隙间微调 */
+function wishSpeedMul(){
+  var pct = (equipBonus().wishPct || 0);   // 含风神奇物志 +20%
+  if (gameState.setBonus.suwako) pct += 25;
+  if (selloutHas('moriya_badge')) pct += 20;
+  pct += (hackMul('h_wish') - 1) * 100;
+  return (1 + pct / 100) * (gameState.setBonus.misc4 ? 1.5 : 1) * diggerWishMul();
+}
+
+/** 每秒分给每条激活奇迹的进度（先算总速率，再按激活数均分） */
+function wishSecRate(){
+  var w = gameState.wish;
+  var all = (w.eAlloc > 0) && (w.mAlloc > 0) && (w.fAlloc > 0);
+  return wishBaseRate() * (all ? 1.5 : 1.0) * wishSpeedMul();
+}
+
+function stepWishes(dt){
+  if (!wishUnlocked()) return;
+  var ids = wishActiveIds();
+  if (!ids.length) return;
+  var rate = wishSecRate() / ids.length;
+  if (rate <= 0) return;
+
+  for (var i = 0; i < ids.length; i++){
+    var def = wishDef(ids[i]);
+    if (!def) continue;
+    if ((gameState.wish.lv[def.id] | 0) >= def.maxLv){
+      gameState.wish.prog[def.id] = 0;
+      gameState.wish.active[def.id] = false;   // 满级自动停研，释放槽位与速度
+      continue;
+    }
+    var p = wishProg(def.id) + rate * dt;
+    var guard = 0;
+    while (p >= wishCost(def) && (gameState.wish.lv[def.id] | 0) < def.maxLv && guard++ < 5000){
+      p -= wishCost(def);
+      gameState.wish.lv[def.id] = (gameState.wish.lv[def.id] | 0) + 1;
+      pushLog('守矢奇迹：「' + def.name + '」升到 Lv.' + gameState.wish.lv[def.id], 'good');
+      toast('奇迹升阶：' + def.name + ' Lv.' + gameState.wish.lv[def.id]);
+    }
+    gameState.wish.prog[def.id] = p;
+  }
+}
+
+/** 激活 / 取消激活（受槽位限制） */
+function wishToggle(id){
+  var def = wishDef(id);
+  if (!def || !stageRequirementMet(def)) return;
+  if (!wishUnlocked()){ toast(wishLockHint()); return; }
+  var w = gameState.wish;
+  if (w.active[id]){
+    w.active[id] = false;
+    updateUI();
+    return;
+  }
+  if (wishMaxed(def)){ toast('「' + def.name + '」已经满级'); return; }
+  if (wishActiveIds().length >= wishSlots()){
+    toast('奇迹槽位已满（' + wishSlots() + ' 个），升「双倍愿望位」可扩容');
+    return;
+  }
+  w.active[id] = true;
+  updateUI();
+}
+
+/* ---------- 奇迹效果（全部接进主公式） ---------- */
+function wishAtkMul(){ return Math.pow(1.15, wishLv('wish_atk')); }
+
+function wishAdvMul(){ return Math.pow(1.15, wishLv('wish_adv')); }
+
+function wishNguPct(){ return wishLv('wish_ngu') * 20; }
+
+function wishAutoSakuraOn(){ return wishLv('auto_sakura') > 0; }
+
+function wishAutoMergeOn(){ return wishLv('wish_automerge') > 0; }
+
+/** 赛钱箱实际冷却：快速赛钱每级 -5 分钟，最低 10 分钟 */
+function pitCdEff(){
+  return Math.max(600, PIT_COOLDOWN - wishLv('pit_cd') * 300);
+}
+
+/* =========================================================
+   隙间微调（Hacks）
+   ========================================================= */
+function hackUnlocked(){
+  return gameState.incursion.bestStageEver >= HACK_UNLOCK_STAGE && wishLevelSum() >= 3;
+}
+
+/** 未解锁时的具体原因（提示用） */
+function wishLockHint(){
+  if (gameState.incursion.bestStageEver < WISH_UNLOCK_STAGE){
+    return '守矢奇迹要通关第 ' + WISH_UNLOCK_STAGE + ' 关才通电（地灵殿篇）';
+  }
+  return '还要先打赢 4 号泰坦「泄矢诹访子」至少 1 次，才能许愿';
+}
+
+function hackLockHint(){
+  if (gameState.incursion.bestStageEver < HACK_UNLOCK_STAGE){
+    return '隙间微调要通关第 ' + HACK_UNLOCK_STAGE + ' 关才开机（地灵殿篇）';
+  }
+  return '隙间微调要守矢奇迹总等级 ≥ 3 才开放（当前 ' + wishLevelSum() + '）';
+}
+
+function hackDef(id){
+  for (var i = 0; i < HACK_DEFS.length; i++) if (HACK_DEFS[i].id === id) return HACK_DEFS[i];
+  return null;
+}
+
+function hackLv(id){
+  var v = gameState.hack && gameState.hack.lv ? gameState.hack.lv[id] : 0;
+  if (typeof v !== 'number' || !isFinite(v)) return 0;
+  /* 运行期再夹一次：存档被手改成 Lv.100000 时也不能让倍率爆成 Infinity */
+  return Math.max(0, Math.min(HACK_MAX_LEVEL, Math.floor(v)));
+}
+
+function hackProg(id){
+  var v = gameState.hack && gameState.hack.prog ? gameState.hack.prog[id] : 0;
+  return (typeof v === 'number' && isFinite(v)) ? Math.max(0, v) : 0;
+}
+
+function hackAllocLv(id){
+  var v = gameState.hack && gameState.hack.alloc ? gameState.hack.alloc[id] : 0;
+  return (typeof v === 'number' && isFinite(v)) ? Math.max(0, Math.floor(v)) : 0;
+}
+
+function hackCost(id){
+  var d = hackDef(id);
+  if (!d) return 1;
+  var cost = d.baseCost * Math.pow(1.18, hackLv(id));
+  if (!isFinite(cost)) return NUM_MAX;
+  return Math.max(1, Math.min(NUM_MAX, Math.floor(cost)));
+}
+
+/** 微调总倍率 = (1 + L×线性) × 里程碑^(L/步长)；琪露诺挑战中禁用加成 */
+function hackMul(id){
+  if (challengeBonus().cirnoLock) return 1;   // ⑨ 挑战：微调加成整体屏蔽
+  var d = hackDef(id);
+  if (!d) return 1;
+  var lv = hackLv(id);
+  var mul = (1 + lv * d.lin) * Math.pow(d.msMul, Math.floor(lv / d.msStep));
+  /* 指数项可能顶到 double 上限：统一收口到 NUM_MAX，绝不让 Infinity 流进 EXP 公式 */
+  if (!isFinite(mul) || mul > NUM_MAX) return NUM_MAX;
+  return mul > 0 ? mul : 1;
+}
+
+/** 某条微调是否刚好停在里程碑上 */
+function hackAtMilestone(id){
+  var d = hackDef(id);
+  var lv = hackLv(id);
+  if (!d || d.msStep <= 0 || lv <= 0) return false;
+  return (lv % d.msStep) === 0;
+}
+
+/** AP「河童黑客脚本」：到点停手，把信仰挪给还没到里程碑的那条 */
+function stepHackMilestones(){
+  if (!gameState.hack || !gameState.hack.milestoneMode) return;
+  if (!hackUnlocked()) return;
+
+  var movedTo = '';
+  for (var i = 0; i < HACK_DEFS.length; i++){
+    var id = HACK_DEFS[i].id;
+    var alloc = hackAllocLv(id);
+    if (alloc <= 0) continue;
+    if (!hackAtMilestone(id)) continue;
+
+    var give = alloc;
+    gameState.hack.alloc[id] = 0;
+
+    for (var j = 0; j < HACK_DEFS.length; j++){
+      var nid = HACK_DEFS[j].id;
+      if (nid === id) continue;
+      if (hackAtMilestone(nid)) continue;
+      gameState.hack.alloc[nid] = hackAllocLv(nid) + give;
+      movedTo = HACK_DEFS[j].name;
+      break;
+    }
+    if (movedTo) break;
+  }
+
+  refreshFaithIdle();
+}
+
+function stepHacks(dt){
+  if (!hackUnlocked()) return;
+  for (var i = 0; i < HACK_DEFS.length; i++){
+    var d = HACK_DEFS[i];
+    var alloc = hackAllocLv(d.id);
+    if (alloc <= 0) continue;
+    var p = hackProg(d.id) + alloc * hackSecRate() * dt;
+    var guard = 0;
+    while (p >= hackCost(d.id) && guard++ < 5000){
+      p -= hackCost(d.id);
+      gameState.hack.lv[d.id] = (gameState.hack.lv[d.id] | 0) + 1;
+      var lvNow = gameState.hack.lv[d.id];
+      if (lvNow % d.msStep === 0){
+        pushLog('隙间微调：「' + d.name + '」Lv.' + lvNow + ' 触发里程碑 ×' + d.msMul, 'good');
+        toast('隙间微调里程碑：' + d.name + ' ×' + d.msMul);
+      }
+    }
+    gameState.hack.prog[d.id] = p;
+  }
+
+  /* 河童黑客脚本：到点收手 */
+  stepHackMilestones();
+}
+
+/* 便捷：信仰投放速率（1 点信仰每秒产出的进度） */
+function hackSpeedMul(){
+  var m = 1 + (equipBonus().hackPct || 0) / 100;
+  return m * (gameState.setBonus.misc4 ? 1.5 : 1) * diggerWishMul();   // 地底核能红利 × 寻宝队奇迹加速器
+}
+
+/** 隙间微调每秒单点进度：信仰效率 × 微调速度词条/套装 */
+function hackSecRate(){ return Math.max(0.0001, faithPowerEff() * hackSpeedMul()); }
+
+function hackAllocAdd(id, dir){
+  if (!hackUnlocked()){ toast(hackLockHint()); return; }
+  var cur = hackAllocLv(id);
+  var idle = Math.floor(gameState.faith.idle);
+  if (dir > 0){
+    if (idle < 1){ toast('没有闲置信仰可分配'); return; }
+    gameState.hack.alloc[id] = cur + Math.max(1, Math.min(idle, moneyAllocAmount(1, idle)));
+  } else {
+    if (cur < 1) return;
+    gameState.hack.alloc[id] = Math.max(0, cur - Math.max(1, Math.min(cur, moneyAllocAmount(-1, cur))));
+  }
+  refreshFaithIdle();
+}
+
+function hackCap(id){
+  if (!hackUnlocked()){ toast(hackLockHint()); return; }
+  var def = hackDef(id);
+  if (!def) return;                       // 存档里出现未知 id 时不炸（兄弟函数都有这道判空）
+  var need = tickNeed(hackCost(id), hackSecRate());
+  var cur = hackAllocLv(id);
+  var idle = Math.floor(gameState.faith.idle);
+  if (cur > need){
+    gameState.hack.alloc[id] = need;
+    refreshFaithIdle();
+    toast('「' + def.name + '」已裁剪多余分配');
+    return;
+  }
+  if (idle < 1){ toast('闲置信仰不足，无法补足 ' + fmt(need - cur) + ' 点'); return; }
+  gameState.hack.alloc[id] = cur + Math.min(need - cur, idle);
+  refreshFaithIdle();
+}
+
+function doDailySpin(){
+  var s = sellout();
+  var today = localDateStr();
+
+  if (s.spinDate === today){
+    toast('今天已经抽过了，明天再来');
+    return;
+  }
+
+  s.streak = spinStreakNext();
+  s.spinDate = today;
+
+  var mult = 1 + Math.min(s.streak - 1, 7) * 0.15;   // 连签每天 +15%，最多 +105%
+  var roll = Math.random();
+  var title = '御神签 · 连续第 ' + s.streak + ' 天';
+  var body;
+
+  if (roll < 0.5){
+    var ap = Math.max(AP_SPIN_MIN,
+      Math.round((AP_SPIN_MIN + Math.random() * (AP_SPIN_MAX - AP_SPIN_MIN)) * mult));
+    addAp(ap);
+    body = '<b class="ap-good">大吉 · 赛钱</b><br>签筒里哗啦掉出一把灵梦还没收走的硬币。<br>' +
+           '<span class="ap-reward">+' + ap + ' AP</span>' +
+           '<div class="modal-hint">连签加成 ×' + mult.toFixed(2) + '</div>';
+  } else if (roll < 0.8){
+    var exp = addExp(Math.max(20, Math.floor((60 + 40 * Math.min(s.streak, 10)) * mult * expGainMul())));
+    body = '<b class="ap-good">中吉 · 顿悟</b><br>签文只有四个字：「去修行吧」。你居然真的变强了。<br>' +
+           '<span class="ap-reward">+' + fmt(exp) + ' EXP</span>' +
+           '<div class="modal-hint">已计入 EXP 总加成 ×' + fmtMult(expGainMul()) + '</div>';
+  } else {
+    var bl = Math.round(1000 * mult);
+    gameState.blood.total += bl;
+    gameState.blood.ever += bl;
+    body = '<b class="ap-good">大凶 · 破财</b><br>签筒底下压着一小瓶红雾，闻起来像帕秋莉的红茶。<br>' +
+           '<span class="ap-reward">+' + fmt(bl) + ' 红雾</span>' +
+           '<div class="modal-hint">凶也是福，明天继续。</div>';
+  }
+
+  showSelloutModal(title, body);
+  pushLog('御神签：连续签到第 ' + s.streak + ' 天', 'good');
+  saveGame(true);
+}
+
+/* =========================================================
+   东方挑战模式（Challenges）
+   ========================================================= */
+function challengeById(id){
+  for (var i = 0; i < CHALLENGES.length; i++){
+    if (CHALLENGES[i].id === id) return CHALLENGES[i];
+  }
+  return null;
+}
+
+function challengeRuns(id){
+  var d = gameState.challenge && gameState.challenge.done;
+  return d ? (d[id] | 0) : 0;
+}
+
+function challengeActiveChallenge(){
+  return (gameState.challenge && gameState.challenge.active) || null;
+}
+
+function challengeUnlocked(){
+  return gameState.incursion.bestStageEver >= CHAL_UNLOCK_STAGE;
+}
+
+/** 挑战目标关卡（按已完成次数递增） */
+function challengeTargetOf(def){
+  var runs = challengeRuns(def.id);
+  var idx = Math.min(runs, def.targets.length - 1);
+  return def.targets[idx];
+}
+
+/** 挑战提供的永久加成 + 当前生效的限制 */
+function challengeBonus(){
+  var out = {
+    runs: 0,
+    mainAtkPct: 0, mainDefPct: 0,
+    capPct: 0, magicCapPct: 0, nguSpeedPct: 0,
+    titanCdPct: 0, expPct: 0,
+    trainCostMul: 1,
+    gearDisabled: false,
+    cirnoLock: false,
+    nguDisabled: false,
+    bloodDisabled: false
+  };
+  if (!gameState.challenge) return out;
+
+  var g = challengeRuns('noGear');
+  var c = challengeRuns('cirno');
+  var b = challengeRuns('noBlood');
+  out.runs = g + c + b;
+
+  out.mainAtkPct = g * 25;
+  out.mainDefPct = g * 25;
+  out.capPct = c * 15;
+  out.magicCapPct = c * 15;
+  out.nguSpeedPct = c * 15;
+  out.titanCdPct = Math.min(60, b * 10);
+  out.expPct = b * 15;
+  out.trainCostMul = Math.pow(0.9, g);
+
+  var act = gameState.challenge.active;
+  if (act){
+    if (act.id === 'noGear') out.gearDisabled = true;
+    if (act.id === 'cirno'){ out.cirnoLock = true; out.nguDisabled = true; }
+    if (act.id === 'noBlood') out.bloodDisabled = true;
+  }
+  return out;
+}
+
+/** 挑战起手：等价于一次特殊重生（不动 Number 以外的战果） */
+function resetRunForChallenge(){
+  var inc = gameState.incursion;
+  var i;
+
+  for (i = 0; i < ALL_IDS.length; i++){
+    var t = gameState.training[ALL_IDS[i]];
+    t.level = 0;
+    t.progress = 0;
+    t.alloc = 0;
+  }
+  /* NGU 只回收分配，保留当前这一级的进度（攒到 99% 开挑战不该白丢） */
+  for (var nk in gameState.ngu){
+    gameState.ngu[nk].alloc = 0;
+  }
+  for (var mk in gameState.nguMagic){
+    gameState.nguMagic[mk].alloc = 0;
+  }
+
+  gameState.magic.current = 0;
+  for (var bk in gameState.blood.rituals){
+    gameState.blood.rituals[bk].level = 0;
+    gameState.blood.rituals[bk].progress = 0;
+    gameState.blood.rituals[bk].alloc = 0;
+  }
+  gameState.blood.total = 0;
+  gameState.blood.numberMult = 1;
+  gameState.blood.dropBonus = 0;
+
+  /* 挑战开始时怀表等级和赛钱归零，寻宝队停工。 */
+  var msC = moneyState();
+  msC.current = 0;
+  msC.speedLv = 0; msC.speedProg = 0; msC.speedAlloc = 0;
+  msC.multLv = 0; msC.multProg = 0; msC.multAlloc = 0;
+  diggerPauseAll('挑战已重置怀表与赛钱');
+
+  gameState.faith.current = 0;
+  if (gameState.wish){ gameState.wish.eAlloc = 0; gameState.wish.mAlloc = 0; gameState.wish.fAlloc = 0; }
+  if (gameState.hack){ for (var hkC in gameState.hack.alloc) gameState.hack.alloc[hkC] = 0; }
+  gameState.sakura.voidMult = 1;
+
+  inc.stage = 1;
+  inc.bestStageThisRebirth = 0;
+  inc.killsThisRebirth = {};
+  inc.cleared = false;
+
+  var c = gameState.combat;
+  c.fighting = false;
+  c.auto = false;
+  c.atkAcc = 0;
+  c.bossStage = 1;
+  c.bossHp = bossMaxHp(1);
+  c.playerHp = Math.min(c.playerHp, playerMaxHp());
+}
+
+function startChallenge(id){
+  if (!challengeUnlocked()){ toast('历史击败第 ' + CHAL_UNLOCK_STAGE + ' 关后解锁挑战模式'); return; }
+  if (challengeActiveChallenge()){ toast('已在挑战中，先完成或放弃当前挑战'); return; }
+
+  var def = challengeById(id);
+  if (!def) return;
+
+  var runs = challengeRuns(id);
+  if (runs >= def.runMax){
+    toast('「' + def.name + '」已完成全部 ' + def.runMax + ' 次');
+    return;
+  }
+
+  var target = challengeTargetOf(def);
+
+  gameState.challenge.savedNumber = Math.max(1, gameState.rebirth.number || 1);
+  gameState.challenge.active = {
+    id: id,
+    target: target,
+    startedAt: Date.now(),
+    runIndex: runs
+  };
+  gameState.rebirth.number = 1;
+  gameState.rebirth.elapsed = 0;
+
+  resetRunForChallenge();
+  refreshIdle();
+  refreshMagicIdle();
+  achCheckAt = 0;
+
+  pushLog('【挑战】' + def.name + ' 开始，目标第 ' + target + ' 关', 'good');
+  updateUI();
+  saveGame(true);
+  toast('挑战开始：' + def.name);
+}
+
+function finishChallenge(win){
+  var act = challengeActiveChallenge();
+  if (!act) return;
+
+  var def = challengeById(act.id);
+  var runsBefore = challengeRuns(act.id);
+  var runsAfter = runsBefore;
+
+  if (win && def && runsBefore < def.runMax){
+    gameState.challenge.done[act.id] = runsBefore + 1;
+    runsAfter = runsBefore + 1;
+  }
+
+  /* 恢复备份的 Number（取更高值） */
+  var keep = Math.max(1, gameState.challenge.savedNumber || 1);
+  if ((gameState.rebirth.number || 1) > keep) keep = gameState.rebirth.number;
+  gameState.rebirth.number = keep;
+  gameState.challenge.active = null;
+  gameState.challenge.savedNumber = 1;
+
+  achCheckAt = 0;
+  updateUI();
+  saveGame(true);
+
+  if (win && def){
+    pushLog('【挑战】' + def.name + ' 完成 ' + runsAfter + '/' + def.runMax, 'good');
+    showChallengeWin(def, runsAfter);
+  } else {
+    toast(win ? '挑战已完成上限，Number 已恢复' : '已放弃挑战，Number 已恢复 ×' + fmtMult(keep));
+  }
+}
+
+function abandonChallenge(){
+  if (!challengeActiveChallenge()){ toast('当前没有进行中的挑战'); return; }
+  finishChallenge(false);
+}
+
+/** 推图击杀后检查挑战目标 */
+function challengeCheckProgress(stage){
+  var act = challengeActiveChallenge();
+  if (!act) return;
+  if (stage >= act.target) finishChallenge(true);
+}
+
+/** 每 tick：超时判负 + 横幅计时 */
+function challengeStep(){
+  var act = challengeActiveChallenge();
+  if (!act) return;
+
+  var def = challengeById(act.id);
+  if (def && def.timeLimit){
+    var used = (Date.now() - act.startedAt) / 1000;
+    if (used > def.timeLimit){
+      toast('超时！「' + def.name + '」挑战失败，Number 已恢复');
+      pushLog('【挑战】' + def.name + ' 超时失败', 'bad');
+      finishChallenge(false);
+    }
+  }
+}
+
+/* ---------- 界面 ---------- */
+function showChallengeWin(def, runsAfter){
+  var box = E('challenge-win-body');
+  var mask = E('challenge-win-modal');
+  if (!box || !mask) return;
+
+  var html = '';
+  html += '<div class="off-row"><span>挑战</span><b>' + def.name + '</b></div>';
+  html += '<div class="off-row"><span>完成次数</span><b>' + runsAfter + ' / ' + def.runMax + '</b></div>';
+  html += '<div class="off-row"><span>永久奖励</span><b>' + def.reward + '</b></div>';
+  html += '<div class="off-row"><span>Number</span><b>已恢复 ×' + fmtMult(gameState.rebirth.number) + '</b></div>';
+  html += '<div class="off-note">「' + def.flavor + '」</div>';
+
+  box.innerHTML = html;
+  mask.hidden = false;
+}
+
+function buildChallengeUI(){
+  var host = E('ch-list');
+  if (!host) return;
+
+  var html = '';
+  for (var i = 0; i < CHALLENGES.length; i++){
+    var d = CHALLENGES[i];
+    var runs = challengeRuns(d.id);
+    var done = runs >= d.runMax;
+    var target = d.targets[Math.min(runs, d.targets.length - 1)];
+
+    var prog = '';
+    for (var s = 0; s < d.runMax; s++){
+      prog += '<i class="ch-pip' + (s < runs ? ' on' : '') + '"></i>';
+    }
+
+    html += '<div class="ch-row' + (done ? ' done' : '') + '" data-ch="' + d.id + '">' +
+              '<div class="ch-head">' +
+                '<b class="ch-name">' + d.name + '</b>' +
+                '<span class="ch-progress">' + prog + '</span>' +
+              '</div>' +
+              '<div class="ch-line">限制：' + d.limit + '</div>' +
+              '<div class="ch-line">目标：第 <b>' + target + '</b> 关' +
+                (d.timeLimit ? ('（限时 ' + Math.round(d.timeLimit / 60) + ' 分钟）') : '') + '</div>' +
+              '<div class="ch-line ch-reward">奖励：' + d.reward + '</div>' +
+              '<div class="ch-flavor">「' + d.flavor + '」</div>' +
+              '<div class="row-actions">' +
+                '<button class="btn btn-mini" data-ch-start="' + d.id + '"' + (done ? ' disabled' : '') + '>' +
+                  (done ? '已完成 ' + d.runMax + ' 次' : (runs > 0 ? '继续挑战（第 ' + (runs + 1) + ' 次）' : '发起挑战')) +
+                '</button>' +
+              '</div>' +
+            '</div>';
+  }
+  host.innerHTML = html;
+}
+
+function updateChallengeUI(){
+  var note = E('ch-note');
+  var host = E('ch-list');
+  if (!note || !host) return;
+
+  if (!challengeUnlocked()){
+    note.textContent = '历史击败第 ' + CHAL_UNLOCK_STAGE + ' 关后解锁。';
+    host.hidden = true;
+    return;
+  }
+  host.hidden = false;
+  note.textContent = '挑战会临时把 Number 压回 ×1.00 并重置本轮进度，完成后原样奉还（取更高值）。当前已恢复 ×' +
+                     fmtMult(gameState.rebirth.number) + '。';
+
+  var act = challengeActiveChallenge();
+  var def = act ? challengeById(act.id) : null;
+
+  var rows = host.querySelectorAll('.ch-row');
+  for (var i = 0; i < rows.length; i++){
+    var id = rows[i].dataset.ch;
+    var d = challengeById(id);
+    var runs = challengeRuns(id);
+    var busy = !!(act && act.id === id);
+    var btn = rows[i].querySelector('[data-ch-start]');
+    if (!btn) continue;
+
+    if (act){
+      btn.disabled = true;
+      btn.textContent = busy ? '挑战进行中…' : '请先结束当前挑战';
+    } else if (runs >= d.runMax){
+      btn.disabled = true;
+      btn.textContent = '已完成 ' + d.runMax + ' 次';
+    } else {
+      btn.disabled = false;
+      btn.textContent = runs > 0 ? ('继续挑战（第 ' + (runs + 1) + ' 次）') : '发起挑战';
+    }
+  }
+}
+
+function updateChallengeBanner(){
+  var banner = E('challenge-banner');
+  if (!banner) return;
+
+  var act = challengeActiveChallenge();
+  if (!act){
+    banner.hidden = true;
+    return;
+  }
+
+  var def = challengeById(act.id);
+  var used = Math.floor((Date.now() - act.startedAt) / 1000);
+  var timeTxt = mmss(used);
+
+  var txt = '【挑战中】' + (def ? def.name : act.id) +
+            ' — 目标：击败第 ' + act.target + ' 关' +
+            '（已用时 ' + timeTxt + '）';
+  if (def && def.timeLimit){
+    var left = Math.max(0, def.timeLimit - used);
+    txt += ' 剩余 ' + mmss(left);
+  }
+
+  banner.hidden = false;
+  var node = E('challenge-banner-text');
+  if (node) setText(node, txt);
+}

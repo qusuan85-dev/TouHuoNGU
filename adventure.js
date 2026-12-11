@@ -1,0 +1,2733 @@
+/* =========================================================
+   js/adventure.js —— 幻想乡冒险 / 1~5 号泰坦 / 物品栏与装备强化
+   （含空闲 AI、拖拽合并、灵石注入、套装图鉴、三套配装预设）
+   ========================================================= */
+
+var EQUIP_MAX_LEVEL = 100;
+
+/** 当前背包格数（16 ~ 40） */
+function bagSize(){
+  var n = (gameState && gameState.inventory) ? gameState.inventory.bagSize : BAG_MIN;
+  if (typeof n !== 'number' || !isFinite(n)) n = BAG_MIN;
+  return Math.max(BAG_MIN, Math.min(bagSizeCap(), Math.floor(n)));
+}
+
+/** 当前饰品槽数（1 ~ 3） */
+function trinketSlotCount(){
+  var n = (gameState && gameState.inventory) ? gameState.inventory.trinketSlots : 1;
+  if (typeof n !== 'number' || !isFinite(n)) n = 1;
+  return Math.max(1, Math.min(TRINKET_MAX, Math.floor(n)));
+}
+
+/** 指定数量时的饰品槽 id 列表 */
+function trinketIdsFor(count){
+  var n = Math.floor(Number(count));
+  if (!isFinite(n)) n = 1;
+  n = Math.max(1, Math.min(TRINKET_MAX, n));
+  var out = [];
+  for (var i = 0; i < n; i++) out.push(i === 0 ? 'trinket' : 'trinket' + (i + 1));
+  return out;
+}
+
+/** 已解锁的饰品槽 id 列表 */
+function trinketSlotIds(){
+  return trinketIdsFor(trinketSlotCount());
+}
+
+/** 槽位 id → 基础部位（trinket2 / trinket3 都算饰品） */
+function slotBase(id){
+  return (id === 'trinket' || id === 'trinket2' || id === 'trinket3') ? 'trinket' : id;
+}
+
+/** 按已解锁饰品槽数生成的装备槽定义 */
+function equipSlotDefs(){
+  var out = [];
+  var ids = trinketSlotIds();
+  for (var i = 0; i < EQUIP_SLOTS.length; i++){
+    var sl = EQUIP_SLOTS[i];
+    if (sl.id !== 'trinket'){ out.push(sl); continue; }
+    for (var t = 0; t < ids.length; t++){
+      out.push({
+        id: ids[t],
+        base: 'trinket',
+        name: ids.length > 1 ? ('饰品 ' + (t + 1)) : '饰品'
+      });
+    }
+  }
+  return out;
+}
+
+/** 同名饰品是否已戴在别的饰品槽：返回冲突槽位 id 或 null */
+function trinketConflictSlot(itemId, skipSlot){
+  var ids = trinketSlotIds();
+  var eq = gameState.inventory.equipped;
+  for (var i = 0; i < ids.length; i++){
+    if (skipSlot && ids[i] === skipSlot) continue;
+    var it = eq[ids[i]];
+    if (it && it.id === itemId) return ids[i];
+  }
+  return null;
+}
+
+/** 这件装备该进哪个槽：饰品优先空槽；返回 null 表示同名饰品已穿戴 */
+function pickSlotFor(base, itemId){
+  if (base !== 'trinket') return base;
+  if (trinketConflictSlot(itemId, null)) return null;
+  var ids = trinketSlotIds();
+  for (var i = 0; i < ids.length; i++){
+    if (!gameState.inventory.equipped[ids[i]]) return ids[i];
+  }
+  return ids[0];
+}
+
+/* ---------- 装备属性 ---------- */
+function itemStat(base, level){
+  return Math.floor(base * (1 + Math.max(0, Math.min(EQUIP_MAX_LEVEL, level)) * 0.01));
+}
+
+/** 已穿戴装备提供的全局加成（百分比按等级线性缩放） */
+function equipBonus(){
+  /* 红白无装挑战：装备属性与词条全部失效 */
+  if (challengeBonus().gearDisabled){
+    return {
+      power:0, toughness:0,
+      mainAtkPct:0, mainDefPct:0,
+      capPct:0, powerPct:0, barsPct:0,
+      magicCapPct:0, magicPowerPct:0,
+      bossAtkPct:0, bossDefPct:0, dropPct:0, diggerPct:0,
+      nguSpeedPct:0, expPct:0, bloodPct:0,
+      hpRegenPct:0, sakuraSeedPct:0, moneyPct:0, watchPct:0,
+      faithCapPct:0, faithPowerPct:0, faithBarsPct:0, wishPct:0, hackPct:0
+    };
+  }
+  var out = {
+    power:0, toughness:0,
+    mainAtkPct:0, mainDefPct:0,
+    capPct:0, powerPct:0, barsPct:0,
+    magicCapPct:0, magicPowerPct:0,
+    bossAtkPct:0, bossDefPct:0, dropPct:0, diggerPct:0,
+    nguSpeedPct:0, expPct:0, bloodPct:0,
+    hpRegenPct:0, sakuraSeedPct:0, moneyPct:0, watchPct:0,
+    faithCapPct:0, faithPowerPct:0, faithBarsPct:0, wishPct:0, hackPct:0
+  };
+  var eq = gameState.inventory.equipped;
+
+  for (var slot in eq){
+    var item = eq[slot];
+    if (!item) continue;
+    var def = ITEM_MAP[item.id];
+    if (!def) continue;
+
+    var lv = Math.max(0, Math.min(EQUIP_MAX_LEVEL, item.level | 0));
+    out.power += itemStat(def.base.power, lv) + itemBoostP(item);
+    out.toughness += itemStat(def.base.toughness, lv) + itemBoostT(item);
+
+    var g = def.gb || {};
+    var k = 1 + lv * 0.01;   // 词条 = 基础值 × (1 + 等级 × 1%)，Lv.0 也保证为正
+    out.mainAtkPct    += (g.mainAtkPct || 0) * k;
+    out.mainDefPct    += (g.mainDefPct || 0) * k;
+    out.capPct        += (g.capPct || 0) * k;
+    out.powerPct      += (g.powerPct || 0) * k;
+    out.barsPct       += (g.barsPct || 0) * k;
+    out.magicCapPct   += (g.magicCapPct || 0) * k;
+    out.magicPowerPct += (g.magicPowerPct || 0) * k;
+    out.bossAtkPct    += (g.bossAtkPct || 0) * k;
+    out.bossDefPct    += (g.bossDefPct || 0) * k;
+    out.dropPct       += (g.dropPct || 0) * k;
+  out.diggerPct     += (g.diggerPct || 0) * k;
+    out.nguSpeedPct   += (g.nguSpeedPct || 0) * k;
+    out.expPct        += (g.expPct || 0) * k;
+    out.bloodPct      += (g.bloodPct || 0) * k;
+    out.hpRegenPct    += (g.hpRegenPct || 0) * k;
+    out.sakuraSeedPct += (g.sakuraSeedPct || 0) * k;
+    out.moneyPct      += (g.moneyPct || 0) * k;
+    out.watchPct      += (g.watchPct || 0) * k;
+    out.faithCapPct   += (g.faithCapPct || 0) * k;
+    out.faithPowerPct += (g.faithPowerPct || 0) * k;
+    out.faithBarsPct  += (g.faithBarsPct || 0) * k;
+    out.wishPct       += (g.wishPct || 0) * k;
+    out.hackPct       += (g.hackPct || 0) * k;
+  }
+
+  /* 套装满级永久加成 */
+  if (gameState.setBonus.shrine) out.capPct += 20;
+  if (gameState.setBonus.red){
+    out.bossAtkPct += 30;
+    out.bossDefPct += 30;
+  }
+  if (gameState.setBonus.titan) out.nguSpeedPct += 25;
+  if (gameState.setBonus.youmu) out.bloodPct += 50;
+  if (gameState.setBonus.meikai) out.expPct += 25;
+  if (gameState.setBonus.sellout) out.bloodPct += 30;   // 红色之心 Lv.100 图鉴被动
+  if (gameState.setBonus.eternity){                      // 永夜蓬莱藏品：赛钱 +50% / EXP +25%
+    out.moneyPct += 50;
+    out.expPct += 25;
+  }
+  if (gameState.setBonus.suwako){                        // 土著神秘宝：信仰效率 +40% / 微调 +25% / Boss 攻防 +35%
+    out.faithPowerPct += 40;
+    out.hackPct += 25;
+    out.bossAtkPct += 35;
+    out.bossDefPct += 35;
+  }
+  if (gameState.setBonus.misc3){                         // 风神奇物志：信仰恢复 +30% / 奇迹 +20% / EXP +25%
+    out.faithBarsPct += 30;
+    out.wishPct += 20;
+    out.expPct += 25;
+  }
+  if (gameState.setBonus.jigoku){                        // 旧地狱街道套：掉率 +12% / 冒险生命回复 +20%
+    out.dropPct += 12;
+    out.hpRegenPct += 20;
+  }
+  if (gameState.setBonus.chireiden){                     // 地灵殿套：EXP +15% / NGU 速度 +12%
+    out.expPct += 15;
+    out.nguSpeedPct += 12;
+  }
+  if (gameState.setBonus.misc4){                         // 地灵殿收集套装：地底核能红利（EXP +25%，乘区在 getTotals）
+    out.expPct += 25;
+  }
+  if (gameState.setBonus.misc5){                         // 星莲船收集套装：毗沙门天的财务庇佑（EXP +30%，乘区在 getTotals / moneyPerSec）
+    out.expPct += 30;
+  }
+  if (gameState.setBonus.myouren){                       // 命莲寺套：寻宝队 +15% / 赛钱 +10%
+    out.diggerPct += 15;
+    out.moneyPct += 10;
+  }
+  if (gameState.setBonus.senjin){                        // 圣辇船套：寻宝队 +20% / 奇迹 +15%
+    out.diggerPct += 20;
+    out.wishPct += 15;
+  }
+  if (gameState.setBonus.koishi){                        // 无意识套：Boss 攻防 +40% / NGU +30% / 掉率 +20%
+    out.bossAtkPct += 40;
+    out.bossDefPct += 40;
+    out.nguSpeedPct += 30;
+    out.dropPct += 20;
+  }
+  if (gameState.setBonus.nue){                           // 正体不明套：Boss 攻防 +45% / 微调 +25% / 掉率 +20%
+    out.bossAtkPct += 45;
+    out.bossDefPct += 45;
+    out.hackPct += 25;
+    out.dropPct += 20;
+  }
+
+  return out;
+}
+
+/** 冒险四维：韧性直接换算血量上限与回血（NGU 原版） */
+/** 冒险生命回复倍率（装备「冒险生命回复%」词条：自然回复与灵力回复共享） */
+function advHpRegenMul(){
+  return 1 + (equipBonus().hpRegenPct || 0) / 100;
+}
+
+/** 全来源 EXP 倍率（装备词条 + 魔力 NGU 境界洞察） */
+function expGainMul(){
+  var mul = (1 + (((equipBonus().expPct || 0) + nguMagicEffects().expPct + achBonus().expPct +
+    challengeBonus().expPct + bloodPerkEffects().expPct) / 100)) * selloutExpMul() * hackMul('h_exp')
+    * diggerExpMul();     // 寻宝队：鼠鼠经验探测器
+  /* 微调 / 寻宝的指数项可能顶到 double 上限：收口到 NUM_MAX，避免奖励算出 Infinity */
+  if (!isFinite(mul) || mul > NUM_MAX) return NUM_MAX;
+  return mul > 0 ? mul : 1;
+}
+
+function adventureStats(){
+  var eq = equipBonus();
+  var b = gameState.adventure.base;
+  var m = (gameState.setBonus.ice ? 1.2 : 1) * (gameState.setBonus.youmu ? 1.25 : 1);
+  var nguMul = 1 + nguEffects().advPct / 100;
+
+  var wMul = wishAdvMul() * hackMul('h_adv');   // 御柱体魄 × 境界肉体调律
+  var dgMul = diggerAdvMul();                    // 寻宝队：幽灵船冒险锚
+  var power = Math.floor((b.power + eq.power) * m * nguMul * wMul * dgMul);
+  var tough = Math.floor((b.toughness + eq.toughness) * m * nguMul * wMul * dgMul);
+
+  return {
+    power: power,
+    toughness: tough,
+    maxHp: Math.floor(b.maxHp * m) + Math.floor(tough * 5),
+    regen: ((b.regen * m) + Number((tough * 0.15).toFixed(1))) * (1 + (eq.hpRegenPct || 0) / 100)
+  };
+}
+
+/** 装备后的有效灵力上限 / 效率 */
+function energyCapEff(){
+  var cb = challengeBonus();
+  if (cb.cirnoLock) return 99;   // ⑨⑨！
+  return gameState.energy.cap * (1 + (equipBonus().capPct + cb.capPct) / 100);
+}
+
+function energyPowerEff(){
+  return gameState.energy.power * (1 + equipBonus().powerPct / 100);
+}
+
+/** 灵力恢复（含 ⑨号勋章 等恢复词条） */
+function energyBarsEff(){
+  return gameState.energy.bars * (1 + equipBonus().barsPct / 100);
+}
+
+/** 魔力上限 / 效率（含红魔套词条） */
+function magicCapEff(){
+  var cb = challengeBonus();
+  if (cb.cirnoLock) return 99;   // ⑨⑨！
+  return gameState.magic.cap * (1 + (equipBonus().magicCapPct + cb.magicCapPct) / 100);
+}
+
+function magicPowerEff(){
+  return gameState.magic.power * (1 + equipBonus().magicPowerPct / 100);
+}
+
+/* ---------- 冒险：地图 ---------- */
+function zoneUnlocked(z){
+  var def = ZONES[z];
+  if (!def) return false;
+  return gameState.incursion.bestStageEver >= (def.unlockStage || 0);
+}
+
+/** 推荐无伤挂机韧性 = 该区域最强怪物 Power × 2 */
+function zoneRecommendedTough(zone){
+  if (!zone || zone.safe) return 0;
+  if (zone.titan){
+    var t = titanByZone(zone.id);
+    if (!t) return 0;
+    /* 双子宿敌按「最凶形态」算：妹红攻高，无伤需求以最高 power 为准 */
+    var maxPow = t.power || 0;
+    if (t.forms){
+      for (var fi = 0; fi < t.forms.length; fi++){
+        if ((t.forms[fi].power || 0) > maxPow) maxPow = t.forms[fi].power;
+      }
+    }
+    return maxPow * 2;
+  }
+  var maxPower = zone.power ? zone.power[1] : 0;
+  return maxPower * 2;
+}
+
+/** 泰坦大招受击反馈：战斗框震动 + 血条淡红闪烁 */
+var advShakeTimer = null;
+
+function advHitShake(){
+  var box = document.querySelector('#view-adventure .battle-card');
+  var hpBar = document.querySelector('#view-adventure .fighter .hpbar');
+  if (!box && !hpBar) return;
+
+  var targets = [];
+  if (box) targets.push(box);
+  if (hpBar) targets.push(hpBar);
+
+  for (var i = 0; i < targets.length; i++){
+    targets[i].classList.remove('hit-shake');
+    void targets[i].offsetWidth;   // 强制回流，动画才能重播
+    targets[i].classList.add('hit-shake');
+  }
+
+  if (advShakeTimer) clearTimeout(advShakeTimer);
+  advShakeTimer = setTimeout(function(){
+    for (var j = 0; j < targets.length; j++) targets[j].classList.remove('hit-shake');
+    advShakeTimer = null;
+  }, 400);
+}
+
+function goZone(z){
+  var a = gameState.adventure;
+  z = Math.max(0, Math.min(ZONES.length - 1, z | 0));
+  if (!zoneUnlocked(z)){
+    toast('「' + ZONES[z].name + '」尚未解锁');
+    return;
+  }
+  a.zone = z;
+  a.monster = null;
+  a.respawn = 0;
+  a.monsterAtkCd = 0;
+  if (z > 0) a.lastZone = z;
+  var st = adventureStats();
+  if (a.hp > st.maxHp) a.hp = st.maxHp;
+}
+
+function switchZone(dir){
+  var a = gameState.adventure;
+  var z = a.zone + dir;
+  while (z >= 0 && z < ZONES.length && !zoneUnlocked(z)) z += dir;
+  if (z < 0 || z >= ZONES.length) return;
+  goZone(z);
+}
+
+function randRange(pair){
+  return pair[0] + Math.floor(Math.random() * (pair[1] - pair[0] + 1));
+}
+
+/* ---------- 定时泰坦：查找与状态 ---------- */
+function titanByZone(zoneId){
+  for (var i = 0; i < TITANS.length; i++){
+    if (TITANS[i].zone === zoneId) return TITANS[i];
+  }
+  return null;
+}
+
+function titanById(id){
+  for (var i = 0; i < TITANS.length; i++){
+    if (TITANS[i].id === id) return TITANS[i];
+  }
+  return null;
+}
+
+/** 双子宿敌：按累计击杀数交替现身（偶数辉夜 / 奇数妹红） */
+function titanForm(def){
+  if (!def || !def.forms || !def.forms.length) return null;
+  var kills = (titanState(def).kills | 0);
+  return def.forms[kills % def.forms.length];
+}
+
+function titanState(def){
+  var list = gameState.adventure.titans;
+  if (!list) list = gameState.adventure.titans = {};
+  if (!list[def.id]) list[def.id] = { kills:0, cooldown:0, autoKill:false };
+  return list[def.id];
+}
+
+function spawnMonster(){
+  var a = gameState.adventure;
+  var z = ZONES[a.zone];
+  if (!z || z.safe) return;
+
+  /* 泰坦：固定数值，不随机 */
+  if (z.titan){
+    var tdef = titanByZone(z.id);
+    if (!tdef) return;
+    if (titanState(tdef).cooldown > 0) return;   // 冷却期间不出场
+
+    var form = titanForm(tdef);
+    var src = form || tdef;
+    a.monster = {
+      name: src.name,
+      hp: src.hp,
+      maxHp: src.hp,
+      power: src.power,
+      toughness: src.toughness,
+      isTitan: true,
+      titanId: tdef.id,
+      formKey: form ? form.key : '',
+      atkCount: 0,
+      skillEvery: src.skillEvery,
+      skillMult: src.skillMult,
+      skillHeal: src.skillHeal,
+      skillLog: src.skillLog
+    };
+    a.monsterAtkCd = 1.5;
+    a.atkCd = 0.4;
+    pushAdvLog('「' + src.name + '」挡在了面前。' + (form ? '（' + form.kind + '）' : ''), 'bad');
+    return;
+  }
+
+  var name = z.monsters[Math.floor(Math.random() * z.monsters.length)];
+  var hp = randRange(z.hp);
+  a.monster = {
+    name: name,
+    hp: hp,
+    maxHp: hp,
+    power: randRange(z.power),
+    toughness: randRange(z.tough)
+  };
+  a.monsterAtkCd = 1.2;
+  a.atkCd = 0.3;
+}
+
+/* ---------- 冒险：日志 ---------- */
+function pushAdvLog(text, kind){
+  var a = gameState.adventure;
+  if (!a.log) a.log = [];
+  a.log.unshift({ t: Date.now(), text: String(text), kind: kind || '' });
+  if (a.log.length > 40) a.log.length = 40;
+  advLogDirty = true;
+}
+
+var advLogDirty = true;
+
+/* ---------- 冒险：伤害公式（NGU 原版） ---------- */
+function advDamage(power, toughness){
+  return Math.max(1, Math.floor(power * (0.85 + Math.random() * 0.3) - toughness * 0.5));
+}
+
+/* ---------- 冒险：技能 ---------- */
+function skillReady(id){
+  var a = gameState.adventure;
+  return (a.cd[id] || 0) <= 0;
+}
+
+function useSkill(id){
+  var a = gameState.adventure;
+  var st = adventureStats();
+  var sk = null;
+  for (var i = 0; i < ADV_SKILLS.length; i++) if (ADV_SKILLS[i].id === id) sk = ADV_SKILLS[i];
+  if (!sk) return false;
+
+  /* 终极符卡等有解锁门槛的技能 */
+  if (sk.unlockStage && gameState.incursion.bestStageEver < sk.unlockStage) return false;
+  if (!skillReady(id)) return false;
+  if (!a.monster && (sk.kind === 'dmg' || sk.kind === 'charge')) return false;
+
+  if (sk.kind === 'dmg'){
+    var tough = a.monster.toughness || 0;
+    if (sk.pierce) tough = tough * (1 - sk.pierce);   // 破防穿刺：无视部分韧性
+    var dmg = Math.floor(advDamage(st.power, tough) * sk.mult);
+
+    if (a.charge){                                    // 蓄力：这一击翻倍
+      dmg = Math.floor(dmg * 2);
+      a.charge = 0;
+      pushAdvLog('蓄力释放——「' + sk.name + '」伤害 ×2！', 'good');
+    }
+
+    a.monster.hp -= dmg;
+    a.cd[id] = sk.cd;
+    a.atkCd = 0.35;
+
+    /* 战报可见性：挂机时也能看出 AI 在放招（同技能 6 秒内只记一条） */
+    if (!a.logT) a.logT = {};
+    var nowT = Date.now();
+    if (!a.logT[id] || nowT - a.logT[id] > 6000){
+      a.logT[id] = nowT;
+      pushAdvLog('「' + sk.name + '」造成 ' + fmt(dmg) + ' 伤害', '');
+    }
+
+    if (a.monster.hp <= 0){
+      a.monster.hp = 0;
+      onMonsterKilled();
+    }
+  } else if (sk.kind === 'charge'){
+    a.charge = 1;
+    a.cd[id] = sk.cd;
+    a.atkCd = 0.35;
+    pushAdvLog('进入【蓄力】状态：下一次攻击技能伤害 ×2', 'good');
+  } else if (sk.kind === 'guard'){
+    a.guardTimer = 3;
+    a.cd[id] = sk.cd;
+    a.atkCd = 0.35;
+    pushAdvLog('展开结界，3 秒内受到伤害减半', '');
+  } else if (sk.kind === 'heal'){
+    var heal = Math.floor(st.maxHp * 0.15 * advHpRegenMul());
+    a.hp = Math.min(st.maxHp, a.hp + heal);
+    a.cd[id] = sk.cd;
+    a.atkCd = 0.35;
+    pushAdvLog('灵力回复，恢复 ' + fmt(heal) + ' 点生命', 'good');
+  }
+  flashSkill(id);
+  return true;
+}
+
+/** 技能按钮闪一下，让「到底放没放」一目了然 */
+function flashSkill(id){
+  var host = E('skill-grid');
+  if (!host) return;
+  var btn = host.querySelector('button[data-skill="' + id + '"]');
+  if (!btn) return;
+  btn.classList.add('cast');
+  setTimeout(function(){ btn.classList.remove('cast'); }, 280);
+}
+
+/** 地图掉落池：本图套装全部件 + 同区域的「幻想乡奇物志」散件（各占 1 份，等概率） */
+var DROP_POOL_CACHE = {};
+
+function zoneDropPool(z){
+  if (!z || !z.setKey) return [];
+  var cached = DROP_POOL_CACHE[z.id];
+  if (cached) return cached;
+
+  var pool = [];
+  var set = EQUIP_SETS[z.setKey];
+  var i;
+  if (set){
+    for (i = 0; i < set.items.length; i++) pool.push(set.items[i]);
+  }
+
+  /* 散件池：幻想乡奇物志(misc) + 永夜奇物志(misc2) 都按 zone 混入 */
+  var miscSets = ['misc', 'misc2', 'misc3', 'misc4', 'misc5'];
+  for (var s = 0; s < miscSets.length; s++){
+    var miscSet = EQUIP_SETS[miscSets[s]];
+    if (!miscSet) continue;
+    for (i = 0; i < miscSet.items.length; i++){
+      if (miscSet.items[i].zone === z.id) pool.push(miscSet.items[i]);
+    }
+  }
+
+  DROP_POOL_CACHE[z.id] = pool;
+  return pool;
+}
+
+function onMonsterKilled(){
+  var a = gameState.adventure;
+  var m = a.monster;
+  var z = ZONES[a.zone];
+  if (!m || !z) return;
+
+  gameState.stats.totalMonstersKilled = (gameState.stats.totalMonstersKilled || 0) + 1;
+  pushAdvLog('击败「' + m.name + '」', 'good');
+
+  /* 泰坦走专属结算 */
+  if (m.isTitan){
+    onTitanKilled(titanById(m.titanId), false);
+    a.monster = null;
+    a.respawn = 0;
+    return;
+  }
+
+  /* 区域头目（每图最后一只）判定：装备掉落享受 1.5 倍基础掉率 */
+  var isBossMob = z.monsters.length > 0 && z.monsters[z.monsters.length - 1] === m.name;
+  var baseDrop = (z.dropRate || 0) * (isBossMob ? BOSS_DROP_MULT : 1);
+
+  var drop = adventureDropModifiers();
+  var rate = Math.min(1, baseDrop * drop.factor + drop.points / 100);
+
+  if (z.setKey && Math.random() < rate){
+    var pool = zoneDropPool(z);
+    var def = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+    if (def){
+      var ok = addItem({ id: def.id, level: 0 });
+      if (ok) pushAdvLog('掉落「' + def.name + '」Lv.0',
+        (def.setKey === 'misc' || def.setKey === 'misc2' || def.setKey === 'misc3' ||
+         def.setKey === 'misc4' || def.setKey === 'misc5') ? 'lucky' : 'good');
+      else pushAdvLog('背包已满，丢弃「' + def.name + '」', 'bad');
+    }
+  }
+
+  /* 小概率 EXP：普通小怪 3%，区域头目（每图第 4 只）15% */
+  var expTable = isBossMob
+    ? { 1:1, 2:3, 3:6, 5:15, 7:30, 8:50, 10:90, 11:160, 13:260, 14:420 }
+    : { 1:1, 2:2, 3:4, 5:8, 7:16, 8:28, 10:50, 11:90, 13:150, 14:240 };
+  var baseExp = expTable[z.id] || 0;
+
+  if (baseExp > 0 && Math.random() < (isBossMob ? 0.15 : 0.03)){
+    var lucky = Math.max(1, Math.floor(baseExp * expGainMul()));
+    lucky = addExp(lucky);   // 统一入账：有限性/上限校验在 addExp 内
+    if (lucky > 0) pushAdvLog('【幸运！】击败 ' + m.name + ' 额外获得 +' + lucky + ' EXP！', 'lucky');
+  }
+
+  /* 强化石：普通 22% / 区域头目 50%（独立掉率，不挤占装备） */
+  if (Math.random() < (isBossMob ? STONE_DROP_BOSS : STONE_DROP_NORMAL)){
+    dropStone(z.stoneTier || 1);
+  }
+
+  a.monster = null;
+  a.respawn = respawnTime();
+}
+
+/* ---------- 泰坦：结算 / 自动退治 ---------- */
+function titanAutoUnlocked(def){
+  var st = adventureStats();
+  var t = titanState(def);
+  return (t.kills | 0) >= def.autoKills &&
+         st.power >= def.autoPower &&
+         st.toughness >= def.autoTough;
+}
+
+function onTitanKilled(def, isAuto){
+  if (!def) return;
+  var t = titanState(def);
+
+  /* 先按击杀前的计数判定形态，再累加 */
+  var form = titanForm(def);
+  var tName = form ? form.name : def.name;
+
+  t.kills = (t.kills | 0) + 1;
+  t.cooldown = titanCooldownEff(def);
+
+  var eq = equipBonus();
+  var baseExp = def.expBase + Math.min(def.expCap, t.kills * def.expStep);
+  var exp = addExp(Math.floor(baseExp * expGainMul()));
+
+  pushAdvLog((isAuto ? '自动退治' : '击败') + '泰坦「' + tName + '」，获得 ' + exp + ' EXP', 'good');
+
+  var apGain = def.ap || AP_TITAN;
+  addAp(apGain);
+  pushAdvLog('泰坦掉落了 ' + apGain + ' AP', 'lucky');
+
+  var set = EQUIP_SETS[def.setKey];
+  var titanDrop = Math.min(1, (def.dropRate || 0) * selloutDropMul());
+  if (set && Math.random() < titanDrop){
+    var dropId = null;
+    if (form && form.dropIds && form.dropIds.length){
+      dropId = form.dropIds[Math.floor(Math.random() * form.dropIds.length)];
+    } else {
+      dropId = set.items[Math.floor(Math.random() * set.items.length)].id;
+    }
+    var item = { id: dropId, level: 0, boostPower: 0, boostToughness: 0 };
+    var dropName = ITEM_MAP[item.id].name;
+    if (addItem(item)) pushAdvLog('泰坦掉落「' + dropName + '」Lv.0', 'good');
+    else pushAdvLog('背包已满，丢弃「' + dropName + '」', 'bad');
+  }
+
+
+  /* 泰坦必掉 1 颗灵石 */
+  var stoneTier = (ZONES[def.zone] && ZONES[def.zone].stoneTier) || 3;
+  var stoneCount = 1;   // 泰坦必掉 1 颗
+  for (var si = 0; si < stoneCount; si++) dropStone(stoneTier);
+  pushAdvLog(def.awayText + '，' + Math.round(titanCooldownEff(def) / 60) + ' 分钟后才会再来。', '');
+}
+
+function onAdventureDeath(){
+  var a = gameState.adventure;
+  a.hp = 0;
+  a.monster = null;
+  a.guardTimer = 0;
+  pushAdvLog('倒下了，撤回安全区疗伤', 'bad');
+  goZone(0);
+}
+
+/* ---------- 冒险：每帧推进 ---------- */
+function stepAdventure(dt){
+  var a = gameState.adventure;
+  if (!a.unlocked) return;
+
+  var st = adventureStats();
+  if (a.hp > st.maxHp) a.hp = st.maxHp;
+  if (a.hp < 0) a.hp = 0;
+
+  for (var k in a.cd){
+    if (a.cd[k] > 0) a.cd[k] = Math.max(0, a.cd[k] - dt);
+  }
+  if (a.guardTimer > 0) a.guardTimer = Math.max(0, a.guardTimer - dt);
+
+  /* 泰坦冷却计时 + 自动退治（1 号 / 2 号各自独立） */
+  for (var ti = 0; ti < TITANS.length; ti++){
+    var tdef = TITANS[ti];
+    var tst = titanState(tdef);
+    if (tst.cooldown > 0) tst.cooldown = Math.max(0, tst.cooldown - dt);
+
+    if (tst.cooldown <= 0 && tst.autoKill && zoneUnlocked(tdef.zone) && titanAutoUnlocked(tdef) &&
+        !(a.monster && a.monster.isTitan && a.monster.titanId === tdef.id)){
+      onTitanKilled(tdef, true);
+      if (a.zone === tdef.zone){ a.monster = null; a.respawn = 0; }
+    }
+  }
+
+  var zone = ZONES[a.zone] || ZONES[0];
+
+  /* 安全区：不遇怪，每秒回 10% */
+  if (zone.safe){
+    a.monster = null;
+    a.respawn = 0;
+    a.hp = Math.min(st.maxHp, a.hp + st.maxHp * 0.10 * dt);
+    if (a.autoReturn && a.lastZone > 0 && a.hp >= st.maxHp - 0.01){
+      goZone(a.lastZone);
+    }
+    return;
+  }
+
+  /* 刷怪 */
+  if (!a.monster){
+    /* 泰坦冷却期间不刷怪 */
+    if (zone.titan){
+      var zt = titanByZone(zone.id);
+      if (zt && titanState(zt).cooldown > 0){
+        a.respawn = 0;
+        return;
+      }
+    }
+    a.respawn -= dt;
+    if (a.respawn <= 0) spawnMonster();
+    return;
+  }
+
+  /* 玩家行动 */
+  a.atkCd -= dt;
+  if (a.atkCd <= 0){
+    if (a.idle){
+      var acted = false;
+      /* 智能优先级：回复 → 格挡 → 蓄力 → 终极/强力/破防 → 普攻 */
+      if (skillReady('heal') && a.hp < st.maxHp * 0.60) acted = useSkill('heal');
+      else if (skillReady('guard') && a.hp < st.maxHp * 0.45) acted = useSkill('guard');
+      else if (!a.charge && skillReady('charge')) acted = useSkill('charge');
+      else if (a.charge && skillReady('final')) acted = useSkill('final');
+      else if (a.charge && skillReady('strong')) acted = useSkill('strong');
+      else if (a.charge && skillReady('pierce')) acted = useSkill('pierce');
+      else if (skillReady('final')) acted = useSkill('final');
+      else if (skillReady('strong')) acted = useSkill('strong');
+      else if (skillReady('pierce')) acted = useSkill('pierce');
+      else if (skillReady('basic')) acted = useSkill('basic');
+      if (!acted) a.atkCd = 0.2;
+    } else {
+      a.atkCd = 0.2;
+    }
+  }
+
+  if (!a.monster) return;
+
+  /* 怪物行动 */
+  a.monsterAtkCd = (a.monsterAtkCd || 0) - dt;
+  if (a.monsterAtkCd <= 0){
+    a.monsterAtkCd = 1.5;
+    var dmg = advDamage(a.monster.power, st.toughness);
+
+    /* 泰坦特色技能：每 N 次攻击加强伤害，部分会自我治疗 */
+    if (a.monster.isTitan){
+      a.monster.atkCount = (a.monster.atkCount || 0) + 1;
+      var every = a.monster.skillEvery || 4;
+      if (a.monster.atkCount % every === 0){
+        dmg = Math.floor(dmg * (a.monster.skillMult || 1.6));
+        if (a.monster.skillHeal > 0){
+          a.monster.hp = Math.min(a.monster.maxHp, a.monster.hp + a.monster.maxHp * a.monster.skillHeal);
+        }
+        if (a.monster.skillLog) pushAdvLog(a.monster.skillLog, 'bad');
+        advHitShake();
+      }
+    }
+
+    if (a.guardTimer > 0) dmg = Math.max(1, Math.floor(dmg * 0.5));
+    a.hp -= dmg;
+    if (a.hp <= 0){ onAdventureDeath(); return; }
+  }
+
+  /* 脱战自然回复 */
+  if (a.hp < st.maxHp && st.regen > 0){
+    a.hp = Math.min(st.maxHp, a.hp + st.regen * dt);
+  }
+}
+
+/* ---------- 物品栏 ---------- */
+function findWorn(id){
+  var eq = gameState.inventory.equipped;
+  for (var slot in eq){
+    var it = eq[slot];
+    if (it && it.id === id) return it;
+  }
+  return null;
+}
+
+function findWornSlot(id){
+  var eq = gameState.inventory.equipped;
+  for (var slot in eq){
+    var it = eq[slot];
+    if (it && it.id === id) return slot;
+  }
+  return null;
+}
+
+function mergeLevels(main, sub){
+  main.level = Math.min(EQUIP_MAX_LEVEL, (main.level | 0) + (sub.level | 0) + 1);
+  var capM = boostCapOf(main);
+  main.boostPower = Math.min(capM.power, itemBoostP(main) + itemBoostP(sub));
+  main.boostToughness = Math.min(capM.toughness, itemBoostT(main) + itemBoostT(sub));
+  trackCollection(main);
+}
+
+function trackCollection(item){
+  if (!item || !item.id || item.kind === 'stone') return;
+  var cur = gameState.collection[item.id] || 0;
+  if ((item.level | 0) > cur){
+    gameState.collection[item.id] = item.level | 0;
+    collectionVer++;
+  }
+  checkSetBonus();
+}
+
+function checkSetBonus(){
+  for (var key in EQUIP_SETS){
+    if (gameState.setBonus[key]) continue;
+    var items = EQUIP_SETS[key].items;
+    var all = true;
+    for (var i = 0; i < items.length; i++){
+      if ((gameState.collection[items[i].id] || 0) < EQUIP_MAX_LEVEL){ all = false; break; }
+    }
+    if (!all) continue;
+
+    gameState.setBonus[key] = true;
+    var reward = key === 'shrine' ? 10 :
+                 key === 'ice' ? 25 :
+                 key === 'red' ? 60 :
+                 key === 'titan' ? 100 :
+                 key === 'youmu' ? 200 :
+                 key === 'meikai' ? 250 :
+                 key === 'misc' ? MISC_SET_EXP :
+                 key === 'sellout' ? 0 :
+                 key === 'zhu' ? 150 :
+                 key === 'eien' ? 250 :
+                 key === 'eternity' ? 400 :
+                 key === 'misc2' ? 300 :
+                 key === 'kappa' ? 300 :
+                 key === 'moriya' ? 500 :
+                 key === 'suwako' ? 600 :
+                 key === 'misc3' ? 500 :
+                 key === 'jigoku' ? 350 :
+                 key === 'chireiden' ? 450 :
+                 key === 'misc4' ? 800 :
+                 key === 'koishi' ? 900 :
+                 key === 'myouren' ? 1100 :
+                 key === 'senjin' ? 1300 :
+                 key === 'misc5' ? 2000 :
+                 key === 'nue' ? 2200 :
+                 key === 'pit' ? 0 : 60;
+    reward = addExp(reward);   // 图鉴奖励同样走统一入账
+    var extra = key === 'misc' ? '（掉率 +' + MISC_SET_DROP + '% · NGU 速度 +' + MISC_SET_NGU + '%）' : '';
+    if (key === 'sellout'){
+      pushAdvLog('图鉴完成：八云紫的收藏 · 红雾产出 +30% 永久激活', 'good');
+      toast('红色之心满级！红雾产出 +30% 永久激活');
+      continue;
+    }
+    if (key === 'misc4'){
+      pushAdvLog('图鉴完成：地灵殿收集套装 · 「地底核能红利」永久激活（攻防 ×2.5 · 奇迹与微调 ×1.5 · EXP +25%）', 'good');
+      toast('地底核能红利激活！攻防 ×2.5');
+      continue;
+    }
+    if (key === 'misc5'){
+      pushAdvLog('图鉴完成：星莲船收集套装 · 「毗沙门天的财务庇佑」永久激活（赛钱 ×3.0 · 寻宝队 ×1.5 · 全攻防 ×2.5 · EXP +30%）', 'good');
+      toast('毗沙门天的财务庇佑激活！赛钱 ×3.0');
+      continue;
+    }
+    if (key === 'nue'){
+      pushAdvLog('图鉴完成：正体不明套 · Boss 攻防 +45% / 微调 +25% / 掉率 +20%', 'good');
+      toast('正体不明套全满级！');
+      continue;
+    }
+    if (key === 'koishi'){
+      pushAdvLog('图鉴完成：无意识套 · Boss 攻防 +40% / NGU +30% / 掉率 +20%', 'good');
+      toast('无意识套全满级！');
+      continue;
+    }
+    if (key === 'eternity'){
+      pushAdvLog('图鉴完成：永夜蓬莱藏品 · 赛钱 +50% / EXP +25% 永久激活（+' + reward + ' EXP）', 'good');
+      toast('永夜蓬莱藏品全满级！赛钱 +50% · EXP +25%');
+      continue;
+    }
+    if (key === 'misc2'){
+      pushAdvLog('图鉴完成：永夜奇物志 · 掉率 +15% / NGU 速度 +10% 永久激活', 'good');
+      toast('永夜奇物志全满级！掉率 +15% · NGU +10%');
+      continue;
+    }
+    if (key === 'pit'){
+      pushAdvLog('图鉴完成：赛钱箱秘宝 · 空白存单已满级', 'good');
+      toast('八云紫的空白存单 Lv.100');
+      continue;
+    }
+    if (key === 'suwako'){
+      pushAdvLog('图鉴完成：土著神秘宝 · 信仰效率 +40% / 微调速度 +25% 永久激活', 'good');
+      toast('土著神秘宝全满级！信仰效率 +40% · 微调 +25%');
+      continue;
+    }
+    if (key === 'misc3'){
+      pushAdvLog('图鉴完成：风神奇物志 · 信仰恢复 +30% / 奇迹速度 +20% 永久激活', 'good');
+      toast('风神奇物志全满级！信仰恢复 +30% · 奇迹 +20%');
+      continue;
+    }
+    pushAdvLog('套装图鉴完成：' + EQUIP_SETS[key].name + ' 全 Lv.100，获得 ' + reward + ' EXP' + extra, 'good');
+    toast(EQUIP_SETS[key].name + ' 全满级！+' + reward + ' EXP');
+  }
+}
+
+/** 放入背包；返回 false 表示背包已满 */
+/** 灵石入包；自动注入开启时优先给已穿戴装备 */
+function addStone(stone){
+  var inv = gameState.inventory;
+  var left = stoneCount(stone);
+  var i;
+
+  /* 自动注入：逐颗喂给已穿戴装备 */
+  if (inv.autoBoost){
+    var guard = 0;
+    while (left > 0 && guard++ < 999){
+      stone.count = left;
+      if (!autoInjectStone(stone)) break;
+      left = stoneCount(stone);
+    }
+    if (left <= 0) return true;
+  }
+
+  /* 同类同阶堆叠 */
+  for (i = 0; i < bagSize(); i++){
+    var b = inv.bag[i];
+    if (b && isStone(b) && stoneKey(b) === stoneKey(stone)){
+      b.count = stoneCount(b) + left;
+      inv.newDrops = true;
+      return true;
+    }
+  }
+
+  /* 空位 */
+  for (i = 0; i < bagSize(); i++){
+    if (!inv.bag[i]){
+      stone.count = left;
+      inv.bag[i] = stone;
+      inv.newDrops = true;
+      return true;
+    }
+  }
+  return false;
+}
+
+function addItem(item){
+  if (isStone(item)) return addStone(item);
+
+  var inv = gameState.inventory;
+
+  if (inv.autoMerge){
+    var worn = findWorn(item.id);
+    if (worn){
+      mergeLevels(worn, item);
+      return true;
+    }
+  }
+
+  for (var i = 0; i < bagSize(); i++){
+    if (!inv.bag[i]){
+      inv.bag[i] = item;
+      inv.newDrops = true;
+      trackCollection(item);
+      return true;
+    }
+  }
+
+  if (mergeIntoBag(item)) return true;
+  return false;
+}
+
+/** 把 item 合并进背包里同名的最高级装备 */
+function mergeIntoBag(item){
+  var inv = gameState.inventory;
+  var best = -1;
+  for (var i = 0; i < bagSize(); i++){
+    var it = inv.bag[i];
+    if (isStone(it)) continue;
+    if (!it || it.id !== item.id) continue;
+    if (best < 0 || it.level > inv.bag[best].level) best = i;
+  }
+  if (best < 0) return false;
+  mergeLevels(inv.bag[best], item);
+  return true;
+}
+
+function equipFromBag(index){
+  var inv = gameState.inventory;
+  if (isStone(inv.bag[index])) return;
+  var item = inv.bag[index];
+  if (!item) return;
+  var def = ITEM_MAP[item.id];
+  if (!def) return;
+
+  var slot = pickSlotFor(def.slot, item.id);
+  if (!slot){
+    toast('不能同时装备两件相同名称的饰品');
+    return;
+  }
+
+  var old = inv.equipped[slot];
+  inv.equipped[slot] = item;
+  inv.bag[index] = old || null;
+  trackCollection(item);
+  inv.selected = { where:'equip', key:slot };
+}
+
+function unequipSlot(slot){
+  var inv = gameState.inventory;
+  var item = inv.equipped[slot];
+  if (!item) return;
+  var idx = -1;
+  for (var i = 0; i < bagSize(); i++){
+    if (!inv.bag[i]){ idx = i; break; }
+  }
+  if (idx < 0){ toast('背包已满，无法卸下'); return; }
+  inv.bag[idx] = item;
+  inv.equipped[slot] = null;
+  inv.selected = { where:'bag', key:idx };
+}
+
+/** 合并同类：把其它同名装备并入选中这件 */
+function mergeSameAt(where, key){
+  if (isStone(where === 'bag' ? gameState.inventory.bag[key] : gameState.inventory.equipped[key])) return 0;
+  var inv = gameState.inventory;
+  var target = where === 'bag' ? inv.bag[key] : inv.equipped[key];
+  if (!target) return 0;
+
+  var merged = 0;
+
+  if (where === 'bag'){
+    for (var i = 0; i < bagSize(); i++){
+      if (i === key) continue;
+      var it = inv.bag[i];
+      if (!it || it.id !== target.id) continue;
+      if (it.locked) continue;                 // 锁定的装备不被吃掉
+      mergeLevels(target, it);
+      inv.bag[i] = null;
+      merged++;
+    }
+  }
+
+  /* 已穿戴的同名装备也能并进来（若选中的是背包件，先并入穿戴件更划算） */
+  var wornSlot = findWornSlot(target.id);
+  if (wornSlot && inv.equipped[wornSlot] !== target){
+    mergeLevels(inv.equipped[wornSlot], target);
+    if (where === 'bag') inv.bag[key] = null;
+    else inv.equipped[key] = null;
+    merged++;
+  }
+
+  return merged;
+}
+
+/** 一键全部合并 */
+function mergeAllItems(){
+  var inv = gameState.inventory;
+  var merged = 0;
+
+  /* 1) 背包同名 -> 已穿戴 */
+  for (var i = 0; i < bagSize(); i++){
+    var it = inv.bag[i];
+    if (isStone(it)) continue;
+    if (!it) continue;
+    if (it.locked) continue;
+    var worn = findWorn(it.id);
+    if (!worn) continue;
+    mergeLevels(worn, it);
+    inv.bag[i] = null;
+    merged++;
+  }
+
+  /* 2) 背包内同名 -> 最高级那件 */
+  for (var a = 0; a < bagSize(); a++){
+    var main = inv.bag[a];
+    if (isStone(main)) continue;
+    if (!main) continue;
+    for (var b = a + 1; b < bagSize(); b++){
+      var sub = inv.bag[b];
+      if (!sub || sub.id !== main.id) continue;
+      if (isStone(sub)) continue;
+      if (sub.locked) continue;                // 锁定的装备不被吃掉
+      if (sub.level > main.level){
+        inv.bag[a] = sub;
+        inv.bag[b] = main;
+        main = sub;
+      }
+      mergeLevels(inv.bag[a], inv.bag[b]);
+      inv.bag[b] = null;
+      merged++;
+    }
+  }
+
+  if (merged > 0) toast('已合并 ' + merged + ' 件装备');
+  else toast('没有可合并的同名装备');
+  return merged;
+}
+
+/** 丢弃：仅腾出格子，不产出 EXP（NGU 原版行为） */
+function salvageItem(where, key){
+  var inv = gameState.inventory;
+  var item = where === 'bag' ? inv.bag[key] : inv.equipped[key];
+  if (!item) return;
+
+  if (item.locked){
+    toast('「' + itemLabel(item) + '」已锁定，先解锁才能丢弃');
+    return;
+  }
+
+  if (where === 'bag') inv.bag[key] = null;
+  else inv.equipped[key] = null;
+
+  inv.selected = null;
+  toast('已丢弃「' + itemLabel(item) + '」');
+}
+
+/** 泰坦冷却实际值（受时间褶皱减免） */
+function titanCooldownEff(def){
+  if (!def) return 0;
+  return def.cooldown * (1 - nguMagicEffects().cdPct / 100) * (1 - challengeBonus().titanCdPct / 100);
+}
+
+/* =========================================================
+   强化石（Boosts）：装备的绿字强化
+   ========================================================= */
+function isStone(it){ return !!it && it.kind === 'stone'; }
+
+function stoneTierDef(tier){
+  var t = Math.max(1, Math.min(BOOST_TIERS.length - 1, tier | 0));
+  return BOOST_TIERS[t] || BOOST_TIERS[1];
+}
+
+function boostGainMul(){
+  return 1 + nguMagicEffects().boostPct / 100;
+}
+
+function stoneValue(st){
+  if (!st) return 0;
+  return Math.floor(stoneTierDef(st.tier).base * boostGainMul());
+}
+
+function stoneLabel(st){
+  if (!st) return '';
+  var roman = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'][stoneTierDef(st.tier).tier] || '?';
+  return (st.type === 'tough' ? '韧' : '力') + roman;
+}
+
+function stoneNew(type, tier, count){
+  return {
+    kind:'stone',
+    type:(type === 'tough' ? 'tough' : 'power'),
+    tier:Math.max(1, Math.min(BOOST_TIERS.length - 1, tier | 0)),
+    count:Math.max(1, count | 0)
+  };
+}
+
+/** 灵石堆叠数量：count 缺失（旧档）视为 1，耗尽后为 0 */
+function stoneCount(st){
+  if (!st) return 0;
+  if (typeof st.count !== 'number' || !isFinite(st.count)) return 1;
+  return Math.max(0, Math.floor(st.count));
+}
+
+/** 堆叠键：同类型 + 同品阶才能合并 */
+function stoneKey(st){
+  if (!st) return '';
+  return (st.type === 'tough' ? 't' : 'p') + stoneTierDef(st.tier).tier;
+}
+
+/** 在一组格子中把同类灵石合并（纯函数，sanitize 也会调用） */
+function mergeStoneStacksInBag(bag){
+  if (!bag) return 0;
+  var merged = 0;
+  for (var i = 0; i < bag.length; i++){
+    var a = bag[i];
+    if (!a || !isStone(a)) continue;
+    for (var j = i + 1; j < bag.length; j++){
+      var b = bag[j];
+      if (!b || !isStone(b)) continue;
+      if (stoneKey(a) !== stoneKey(b)) continue;
+      a.count = stoneCount(a) + stoneCount(b);
+      bag[j] = null;
+      merged++;
+    }
+  }
+  return merged;
+}
+
+/** 强化上限 = 该装备当前等级自身的属性值 */
+function boostCapOf(item){
+  var def = item && ITEM_MAP[item.id];
+  if (!def) return { power:0, toughness:0 };
+  var lv = item.level | 0;
+  return {
+    power: itemStat(def.base.power, lv),
+    toughness: itemStat(def.base.toughness, lv)
+  };
+}
+
+function itemBoostP(item){ return Math.max(0, (item && item.boostPower) | 0); }
+
+function itemBoostT(item){ return Math.max(0, (item && item.boostToughness) | 0); }
+
+function itemPower(item){
+  var def = item && ITEM_MAP[item.id];
+  if (!def) return 0;
+  return itemStat(def.base.power, item.level | 0) + itemBoostP(item);
+}
+
+function itemToughness(item){
+  var def = item && ITEM_MAP[item.id];
+  if (!def) return 0;
+  return itemStat(def.base.toughness, item.level | 0) + itemBoostT(item);
+}
+
+function boostFull(item){
+  var cap = boostCapOf(item);
+  return itemBoostP(item) >= cap.power && itemBoostT(item) >= cap.toughness;
+}
+
+/** 把一颗灵石注入装备；返回是否成功 */
+/** 注入 1 颗灵石；成功则 stone.count -= 1 */
+function injectStone(item, stone){
+  if (!item || isStone(item) || !stone) return false;
+  var def = ITEM_MAP[item.id];
+  if (!def) return false;
+  if (stoneCount(stone) < 1) return false;
+
+  var cap = boostCapOf(item);
+  var gain = stoneValue(stone);
+  if (gain <= 0) return false;
+
+  if (stone.type === 'tough'){
+    if (itemBoostT(item) >= cap.toughness) return false;
+    item.boostToughness = Math.min(cap.toughness, itemBoostT(item) + gain);
+  } else {
+    if (itemBoostP(item) >= cap.power) return false;
+    item.boostPower = Math.min(cap.power, itemBoostP(item) + gain);
+  }
+  stone.count = stoneCount(stone) - 1;
+  return true;
+}
+
+/** 自动注入：优先给已穿戴的未满装备 */
+function autoInjectStone(stone){
+  var eq = gameState.inventory.equipped;
+  for (var slot in eq){
+    if (eq[slot] && injectStone(eq[slot], stone)) return true;
+  }
+  return false;
+}
+
+/** 一键注入：先身上，再背包里最高级的未满装备 */
+/** 整理背包：装备（等级降序）→ 强化石（品阶降序），先合并同类灵石再重排 */
+function sortBag(){
+  var inv = gameState.inventory;
+  var items = [];
+  var i;
+
+  mergeStoneStacksInBag(inv.bag);
+
+  for (i = 0; i < bagSize(); i++){
+    if (inv.bag[i]) items.push(inv.bag[i]);
+  }
+
+  var equip = [];
+  var stones = [];
+  for (i = 0; i < items.length; i++){
+    if (isStone(items[i])) stones.push(items[i]);
+    else equip.push(items[i]);
+  }
+
+  equip.sort(function(a, b){
+    var d = (b.level | 0) - (a.level | 0);
+    if (d !== 0) return d;
+    return (a.id || '') < (b.id || '') ? -1 : 1;
+  });
+
+  stones.sort(function(a, b){
+    var d = stoneTierDef(b.tier).tier - stoneTierDef(a.tier).tier;
+    if (d !== 0) return d;
+    return a.type === 'power' ? -1 : 1;
+  });
+
+  var out = equip.concat(stones);
+  for (i = 0; i < bagSize(); i++) inv.bag[i] = out[i] || null;
+
+  inv.selected = null;
+  invSigCache = ''
+  return out.length;
+}
+
+/** 一键注入：身上未满优先 → 背包里等级最高的未满装备顺延 → 全满则不动 */
+function injectAllStones(){
+  var inv = gameState.inventory;
+  var used = 0;
+  var guard = 0;
+
+  while (guard++ < 20000){
+    /* 取第一堆还有存货的灵石 */
+    var si = -1;
+    for (var i = 0; i < bagSize(); i++){
+      if (isStone(inv.bag[i]) && stoneCount(inv.bag[i]) > 0){ si = i; break; }
+    }
+    if (si < 0) break;
+
+    var stone = inv.bag[si];
+    var done = false;
+    var slot;
+
+    /* 0) 当前选中的那件（背包或已穿戴）优先喂满 */
+    if (inv.selected){
+      var selItem = (inv.selected.where === 'bag')
+        ? inv.bag[inv.selected.key]
+        : inv.equipped[inv.selected.key];
+      if (selItem && !isStone(selItem) && injectStone(selItem, stone)){ used++; done = true; }
+    }
+
+    /* 1) 已穿戴的未满装备 */
+    if (!done){
+      for (slot in inv.equipped){
+        var eq = inv.equipped[slot];
+        if (eq && injectStone(eq, stone)){ used++; done = true; break; }
+      }
+    }
+
+    /* 2) 背包里等级最高的未满装备（逐个试，跳过已满的） */
+    if (!done){
+      var cand = [];
+      for (var k = 0; k < bagSize(); k++){
+        var it = inv.bag[k];
+        if (it && !isStone(it)) cand.push(it);
+      }
+      cand.sort(function(a, b){ return (b.level | 0) - (a.level | 0); });
+
+      for (var c = 0; c < cand.length; c++){
+        if (injectStone(cand[c], stone)){ used++; done = true; break; }
+      }
+    }
+
+    if (!done) break;                        /* 身上与背包都注不进去了 */
+    if (stoneCount(stone) <= 0) inv.bag[si] = null;
+  }
+
+  return used;
+}
+
+/* ---------- 触屏强化：点选灵石后直接注入 ---------- */
+/** 当前选中的灵石（只可能来自背包） */
+function currentSelectedStone(){
+  var inv = gameState.inventory;
+  var sel = inv.selected;
+  if (!sel || sel.where !== 'bag') return null;
+  return isStone(inv.bag[sel.key]) ? inv.bag[sel.key] : null;
+}
+
+/** 把选中的灵石注入到指定部位（触屏快捷按钮） */
+function injectSelectedStoneToSlot(slot){
+  var inv = gameState.inventory;
+  var stone = currentSelectedStone();
+  if (!stone){ toast('请先在背包里点选强化石'); return; }
+
+  var target = inv.equipped[slot];
+  var slotName = '该部位';
+  var defs = equipSlotDefs();
+  for (var i = 0; i < defs.length; i++){
+    if (defs[i].id === slot) slotName = defs[i].name;
+  }
+  if (slotName === '该部位' && slotBase(slot) === 'trinket'){
+    slotName = (slot === 'trinket') ? '饰品' : ('饰品 ' + slot.slice(7));
+  }
+  if (!target){ toast(slotName + '还没有装备'); return; }
+
+  if (!injectStone(target, stone)){
+    toast('「' + itemLabel(target) + '」的' + (stone.type === 'tough' ? '韧性' : '力量') + '已经强化满了');
+    return;
+  }
+
+  var label = stoneLabel(stone);
+  var left = stoneCount(stone);
+  if (left <= 0) inv.bag[inv.selected.key] = null;
+  inv.selected = left > 0 ? { where:'bag', key:inv.selected.key } : null;
+  invSigCache = '';
+  hideTooltip();
+  toast('已把「' + label + '」注入' + slotName + (left > 0 ? ('（剩 ' + left + ' 颗）') : ''));
+  updateUI();
+}
+
+/** 自动注入到身上未满的装备（触屏快捷按钮） */
+function injectSelectedStoneAuto(){
+  var inv = gameState.inventory;
+  var stone = currentSelectedStone();
+  if (!stone){ toast('请先在背包里点选强化石'); return; }
+
+  if (!autoInjectStone(stone)){
+    toast('身上没有可强化的未满装备，可试试「一键注入灵石」顺延到背包');
+    return;
+  }
+
+  var label = stoneLabel(stone);
+  var left = stoneCount(stone);
+  if (left <= 0) inv.bag[inv.selected.key] = null;
+  inv.selected = left > 0 ? { where:'bag', key:inv.selected.key } : null;
+  invSigCache = '';
+  hideTooltip();
+  toast('已把「' + label + '」注入已穿戴装备' + (left > 0 ? ('（剩 ' + left + ' 颗）') : ''));
+  updateUI();
+}
+
+/** 掉落一颗灵石（独立掉率，不挤占装备） */
+function dropStone(tier){
+  var stone = stoneNew(Math.random() < 0.5 ? 'power' : 'tough', tier);
+  var label = stoneLabel(stone);
+  var val = stoneValue(stone);
+
+  if (addItem(stone)) pushAdvLog('获得强化石「' + label + '」（+' + val + '）', 'good');
+  else pushAdvLog('背包已满，强化石「' + label + '」丢失', 'bad');
+}
+
+/** 当前最高已解锁区域的灵石档位 */
+function highestStoneTier(){
+  var best = 1;
+  for (var i = 0; i < ZONES.length; i++){
+    var z = ZONES[i];
+    if (!z || z.safe || !z.stoneTier) continue;
+    if (zoneUnlocked(z.id) && z.stoneTier > best) best = z.stoneTier;
+  }
+  return best;
+}
+
+function applyFruitReward(def, t){
+  var s = fruitScale(t);
+
+  if (def.type === 'energy'){
+    gameState.energy.cap += Math.floor(15 * s);
+  } else if (def.type === 'exp'){
+    addExp(Math.floor(8 * s * expGainMul()));
+  } else if (def.type === 'body'){
+    var v = Math.floor(6 * s);
+    gameState.adventure.base.power += v;
+    gameState.adventure.base.toughness += v;
+  } else if (def.type === 'blood'){
+    var b = Math.floor(300 * s * bloodYieldRaw());
+    gameState.blood.total += b;
+    gameState.blood.ever += b;
+  } else if (def.type === 'luck'){
+    gameState.sakura.luckPct += 0.5 * t;
+    dropStone(highestStoneTier());
+  } else if (def.type === 'void'){
+    gameState.sakura.voidMult *= (1 + 0.15 * s);
+  }
+
+  return fruitRewardInfo(def, t);
+}
+
+/* ---------- 左栏泰坦状态 ---------- */
+function updateTitanStatus(){
+  var labels = { marisa:'1号·魔理沙', yuyuko:'2号·幽幽子', eternity:'3号·辉夜/妹红', suwako:'4号·诹访子', koishi:'5号·恋恋', nue:'6号·鵺' };
+  var readyText = {
+    marisa: '魔理沙：上门借东西了！',
+    yuyuko: '幽幽子：茶会开始了！',
+    eternity: '辉夜 / 妹红：今晚谁也别想睡！',
+    suwako: '诹访子：祭坛已经摆好了！',
+    koishi: '恋恋：你的意识，我收下了～',
+    nue: '鵺：正体不明，先打为敬！'
+  };
+
+  for (var i = 0; i < TITANS.length; i++){
+    var def = TITANS[i];
+    var node = E('titan-status-' + (i + 1));
+    if (!node) continue;
+
+    var unlocked = zoneUnlocked(def.zone);
+    if (!unlocked){
+      node.className = 'titan-status locked';
+      setText(node, labels[def.id] + ' · 未解锁（击败第 ' + ZONES[def.zone].unlockStage + ' 关）');
+      continue;
+    }
+
+    var st = titanState(def);
+    var nextForm = titanForm(def);
+    var formTag = nextForm ? ('（下一个：' + nextForm.name + ' · ' + nextForm.kind + '）') : '';
+    if (st.cooldown > 0){
+      node.className = 'titan-status cooling';
+      setText(node, labels[def.id] + ' 冷却：' + mmss(st.cooldown) + formTag);
+    } else {
+      node.className = 'titan-status ready';
+      setText(node, nextForm ? (labels[def.id] + '：' + nextForm.name + ' 等着你 · ' + nextForm.kind)
+                             : (readyText[def.id] || (def.name + ' 已现身')));
+    }
+  }
+}
+
+/** 静默合并（奇迹「隙间自动合装」用）：不弹 toast */
+function mergeAllItemsSilent(){
+  var inv = gameState.inventory;
+  for (var i = 0; i < bagSize(); i++){
+    var it = inv.bag[i];
+    if (!it || isStone(it)) continue;
+    if (it.locked) continue;
+    var worn = findWorn(it.id);
+    if (worn){ mergeLevels(worn, it); inv.bag[i] = null; }
+  }
+  for (var a = 0; a < bagSize(); a++){
+    var main = inv.bag[a];
+    if (!main || isStone(main)) continue;
+    for (var b = a + 1; b < bagSize(); b++){
+      var sub = inv.bag[b];
+      if (!sub || isStone(sub) || sub.id !== main.id) continue;
+      if (sub.locked) continue;
+      if ((main.level | 0) >= EQUIP_MAX_LEVEL) break;
+      if ((sub.level | 0) > (main.level | 0)){
+        var tmp = inv.bag[a]; inv.bag[a] = sub; inv.bag[b] = tmp;
+        main = inv.bag[a];
+      }
+      mergeLevels(inv.bag[a], inv.bag[b]);
+      inv.bag[b] = null;
+    }
+  }
+}
+
+/* ---------- 幻想乡冒险界面 ---------- */
+function buildAdventureUI(){
+  var host = E('skill-grid');
+  if (!host) return;
+  host.innerHTML = '';
+
+  ADV_SKILLS.forEach(function(sk){
+    var b = document.createElement('button');
+    b.className = 'skill';
+    b.dataset.skill = sk.id;
+    b.setAttribute('data-tip', 'skill');
+    b.innerHTML = '<span class="skill-name">' + sk.name + '</span>' +
+                  '<span class="skill-desc">' + sk.desc + ' · ' + sk.cd + 's</span>' +
+                  '<i class="skill-fill" data-f="fill"></i>';
+    if (sk.pierce) b.classList.add('pierce');
+    if (sk.kind === 'charge') b.classList.add('charge');
+    if (sk.id === 'final') b.classList.add('final');
+    host.appendChild(b);
+  });
+
+  host.addEventListener('click', function(ev){
+    var btn = ev.target.closest('button[data-skill]');
+    if (!btn) return;
+    if (gameState.adventure.idle){
+      toast('挂机模式下技能会自动释放，取消勾选可手动操作');
+      return;
+    }
+    if (useSkill(btn.dataset.skill)) updateUI();
+  });
+}
+
+function renderAdvLog(){
+  var host = E('adv-log');
+  if (!host) return;
+  var list = gameState.adventure.log || [];
+  var html = '';
+  for (var i = 0; i < list.length; i++){
+    html += '<div class="log-item ' + escapeHtml(list[i].kind || '') + '">' +
+              '<span class="log-time">' + timeStr(list[i].t) + '</span>' +
+              escapeHtml(list[i].text) +
+            '</div>';
+  }
+  if (!html) html = '<div class="log-empty">暂无战报。进入战斗区域后，掉落与击杀会记录在这里。</div>';
+  host.innerHTML = html;
+  advLogDirty = false;
+}
+
+function updateAdventureView(){
+  var a = gameState.adventure;
+  var st = adventureStats();
+  var zone = ZONES[a.zone] || ZONES[0];
+
+  setText(E('adv-zone-title'), zone.name);
+
+  /* 区域图鉴毕业进度 */
+  var masteryNode = E('adv-zone-mastery');
+  if (masteryNode){
+    var mset = zone.setKey ? EQUIP_SETS[zone.setKey] : null;
+    if (!mset){
+      masteryNode.hidden = true;
+    } else {
+      var done = 0;
+      for (var mi2 = 0; mi2 < mset.items.length; mi2++){
+        if ((gameState.collection[mset.items[mi2].id] | 0) >= EQUIP_MAX_LEVEL) done++;
+      }
+      masteryNode.hidden = false;
+      masteryNode.textContent = '[满级图鉴: ' + done + ' / ' + mset.items.length + ']';
+      masteryNode.classList.toggle('done', done >= mset.items.length);
+    }
+  }
+  setText(E('adv-zone-sub'), zone.sub);
+  setText(E('adv-zone-name'), '区域 ' + a.zone + ' / ' + (ZONES.length - 1));
+
+  /* 推荐无伤挂机韧性：该区域最强怪物 Power × 2（安全区不显示） */
+  var recNode = E('adv-zone-rec');
+  if (recNode){
+    var recVal = zoneRecommendedTough(zone);
+    if (recVal > 0){
+      recNode.hidden = false;
+      setText(E('adv-rec-tough'), fmt(recVal));
+      var ok = st.toughness >= recVal;
+      recNode.classList.toggle('ok', ok);
+      recNode.classList.toggle('low', !ok);
+    } else {
+      recNode.hidden = true;
+    }
+  }
+
+  setText(E('adv-hp'), fmt(a.hp) + ' / ' + fmt(st.maxHp));
+  setWidth(E('adv-hp-fill'), st.maxHp > 0 ? (a.hp / st.maxHp) * 100 : 0);
+  setText(E('adv-power'), fmt(st.power));
+  setText(E('adv-tough'), fmt(st.toughness));
+  setText(E('adv-regen'), fmtRate(st.regen));
+
+  var chBadge = E('adv-charge');
+  if (chBadge) chBadge.hidden = !a.charge;
+
+  var m = a.monster;
+  var zoneTitan = zone.titan ? titanByZone(zone.id) : null;
+  var zoneTitanState = zoneTitan ? titanState(zoneTitan) : null;
+  var titanCooling = !!(zoneTitan && zoneTitanState.cooldown > 0);
+
+  if (titanCooling){
+    setText(E('adv-mob-name'), zoneTitan.name);
+    setText(E('adv-mob-sub'), zoneTitan.awayText + '，距离下次现身还有 ' + mmss(zoneTitanState.cooldown));
+    setText(E('adv-mob-hp'), '—');
+    setWidth(E('adv-mob-fill'), 0);
+    setText(E('adv-mob-power'), '—');
+    setText(E('adv-mob-tough'), '—');
+  } else {
+    setText(E('adv-mob-name'), m ? m.name : (zone.safe ? '安全区' : '—'));
+    setText(E('adv-mob-sub'), m ? zone.name : (zone.safe ? '不会遇敌 · 用上方 ‹ › 切到后山等战斗区域，挂机才有怪打' : '刷新中…'));
+    setText(E('adv-mob-hp'), m ? (fmt(Math.max(0, m.hp)) + ' / ' + fmt(m.maxHp)) : '0 / 0');
+    setWidth(E('adv-mob-fill'), m && m.maxHp > 0 ? (Math.max(0, m.hp) / m.maxHp) * 100 : 0);
+    setText(E('adv-mob-power'), m ? fmt(m.power) : '—');
+    setText(E('adv-mob-tough'), m ? fmt(m.toughness) : '—');
+  }
+
+  var stateText = zone.safe ? '安全区'
+    : titanCooling ? '冷却中'
+    : (m ? (m.isTitan ? '泰坦战' : '战斗中') : '刷新中 ' + Math.max(0, a.respawn).toFixed(1) + 's');
+  var stateNode = E('adv-state');
+  setText(stateNode, stateText);
+  if (stateNode) stateNode.classList.toggle('on', !zone.safe && !titanCooling && !!m);
+
+  var idleBox = E('adv-idle');
+  if (idleBox && idleBox.checked !== !!a.idle) idleBox.checked = !!a.idle;
+  var retBox = E('adv-return');
+  if (retBox && retBox.checked !== !!a.autoReturn) retBox.checked = !!a.autoReturn;
+
+  /* 自动退治泰坦：每个泰坦独立勾选框，满足条件才出现 */
+  var wrap1 = E('auto-kill-wrap');
+  if (wrap1){
+    var t1 = TITANS[0];
+    wrap1.hidden = !(zoneUnlocked(t1.zone) && titanAutoUnlocked(t1));
+    var box1 = E('adv-autokill');
+    if (box1 && box1.checked !== !!titanState(t1).autoKill) box1.checked = !!titanState(t1).autoKill;
+  }
+  var wrap2 = E('auto-kill-wrap2');
+  if (wrap2 && TITANS[1]){
+    var t2 = TITANS[1];
+    wrap2.hidden = !(zoneUnlocked(t2.zone) && titanAutoUnlocked(t2));
+    var box2 = E('adv-autokill2');
+    if (box2 && box2.checked !== !!titanState(t2).autoKill) box2.checked = !!titanState(t2).autoKill;
+  }
+  var wrap3 = E('auto-kill-wrap3');
+  if (wrap3 && TITANS[2]){
+    var t3 = TITANS[2];
+    wrap3.hidden = !(zoneUnlocked(t3.zone) && titanAutoUnlocked(t3));
+    var box3 = E('adv-autokill3');
+    if (box3 && box3.checked !== !!titanState(t3).autoKill) box3.checked = !!titanState(t3).autoKill;
+  }
+
+  var wrap4 = E('auto-kill-wrap4');
+  if (wrap4 && TITANS[3]){
+    var t4 = TITANS[3];
+    wrap4.hidden = !(zoneUnlocked(t4.zone) && titanAutoUnlocked(t4));
+    var box4 = E('adv-autokill4');
+    if (box4 && box4.checked !== !!titanState(t4).autoKill) box4.checked = !!titanState(t4).autoKill;
+  }
+
+  /* 5 号泰坦（古明地恋） */
+  var wrap5 = E('auto-kill-wrap5');
+  if (wrap5 && TITANS[4]){
+    var t5 = TITANS[4];
+    wrap5.hidden = !(zoneUnlocked(t5.zone) && titanAutoUnlocked(t5));
+    var box5 = E('adv-autokill5');
+    if (box5 && box5.checked !== !!titanState(t5).autoKill) box5.checked = !!titanState(t5).autoKill;
+  }
+
+  /* 6 号泰坦（封兽鵺） */
+  var wrap6 = E('auto-kill-wrap6');
+  if (wrap6 && TITANS[5]){
+    var t6 = TITANS[5];
+    wrap6.hidden = !(zoneUnlocked(t6.zone) && titanAutoUnlocked(t6));
+    var box6 = E('adv-autokill6');
+    if (box6 && box6.checked !== !!titanState(t6).autoKill) box6.checked = !!titanState(t6).autoKill;
+  }
+
+  /* 技能冷却条 */
+  var btns = document.querySelectorAll('#skill-grid .skill');
+  for (var i = 0; i < btns.length; i++){
+    var id = btns[i].dataset.skill;
+    var sk = null;
+    for (var j = 0; j < ADV_SKILLS.length; j++) if (ADV_SKILLS[j].id === id) sk = ADV_SKILLS[j];
+    if (!sk) continue;
+    var remain = Math.max(0, a.cd[id] || 0);
+    var pct = sk.cd > 0 ? (remain / sk.cd) * 100 : 0;
+    var fill = btns[i].querySelector('[data-f="fill"]');
+    if (fill) fill.style.width = pct.toFixed(1) + '%';
+    btns[i].classList.toggle('cooling', remain > 0);
+    var locked = !!(sk.unlockStage && gameState.incursion.bestStageEver < sk.unlockStage);
+    btns[i].classList.toggle('locked', locked);
+    var desc = btns[i].querySelector('.skill-desc');
+    if (desc){
+      setText(desc, locked ? ('需击败第 ' + sk.unlockStage + ' 关') : (sk.desc + ' · ' + sk.cd + 's'));
+    }
+  }
+
+  if (advLogDirty) renderAdvLog();
+}
+
+/* ---------- 物品栏界面 ---------- */
+function itemLabel(item){
+  if (isStone(item)) return stoneLabel(item);
+  if (!item) return '';
+  var def = ITEM_MAP[item.id];
+  if (!def) return '?';
+  return def.short;
+}
+
+function itemSig(){
+  var inv = gameState.inventory;
+  var s = '';
+
+  function sigOf(it){
+    if (!it) return '-';
+    if (isStone(it)) return 'S' + it.type + it.tier + 'x' + stoneCount(it);
+    return it.id + '@' + (it.level | 0) + '+' + itemBoostP(it) + '/' + itemBoostT(it);
+  }
+
+  s += 'cap:' + bagSize() + '/' + trinketSlotCount() + '|';
+  for (var slot in inv.equipped){
+    var it = inv.equipped[slot];
+    s += slot + ':' + sigOf(it) + '|';
+  }
+  for (var i = 0; i < bagSize(); i++){
+    var b = inv.bag[i];
+    s += sigOf(b);
+    s += ',';
+  }
+  s += 'sel:' + (inv.selected ? inv.selected.where + ':' + inv.selected.key : 'none');
+  /* 图鉴只影响"未满"角标：用版本号代替整表拼接（原来每 tick 遍历全图鉴 75~100 条） */
+  s += '|col:' + collectionVer;
+  return s;
+}
+
+/** 图鉴版本号：图鉴写入处自增，itemSig 用它判断是否需要重绘 */
+var collectionVer = 0;
+
+var invSigCache = '';
+
+/* ---------------------------------------------------------
+   物品栏交互：拖拽 / 双击 / 悬停浮窗
+   --------------------------------------------------------- */
+var dragSrc = null;
+
+var dragOverCell = null;
+
+function cellPos(node){
+  if (!node || !node.classList) return null;
+  if (node.classList.contains('slot')) return { where:'equip', key:node.dataset.slot };
+  if (node.classList.contains('bag-cell')) return { where:'bag', key:parseInt(node.dataset.index, 10) };
+  return null;
+}
+
+function itemAt(pos){
+  if (!pos) return null;
+  var inv = gameState.inventory;
+  return pos.where === 'bag' ? (inv.bag[pos.key] || null) : (inv.equipped[pos.key] || null);
+}
+
+function samePos(a, b){
+  return !!a && !!b && a.where === b.where && String(a.key) === String(b.key);
+}
+
+/** 该次拖拽能否放到目标格 */
+function canDropAt(src, dst){
+  if (!src || !dst || samePos(src, dst)) return false;
+  var a = itemAt(src);
+  if (!a) return false;
+
+  /* 灵石：可以扔到任意装备上 */
+  if (isStone(a)){
+    var tgt = itemAt(dst);
+    return !!tgt && !isStone(tgt);
+  }
+
+  var aDef = ITEM_MAP[a.id];
+  if (!aDef) return false;
+
+  if (src.where === 'bag' && dst.where === 'bag') return true;
+
+  if (src.where === 'bag' && dst.where === 'equip'){
+    if (aDef.slot !== slotBase(dst.key)) return false;
+    /* 饰品：不能与其它饰品槽同名重复 */
+    if (aDef.slot === 'trinket' && trinketConflictSlot(a.id, dst.key)) return false;
+    return true;
+  }
+
+  if (src.where === 'equip' && dst.where === 'bag'){
+    var b = itemAt(dst);
+    if (!b) return true;
+    var bDef = ITEM_MAP[b.id];
+    if (!bDef || bDef.slot !== slotBase(src.key)) return false;
+    if (slotBase(src.key) === 'trinket' && trinketConflictSlot(b.id, src.key)) return false;
+    return true;
+  }
+  return false;
+}
+
+/** 执行放置，返回是否真的改动了数据 */
+function handleItemDrop(src, dst){
+  if (!canDropAt(src, dst)) return false;
+
+  var inv = gameState.inventory;
+  var a = itemAt(src);
+  var b = itemAt(dst);
+
+  /* 灵石 → 装备：直接注入强化 */
+  if (isStone(a)){
+    if (!b || isStone(b)) return false;
+    if (!injectStone(b, a)) return false;
+    if (stoneCount(a) <= 0 && src.where === 'bag') inv.bag[src.key] = null;
+    inv.selected = null;
+    return true;
+  }
+
+  /* 背包 → 背包 */
+  if (src.where === 'bag' && dst.where === 'bag'){
+    if (!b){
+      inv.bag[dst.key] = a;
+      inv.bag[src.key] = null;
+    } else if (b.id === a.id && b.level < EQUIP_MAX_LEVEL){
+      if (a.locked){ toast('「' + itemLabel(a) + '」已锁定，不能当作材料'); return false; }
+      mergeLevels(b, a);
+      inv.bag[src.key] = null;
+    } else {
+      inv.bag[dst.key] = a;
+      inv.bag[src.key] = b;
+    }
+    return true;
+  }
+
+  /* 背包 → 装备槽 */
+  if (src.where === 'bag' && dst.where === 'equip'){
+    if (slotBase(dst.key) === 'trinket' && trinketConflictSlot(a.id, dst.key)){
+      toast('不能同时装备两件相同名称的饰品');
+      return false;
+    }
+    var worn = inv.equipped[dst.key];
+    if (worn && worn.id === a.id && worn.level < EQUIP_MAX_LEVEL){
+      if (a.locked){ toast('「' + itemLabel(a) + '」已锁定，不能当作材料'); return false; }
+      mergeLevels(worn, a);
+      inv.bag[src.key] = null;
+    } else {
+      inv.equipped[dst.key] = a;
+      inv.bag[src.key] = worn || null;
+      trackCollection(a);
+    }
+    return true;
+  }
+
+  /* 装备槽 → 背包 */
+  if (src.where === 'equip' && dst.where === 'bag'){
+    if (!b){
+      inv.equipped[src.key] = null;
+      inv.bag[dst.key] = a;
+    } else if (b.id === a.id && a.level < EQUIP_MAX_LEVEL){
+      if (b.locked){ toast('「' + itemLabel(b) + '」已锁定，不能当作材料'); return false; }
+      mergeLevels(a, b);
+      inv.bag[dst.key] = null;
+    } else {
+      if (slotBase(src.key) === 'trinket' && trinketConflictSlot(b.id, src.key)){
+        toast('不能同时装备两件相同名称的饰品');
+        return false;
+      }
+      inv.equipped[src.key] = b;
+      inv.bag[dst.key] = a;
+      trackCollection(b);
+    }
+    return true;
+  }
+
+  return false;
+}
+
+function clearDragHighlights(){
+  if (dragOverCell){
+    dragOverCell.classList.remove('drop-ok');
+    dragOverCell = null;
+  }
+  var nodes = document.querySelectorAll('.dragging');
+  for (var i = 0; i < nodes.length; i++) nodes[i].classList.remove('dragging');
+}
+
+function endDrag(){
+  dragSrc = null;
+  clearDragHighlights();
+}
+
+function onDragStart(ev){
+  var cell = ev.target.closest('.slot, .bag-cell');
+  if (!cell) return;
+  var pos = cellPos(cell);
+  var item = itemAt(pos);
+  if (!item){ ev.preventDefault(); return; }
+
+  dragSrc = pos;
+  hideTooltip();
+  cell.classList.add('dragging');
+
+  if (ev.dataTransfer){
+    ev.dataTransfer.effectAllowed = 'move';
+    try { ev.dataTransfer.setData('text/plain', pos.where + ':' + pos.key); } catch(e){ /* 忽略 */ }
+  }
+}
+
+function onDragOver(ev){
+  if (!dragSrc) return;
+  var cell = ev.target.closest('.slot, .bag-cell');
+  if (!cell) return;
+
+  if (!canDropAt(dragSrc, cellPos(cell))){
+    if (dragOverCell && dragOverCell !== cell){
+      dragOverCell.classList.remove('drop-ok');
+      dragOverCell = null;
+    }
+    return;
+  }
+
+  ev.preventDefault();
+  if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+
+  if (dragOverCell !== cell){
+    if (dragOverCell) dragOverCell.classList.remove('drop-ok');
+    dragOverCell = cell;
+    cell.classList.add('drop-ok');
+  }
+}
+
+function onDragLeave(ev){
+  if (!dragOverCell) return;
+  if (ev.relatedTarget && dragOverCell.contains(ev.relatedTarget)) return;
+  dragOverCell.classList.remove('drop-ok');
+  dragOverCell = null;
+}
+
+function onDrop(ev){
+  if (!dragSrc) return;
+  var cell = ev.target.closest('.slot, .bag-cell');
+  if (!cell){ endDrag(); return; }
+
+  ev.preventDefault();
+  var src = dragSrc;
+  var dst = cellPos(cell);
+  endDrag();
+
+  if (!canDropAt(src, dst)){
+    /* 只对饰品重复给出明确原因，其余无效放置保持静默 */
+    var ra = itemAt(src);
+    var rb = itemAt(dst);
+    if (ra && !isStone(ra) && dst.where === 'equip' && slotBase(dst.key) === 'trinket' &&
+        trinketConflictSlot(ra.id, dst.key)){
+      toast('不能同时装备两件相同名称的饰品');
+    } else if (rb && !isStone(rb) && src.where === 'equip' && dst.where === 'bag' &&
+               slotBase(src.key) === 'trinket' && trinketConflictSlot(rb.id, src.key)){
+      toast('不能同时装备两件相同名称的饰品');
+    }
+    return;
+  }
+
+  if (handleItemDrop(src, dst)){
+    invSigCache = '';
+    updateUI();
+  }
+}
+
+function onItemDblClick(ev){
+  var cell = ev.target.closest('.slot, .bag-cell');
+  if (!cell) return;
+  var pos = cellPos(cell);
+  var item = itemAt(pos);
+  if (!item) return;
+
+  if (isStone(item)){
+    if (pos.where === 'bag'){
+      if (autoInjectStone(item)){
+        /* 灵石是堆叠的：只消耗 1 颗，堆空了才清格子（之前会把整堆一起吞掉） */
+        if (stoneCount(item) <= 0) gameState.inventory.bag[pos.key] = null;
+        toast('已注入「' + stoneLabel(item) + '」');
+      } else {
+        toast('没有可强化的已穿戴装备');
+      }
+    }
+  } else if (pos.where === 'bag'){
+    equipFromBag(pos.key);
+  } else {
+    unequipSlot(pos.key);
+  }
+
+  hideTooltip();
+  invSigCache = '';
+  updateUI();
+}
+
+/** 背包件对比目标：同部位已穿戴里力量最低的那件（多饰品槽时取最弱的一件） */
+function compareWornFor(def, skipId){
+  if (!def) return null;
+  var eq = gameState.inventory.equipped;
+  var best = null;
+  for (var i = 0; i < EQUIP_SLOT_IDS.length; i++){
+    var slot = EQUIP_SLOT_IDS[i];
+    if (slotBase(slot) !== def.slot) continue;
+    var it = eq[slot];
+    if (!it || it.id === skipId) continue;
+    if (!best || itemPower(it) < itemPower(best)) best = it;
+  }
+  return best;
+}
+
+/** 透视镜用：该部位已穿戴的那件（同 id 也算，方便比较同名升级） */
+function wornInSameSlot(def){
+  if (!def) return null;
+  var eq = gameState.inventory.equipped;
+  var best = null;
+  for (var i = 0; i < EQUIP_SLOT_IDS.length; i++){
+    var slot = EQUIP_SLOT_IDS[i];
+    if (slotBase(slot) !== def.slot) continue;
+    var it = eq[slot];
+    if (!it) continue;
+    if (!best || itemPower(it) < itemPower(best)) best = it;
+  }
+  return best;
+}
+
+/** 给装备槽 / 背包容器挂上拖拽与双击（悬停由全局提示系统统一处理） */
+function bindItemContainer(host){
+  if (!host) return;
+
+  host.addEventListener('dragstart', onDragStart);
+  host.addEventListener('dragover', onDragOver);
+  host.addEventListener('dragleave', onDragLeave);
+  host.addEventListener('drop', onDrop);
+  host.addEventListener('dragend', endDrag);
+  host.addEventListener('dblclick', onItemDblClick);
+  host.addEventListener('dragover', function(){ hideTooltip(); });
+}
+
+/* =========================================================
+   QoL：三套换装预设（Gear Loadouts）
+   ========================================================= */
+function loadoutShape(it){
+  if (!it) return null;
+  return {
+    id: it.id,
+    level: it.level | 0,
+    boostPower: itemBoostP(it),
+    boostToughness: itemBoostT(it)
+  };
+}
+
+function sameShape(it, shape){
+  if (!it || !shape) return false;
+  return it.id === shape.id &&
+         (it.level | 0) === (shape.level | 0) &&
+         itemBoostP(it) === shape.boostPower &&
+         itemBoostT(it) === shape.boostToughness;
+}
+
+/** 在背包里找一件与预设快照匹配的装备：先精确匹配，再退而求同 id 最高级 */
+function findLoadoutItem(shape){
+  var inv = gameState.inventory;
+  var fallback = null;
+
+  for (var i = 0; i < bagSize(); i++){
+    var it = inv.bag[i];
+    if (!it || isStone(it) || it.id !== shape.id) continue;
+    if (sameShape(it, shape)) return { key: i, item: it };
+    if (!fallback || (it.level | 0) > (fallback.item.level | 0)) fallback = { key: i, item: it };
+  }
+  return fallback;
+}
+
+function saveLoadout(idx){
+  if (idx < 0 || idx > 2) return;
+  var eq = gameState.inventory.equipped;
+  var snap = { head:null, body:null, weapon:null, trinket:null, trinket2:null, trinket3:null };
+  var any = false;
+
+  for (var i = 0; i < EQUIP_SLOT_IDS.length; i++){
+    var slot = EQUIP_SLOT_IDS[i];
+    snap[slot] = loadoutShape(eq[slot]);
+    if (snap[slot]) any = true;
+  }
+
+  if (!any){
+    toast('身上没穿装备，先穿点什么再存方案');
+    return;
+  }
+
+  gameState.inventory.loadouts[idx] = snap;
+  toast('方案' + (idx + 1) + ' 已记录当前穿戴');
+  invSigCache = '';
+  updateUI();
+}
+
+function equipLoadout(idx){
+  if (idx < 0 || idx > 2) return;
+
+  var inv = gameState.inventory;
+  var snap = inv.loadouts[idx];
+  if (!snap){ toast('方案' + (idx + 1) + ' 还没存过，先点旁边的「存」'); return; }
+
+  var missing = [];
+  var changed = 0;
+  var trinketIds = trinketSlotIds();
+
+  for (var si = 0; si < EQUIP_SLOT_IDS.length; si++){
+    var slot = EQUIP_SLOT_IDS[si];
+    var want = snap[slot];
+    if (!want) continue;
+
+    /* 未解锁的饰品槽直接跳过 */
+    if (slotBase(slot) === 'trinket' && trinketIds.indexOf(slot) < 0) continue;
+
+    var worn = inv.equipped[slot];
+    if (sameShape(worn, want)) continue;          // 已经是这件
+
+    var found = findLoadoutItem(want);
+    if (!found){
+      /* 方案只是把两件已穿戴的物品互换槽位（多饰品槽常见）：直接对调，不必去背包找 */
+      var swapSlot = null;
+      for (var sj = 0; sj < EQUIP_SLOT_IDS.length; sj++){
+        var s2 = EQUIP_SLOT_IDS[sj];
+        if (s2 === slot || slotBase(s2) !== slotBase(slot)) continue;
+        var cand = inv.equipped[s2];
+        if (cand && cand.id === want.id && (cand.level | 0) === (want.level | 0)){ swapSlot = s2; break; }
+      }
+      if (swapSlot){
+        var other = inv.equipped[swapSlot];
+        inv.equipped[slot] = other;
+        inv.equipped[swapSlot] = worn || null;
+        trackCollection(other);
+        changed++;
+        continue;
+      }
+      missing.push(ITEM_MAP[want.id] ? ITEM_MAP[want.id].name : want.id);
+      continue;                                    // 找不到就跳过，绝不动已穿戴的
+    }
+
+    /* 同名饰品不允许戴两件（含已穿戴的其它槽） */
+    if (slotBase(slot) === 'trinket' && trinketConflictSlot(found.item.id, slot)){
+      missing.push(ITEM_MAP[want.id] ? ITEM_MAP[want.id].name : want.id);
+      continue;
+    }
+
+    inv.bag[found.key] = null;                     // 先腾出格子
+    inv.equipped[slot] = found.item;               // 换上新装备
+    if (worn) inv.bag[found.key] = worn;           // 旧装备回填到刚腾出的格子
+    trackCollection(found.item);
+    changed++;
+  }
+
+  inv.selected = null;
+  invSigCache = '';
+
+  if (missing.length){
+    toast('缺少 ' + missing.join('、') + '，已跳过');
+  } else if (changed > 0){
+    toast('已换装到方案' + (idx + 1));
+  } else {
+    toast('当前穿的就是方案' + (idx + 1));
+  }
+  updateUI();
+}
+
+/** 预设栏：按钮上标出是否已存 */
+var loadoutSig = '';
+
+function updateLoadoutBar(){
+  var host = E('loadout-bar');
+  if (!host) return;
+
+  var los = gameState.inventory.loadouts || [null, null, null];
+  var names = gameState.inventory.loadoutNames || ['方案 1', '方案 2', '方案 3'];
+  var sig = '';
+  for (var s = 0; s < 3; s++) sig += (los[s] ? '1' : '0') + (names[s] || '') + '|';
+  if (sig === loadoutSig) return;
+  loadoutSig = sig;
+
+  var html = '';
+  for (var i = 0; i < 3; i++){
+    var has = !!los[i];
+    var name = names[i] || ('方案 ' + (i + 1));
+    html += '<span class="lo-item' + (has ? ' has' : '') + '">' +
+              '<button class="btn btn-mini btn-lo" data-loadout="' + i + '"' +
+                ' title="' + (has ? '穿上这套配装' : '还没存过，先点「存」') + '">' +
+                escapeHtml(name) + '</button>' +
+              '<button class="btn btn-mini btn-lo-rename" data-loadout-name="' + i + '" title="改名">✎</button>' +
+              '<button class="btn btn-mini btn-lo-save" data-loadout-save="' + i + '" title="记录当前穿戴到这套">存</button>' +
+            '</span>';
+  }
+  host.innerHTML = html;
+}
+
+/** 装备槽 / 背包格子结构签名：容量或饰品槽变化时重建 */
+var invShellSig = '';
+
+function syncInventoryShell(){
+  var sig = bagSize() + '|' + trinketSlotCount();
+  if (sig === invShellSig) return;
+  invShellSig = sig;
+
+  /* 装备槽 */
+  var slots = E('equip-slots');
+  if (slots){
+    slots.innerHTML = '';
+    var defs = equipSlotDefs();
+    for (var i = 0; i < defs.length; i++){
+      var d = document.createElement('div');
+      d.className = 'slot';
+      d.dataset.slot = defs[i].id;
+      d.innerHTML = '<div class="slot-label">' + defs[i].name + '</div>' +
+                    '<div class="slot-body" data-f="body"></div>';
+      slots.appendChild(d);
+    }
+    slots.classList.toggle('wide', defs.length > 4);
+  }
+
+  /* 背包格子 */
+  var bag = E('bag-grid');
+  if (bag){
+    bag.innerHTML = '';
+    var n = bagSize();
+    for (var b = 0; b < n; b++){
+      var c = document.createElement('div');
+      c.className = 'bag-cell';
+      c.dataset.index = String(b);
+      bag.appendChild(c);
+    }
+    bag.classList.toggle('full', n >= bagSizeCap());
+  }
+
+  /* 容量提示 */
+  var cap = E('bag-cap');
+  if (cap){
+    cap.textContent = '背包 ' + bagSize() + ' / ' + bagSizeCap() + ' 格 · 饰品槽 ' +
+                      trinketSlotCount() + ' / ' + TRINKET_MAX;
+  }
+
+  /* 标题栏的「装备 N 槽 · 背包 N 格」跟着实际容量走 */
+  var headSum = document.querySelector('#view-inventory .block-sum');
+  if (headSum){
+    headSum.textContent = '装备 ' + equipSlotDefs().length + ' 槽 · 背包 ' + bagSize() + ' 格';
+  }
+}
+
+function buildInventoryUI(){
+  var slots = E('equip-slots');
+  if (slots){
+    slots.addEventListener('click', function(ev){
+      var node = ev.target.closest('.slot');
+      if (!node) return;
+      var item = gameState.inventory.equipped[node.dataset.slot];
+      if (!item){ toast('该槽位为空'); return; }
+      gameState.inventory.selected = { where:'equip', key:node.dataset.slot };
+      updateUI();
+    });
+    bindItemContainer(slots);
+  }
+
+  var bag = E('bag-grid');
+  if (bag){
+    bag.addEventListener('click', function(ev){
+      var node = ev.target.closest('.bag-cell');
+      if (!node) return;
+      var idx = parseInt(node.dataset.index, 10);
+      if (!gameState.inventory.bag[idx]){
+        gameState.inventory.selected = null;
+        updateUI();
+        return;
+      }
+      gameState.inventory.selected = { where:'bag', key:idx };
+      updateUI();
+    });
+    bindItemContainer(bag);
+
+    /* 容量条：不动物理布局文件，直接在背包上方插一条提示 */
+    if (!E('bag-cap')){
+      bag.insertAdjacentHTML('beforebegin', '<div class="bag-cap" id="bag-cap"></div>');
+    }
+  }
+
+  invShellSig = '';
+  syncInventoryShell();
+}
+
+/** 装备 / 灵石角标文字与配色键 */
+function itemBadge(it){
+  if (!it) return '';
+  if (isStone(it)) return it.type === 'tough' ? '防石' : '攻石';
+  var def = ITEM_MAP[it.id];
+  if (!def) return '';
+  if (def.slot === 'weapon')  return '武';
+  if (def.slot === 'body')    return '防';
+  if (def.slot === 'head')    return '头';
+  return '饰';
+}
+
+function itemBadgeKind(it){
+  if (!it) return '';
+  if (isStone(it)) return it.type === 'tough' ? 'stone-tough' : 'stone-power';
+  var def = ITEM_MAP[it.id];
+  if (!def) return '';
+  return def.slot || '';
+}
+
+/** 统一设置格子的角标 + 三层边框状态 */
+function paintCell(node, it){
+  if (!node) return;
+
+  if (!it){
+    node.removeAttribute('data-badge');
+    node.removeAttribute('data-badge-kind');
+    node.removeAttribute('data-lock');
+    node.removeAttribute('data-unmax');
+    node.classList.remove('lvmax', 'grad');
+    return;
+  }
+
+  /* 锁定标记：右上角小锁 */
+  if (it.locked) node.setAttribute('data-lock', '锁');
+  else node.removeAttribute('data-lock');
+  node.classList.toggle('locked', !!it.locked);
+
+  node.setAttribute('data-badge', itemBadge(it));
+  node.setAttribute('data-badge-kind', itemBadgeKind(it));
+
+  /* 图鉴未毕业：右上角蓝色「未满」角标，避免误拆 */
+  var seenLv = (!isStone(it) && gameState.collection) ? (gameState.collection[it.id] | 0) : 0;
+  if (!isStone(it) && seenLv < EQUIP_MAX_LEVEL) node.setAttribute('data-unmax', '未满');
+  else node.removeAttribute('data-unmax');
+
+  var isGrad = !isStone(it) && graduated(it);
+  var isLv100 = !isStone(it) && (it.level | 0) >= EQUIP_MAX_LEVEL;
+
+  node.classList.toggle('lvmax', isLv100 && !isGrad);
+  node.classList.toggle('grad', isGrad);
+}
+
+function renderInventoryCells(){
+  var inv = gameState.inventory;
+  var sel = inv.selected;
+
+  var slots = E('equip-slots');
+  if (slots){
+    var nodes = slots.querySelectorAll('.slot');
+    for (var i = 0; i < nodes.length; i++){
+      var slotId = nodes[i].dataset.slot;
+      var item = inv.equipped[slotId];
+      var body = nodes[i].querySelector('[data-f="body"]');
+      if (body){
+        body.innerHTML = item
+          ? '<b>' + itemLabel(item) + '</b><span class="cell-lv' + (item.level >= 100 ? ' max' : '') + '">' +
+            (graduated(item) ? 'Lv.100' : 'Lv.' + item.level) + '</span>'
+          : '<span class="cell-empty">空</span>';
+      }
+      nodes[i].classList.toggle('sel', !!(sel && sel.where === 'equip' && sel.key === slotId));
+      nodes[i].classList.toggle('maxed', !!(item && item.level >= 100));
+      paintCell(nodes[i], item);
+      if (item) nodes[i].setAttribute('data-tip', 'item');
+      else nodes[i].removeAttribute('data-tip');
+      if (item) nodes[i].setAttribute('draggable', 'true');
+      else nodes[i].removeAttribute('draggable');
+    }
+  }
+
+  var bag = E('bag-grid');
+  if (bag){
+    var cells = bag.querySelectorAll('.bag-cell');
+    for (var j = 0; j < cells.length; j++){
+      var it = inv.bag[j];
+      if (it){
+        cells[j].innerHTML = '<b>' + itemLabel(it) + '</b><span class="cell-lv' +
+          (isStone(it) ? ' stone' : (it.level >= 100 ? ' max' : '')) + '">' +
+          (isStone(it) ? '+' + stoneValue(it) : (graduated(it) ? 'Lv.100' : 'Lv.' + it.level)) + '</span>' +
+          (isStone(it) && stoneCount(it) > 1 ? ('<span class="stone-n">×' + stoneCount(it) + '</span>') : '');
+        cells[j].classList.add('filled');
+        cells[j].classList.toggle('stone', isStone(it));
+      } else {
+        cells[j].innerHTML = '';
+        cells[j].classList.remove('filled');
+        cells[j].classList.remove('stone');
+      }
+      cells[j].classList.toggle('sel', !!(sel && sel.where === 'bag' && sel.key === j));
+      cells[j].classList.toggle('maxed', !!(it && it.level >= 100));
+      paintCell(cells[j], it);
+      if (it) cells[j].setAttribute('data-tip', 'item');
+      else cells[j].removeAttribute('data-tip');
+      if (it) cells[j].setAttribute('draggable', 'true');
+      else cells[j].removeAttribute('draggable');
+    }
+  }
+
+  renderEquipSummary();
+}
+
+/** 强化石：生成 4 个部位注入按钮（触屏/鼠标通用） */
+function renderBoostSlotButtons(stone){
+  var host = E('boost-slot-acts');
+  if (!host) return;
+
+  var eq = gameState.inventory.equipped;
+  var html = '';
+
+  var defs = equipSlotDefs();
+  for (var i = 0; i < defs.length; i++){
+    var sl = defs[i];
+    var it = eq[sl.id];
+    var cap = it ? boostCapOf(it) : null;
+    var cur = 0;
+    var lim = 0;
+
+    if (it){
+      if (stone.type === 'tough'){ cur = itemBoostT(it); lim = cap.toughness; }
+      else { cur = itemBoostP(it); lim = cap.power; }
+    }
+
+    var full = !!it && cur >= lim;
+    var label = it ? (itemLabel(it) + (full ? ' 满' : '')) : '空';
+
+    html += '<button class="btn btn-inject" data-inject-slot="' + sl.id + '"' +
+            ((!it || full) ? ' disabled' : '') + '>' + sl.name + '：' + label + '</button>';
+  }
+
+  host.innerHTML = html;
+}
+
+/** 当前穿戴的全局加成汇总 */
+function renderEquipSummary(){
+  var host = E('equip-summary');
+  if (!host) return;
+
+  var eq = equipBonus();
+  var parts = [];
+
+  function add(label, v){
+    if (v > 0.05) parts.push(label + ' +' + v.toFixed(1) + '%');
+  }
+
+  add('主线攻击', eq.mainAtkPct);
+  add('主线防御', eq.mainDefPct);
+  add('灵力上限', eq.capPct);
+  add('灵力效率', eq.powerPct);
+  add('灵力恢复', eq.barsPct);
+  add('魔力上限', eq.magicCapPct);
+  add('魔力效率', eq.magicPowerPct);
+  add('掉率', eq.dropPct + (gameState.setBonus.misc ? MISC_SET_DROP : 0));
+  add('NGU 速度', eq.nguSpeedPct + (gameState.setBonus.misc ? MISC_SET_NGU : 0));
+  add('EXP 获取', eq.expPct);
+  add('Boss 攻防', Math.max(eq.bossAtkPct, eq.bossDefPct));
+  add('红雾产出', eq.bloodPct);
+  add('冒险生命回复', eq.hpRegenPct);
+  add('西行妖种子', eq.sakuraSeedPct);
+  add('赛钱倍率', eq.moneyPct);
+  add('怀表流速', eq.watchPct);
+  add('信仰上限', eq.faithCapPct);
+  add('信仰效率', eq.faithPowerPct);
+  add('信仰恢复', eq.faithBarsPct);
+  add('奇迹速度', eq.wishPct);
+  add('微调速度', eq.hackPct);
+
+  host.textContent = parts.length ? ('当前穿戴：' + parts.join(' · ')) : '当前穿戴：无全局加成';
+}
+
+function currentSelectedItem(){
+  var inv = gameState.inventory;
+  var sel = inv.selected;
+  if (!sel) return null;
+  if (sel.where === 'bag') return inv.bag[sel.key] || null;
+  return inv.equipped[sel.key] || null;
+}
+
+function renderItemDetail(){
+  var inv = gameState.inventory;
+  var item = currentSelectedItem();
+  var empty = E('detail-empty');
+  var body = E('detail-body');
+
+  if (!item){
+    if (empty) empty.hidden = false;
+    if (body) body.hidden = true;
+    var boostNone = E('boost-acts');
+    if (boostNone) boostNone.hidden = true;
+    return;
+  }
+
+  /* 灵石详情 */
+  if (isStone(item)){
+    if (empty) empty.hidden = true;
+    if (body) body.hidden = false;
+
+    var tierDef = stoneTierDef(item.tier);
+    var typeName = item.type === 'tough' ? '韧性灵石' : '力量灵石';
+    setText(E('d-name'), stoneLabel(item) + '　·　' + typeName);
+    setText(E('d-desc'), (tierDef.desc || '强化石') + ' 拖到任意装备上即可注入，或点「一键注入灵石」批量使用。');
+    setText(E('d-level'), tierDef.name);
+    setText(E('d-power'), item.type === 'power' ? '+' + stoneValue(item) : '—');
+    setText(E('d-tough'), item.type === 'tough' ? '+' + stoneValue(item) : '—');
+    setText(E('d-gb'), (item.type === 'tough' ? '强化韧性' : '强化力量') + ' · 含灵石共鸣 +' + nguMagicEffects().boostPct.toFixed(1) + '%');
+
+    var cmpS = E('d-compare');
+    if (cmpS){ cmpS.hidden = true; }
+
+    var btnE = E('btn-equip'); if (btnE) btnE.disabled = true;
+    var btnM = E('btn-merge-one'); if (btnM) btnM.disabled = true;
+    var btnL = E('btn-lock'); if (btnL){ btnL.disabled = true; btnL.textContent = '锁定'; }
+
+    /* 触屏/鼠标都能用：直接列出注入目标 */
+    var boostActs = E('boost-acts');
+    if (boostActs) boostActs.hidden = false;
+    renderBoostSlotButtons(item);
+
+    return;
+  }
+
+  var boostActs2 = E('boost-acts');
+  if (boostActs2) boostActs2.hidden = true;
+
+  var def = ITEM_MAP[item.id];
+  if (!def){ if (empty) empty.hidden = false; if (body) body.hidden = true; return; }
+
+  var btnE2 = E('btn-equip'); if (btnE2) btnE2.disabled = false;
+
+  if (empty) empty.hidden = true;
+  if (body) body.hidden = false;
+
+  var lv = item.level | 0;
+  var capB = boostCapOf(item);
+  var bp = itemBoostP(item);
+  var bt = itemBoostT(item);
+
+  setText(E('d-name'), def.name + '　·　' + EQUIP_SETS[def.setKey].name);
+  setText(E('d-desc'), def.desc);
+  setText(E('d-level'), (graduated(item) ? 'Lv.100 MAX · 已毕业' : (lv >= 100 ? 'Lv.100 MAX' : 'Lv.' + lv + ' / 100')));
+  setText(E('d-power'), fmt(itemStat(def.base.power, lv)) + ' (+' + fmt(bp) + ' / ' + fmt(capB.power) + ')');
+  setText(E('d-tough'), fmt(itemStat(def.base.toughness, lv)) + ' (+' + fmt(bt) + ' / ' + fmt(capB.toughness) + ')');
+
+  var g = def.gb || {};
+  var gk = 1 + lv * 0.01;
+  var parts = [];
+  if (g.mainAtkPct) parts.push('主线攻击 +' + (g.mainAtkPct * gk).toFixed(1) + '%');
+  if (g.mainDefPct) parts.push('主线防御 +' + (g.mainDefPct * gk).toFixed(1) + '%');
+  if (g.capPct) parts.push('灵力上限 +' + (g.capPct * gk).toFixed(1) + '%');
+  if (g.powerPct) parts.push('灵力效率 +' + (g.powerPct * gk).toFixed(1) + '%');
+  if (g.barsPct) parts.push('灵力恢复 +' + (g.barsPct * gk).toFixed(1) + '%');
+  if (g.magicCapPct) parts.push('魔力上限 +' + (g.magicCapPct * gk).toFixed(1) + '%');
+  if (g.magicPowerPct) parts.push('魔力效率 +' + (g.magicPowerPct * gk).toFixed(1) + '%');
+  if (g.bossAtkPct) parts.push('Boss 攻击 +' + (g.bossAtkPct * gk).toFixed(1) + '%');
+  if (g.bossDefPct) parts.push('Boss 防御 +' + (g.bossDefPct * gk).toFixed(1) + '%');
+  if (g.dropPct) parts.push('掉落率 +' + (g.dropPct * gk).toFixed(1) + '%');
+  if (g.nguSpeedPct) parts.push('NGU 速度 +' + (g.nguSpeedPct * gk).toFixed(1) + '%');
+  if (g.expPct) parts.push('EXP 获取 +' + (g.expPct * gk).toFixed(1) + '%');
+  if (g.bloodPct) parts.push('红雾产出 +' + (g.bloodPct * gk).toFixed(1) + '%');
+  if (g.hpRegenPct) parts.push('冒险生命回复 +' + (g.hpRegenPct * gk).toFixed(1) + '%');
+  if (g.sakuraSeedPct) parts.push('西行妖种子 +' + (g.sakuraSeedPct * gk).toFixed(1) + '%');
+  if (g.moneyPct) parts.push('赛钱倍率 +' + (g.moneyPct * gk).toFixed(1) + '%');
+  if (g.watchPct) parts.push('怀表流速 +' + (g.watchPct * gk).toFixed(1) + '%');
+  if (g.faithCapPct) parts.push('信仰上限 +' + (g.faithCapPct * gk).toFixed(1) + '%');
+  if (g.faithPowerPct) parts.push('信仰效率 +' + (g.faithPowerPct * gk).toFixed(1) + '%');
+  if (g.faithBarsPct) parts.push('信仰恢复 +' + (g.faithBarsPct * gk).toFixed(1) + '%');
+  if (g.wishPct) parts.push('奇迹速度 +' + (g.wishPct * gk).toFixed(1) + '%');
+  if (g.hackPct) parts.push('微调速度 +' + (g.hackPct * gk).toFixed(1) + '%');
+  if (g.diggerPct) parts.push('寻宝队效率 +' + (g.diggerPct * gk).toFixed(1) + '%');
+  setText(E('d-gb'), parts.length ? parts.join(' · ') : '无');
+
+  /* 与已穿戴装备的属性对比 */
+  var cmp = E('d-compare');
+  if (cmp){
+    var worn = (inv.selected.where === 'bag') ? compareWornFor(def, item.id) : null;
+    if (inv.selected.where === 'bag' && !worn){
+      cmp.hidden = false;
+      cmp.textContent = '该部位当前为空，装备后立即生效';
+    } else if (worn && worn.id !== item.id){
+      var wdef = ITEM_MAP[worn.id];
+      var wlv = worn.level | 0;
+      var dp = itemStat(def.base.power, lv) - itemStat(wdef.base.power, wlv);
+      var dt = itemStat(def.base.toughness, lv) - itemStat(wdef.base.toughness, wlv);
+      cmp.hidden = false;
+      cmp.innerHTML = '对比「' + wdef.name + '」Lv.' + wlv +
+        '：力量 <b class="' + (dp >= 0 ? 'up' : 'down') + '">' + (dp >= 0 ? '+' : '') + dp + '</b>' +
+        ' · 韧性 <b class="' + (dt >= 0 ? 'up' : 'down') + '">' + (dt >= 0 ? '+' : '') + dt + '</b>';
+    } else {
+      cmp.hidden = true;
+    }
+  }
+
+  var btnEquip = E('btn-equip');
+  if (btnEquip){
+    var isWorn = inv.selected.where === 'equip';
+    btnEquip.textContent = isWorn ? '卸下' : '装备';
+  }
+
+  var btnLock = E('btn-lock');
+  if (btnLock){
+    btnLock.disabled = false;
+    btnLock.textContent = item.locked ? '解锁' : '锁定';
+    btnLock.classList.toggle('on', !!item.locked);
+  }
+
+  var btnMerge = E('btn-merge-one');
+  if (btnMerge){
+    var others = 0;
+    if (inv.selected.where === 'bag'){
+      for (var i = 0; i < bagSize(); i++){
+        if (i !== inv.selected.key && inv.bag[i] && inv.bag[i].id === item.id) others++;
+      }
+      if (findWorn(item.id)) others++;
+    } else {
+      for (var k = 0; k < bagSize(); k++){
+        if (inv.bag[k] && inv.bag[k].id === item.id) others++;
+      }
+    }
+    btnMerge.disabled = others === 0;
+  }
+}
+
+/** 套装对应的代表地图：固定套装用自己的 zone，散件套取最先能刷到的那张图 */
+function setZoneOf(key){
+  var set = EQUIP_SETS[key];
+  if (!set) return 0;
+  if (set.zone) return set.zone;
+  var min = 0;
+  for (var i = 0; i < (set.items || []).length; i++){
+    var z = set.items[i].zone;
+    if (z == null) continue;
+    if (!min || z < min) min = z;
+  }
+  return min;
+}
+
+/**
+ * 套装是否"已发现"：对应地图已解锁，或已经拿到过任意一件。
+ * 未发现的套装仍计入图鉴进度，但名称/部件在界面上显示为未知。
+ */
+function setDiscovered(key){
+  var set = EQUIP_SETS[key];
+  if (!set) return false;
+  var items = set.items || [];
+  for (var i = 0; i < items.length; i++){
+    if ((gameState.collection[items[i].id] | 0) > 0) return true;   // 首次收集
+  }
+  var z = ZONES[setZoneOf(key)];
+  var need = z ? (z.unlockStage || 0) : 0;
+  return (gameState.incursion.bestStageEver | 0) >= need;
+}
+
+function renderSetProgress(){
+  var host = E('set-progress');
+  if (!host) return;
+
+  var html = '';
+  for (var key in EQUIP_SETS){
+    var set = EQUIP_SETS[key];
+    var maxed = 0;
+    var total = 0;
+    for (var i = 0; i < set.items.length; i++){
+      var lv = gameState.collection[set.items[i].id] || 0;
+      total += lv;
+      if (lv >= EQUIP_MAX_LEVEL) maxed++;
+    }
+    var pct = total / (set.items.length * EQUIP_MAX_LEVEL) * 100;
+    var on = gameState.setBonus[key];
+    var found = setDiscovered(key);
+
+    /* 未发现：进度照常累计，但名称与件数显示为未知 */
+    html += '<div class="set-row' + (on ? ' done' : '') + (found ? '' : ' unknown') + '">' +
+              '<div class="set-name">' + (found ? set.name : '？？？（未发现）') +
+                '<span class="set-count">' + (found ? (maxed + '/' + set.items.length + (on ? ' · 已激活' : '')) : '???') + '</span></div>' +
+              '<div class="set-bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
+            '</div>';
+  }
+  host.innerHTML = html;
+
+  /* 给每条套装挂上悬停提示（顺序与 EQUIP_SETS 一致） */
+  var keys = [];
+  for (var k in EQUIP_SETS) keys.push(k);
+  var rows = host.querySelectorAll('.set-row');
+  for (var r = 0; r < rows.length; r++){
+    if (!keys[r]) continue;
+    if (setDiscovered(keys[r])){
+      rows[r].setAttribute('data-tip', 'set');
+      rows[r].setAttribute('data-tip-set', keys[r]);
+      rows[r].removeAttribute('title');
+    } else {
+      /* 未发现：不给 data-tip，避免悬停浮窗泄露套装名 */
+      rows[r].removeAttribute('data-tip');
+      rows[r].removeAttribute('data-tip-set');
+      rows[r].setAttribute('title', '尚未发现：解锁对应冒险地图或获得任意部件后显示');
+    }
+  }
+}
+
+function updateInventoryView(){
+  syncInventoryShell();
+  syncQolInventory();
+  var sig = itemSig();
+  if (sig !== invSigCache){
+    invSigCache = sig;
+    renderInventoryCells();
+    renderItemDetail();
+    renderSetProgress();
+  }
+  updateLoadoutBar();
+}

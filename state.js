@@ -1,0 +1,2018 @@
+/* =========================================================
+   js/state.js —— 状态模板 / 存档读写 / 数值格式化 / 离线结算
+   （模块化拆分自 game.js，内容原样搬运，逻辑与数值未改动）
+   ========================================================= */
+/* 全局数据别名（依赖 data/*.js 先加载） */
+
+/* =========================================================
+   全局数据别名：依赖 data/core.js → stages.js → adventure.js → systems.js 先加载
+   （原单文件版此处写着 data.js，模块化后是 data/ 目录四件套）
+   ========================================================= */
+var GAME_DATA = window.GAME_DATA;
+
+var TRAINING_DEFS = GAME_DATA.TRAINING_DEFS;
+
+var NGU_DEFS      = GAME_DATA.NGU_DEFS;
+
+var TITANS        = GAME_DATA.TITANS;
+
+var BLOOD_RITUALS = GAME_DATA.BLOOD_RITUALS;
+
+var BLOOD_PERKS   = GAME_DATA.BLOOD_PERKS;
+
+var BOSSES        = GAME_DATA.BOSSES;
+
+var DEFEAT_TAUNTS = GAME_DATA.DEFEAT_TAUNTS;
+
+var SHOP_ITEMS    = GAME_DATA.SHOP_ITEMS;
+
+var SELLOUT_PERKS = GAME_DATA.SELLOUT_PERKS;
+
+var WISH_DEFS    = GAME_DATA.WISH_DEFS;
+
+var HACK_DEFS    = GAME_DATA.HACK_DEFS;
+
+var EQUIP_SLOTS   = GAME_DATA.EQUIP_SLOTS;
+
+var EQUIP_SETS    = GAME_DATA.EQUIP_SETS;
+
+var ITEM_MAP      = GAME_DATA.ITEM_MAP;
+
+var ZONES         = GAME_DATA.ZONES;
+
+var ADV_SKILLS    = GAME_DATA.ADV_SKILLS;
+
+var HELP_TEXTS    = GAME_DATA.HELP_TEXTS;
+var DIGGER_DEFS      = GAME_DATA.DIGGER_DEFS;
+var DIGGER_SLOT_BASE = GAME_DATA.DIGGER_SLOT_BASE;
+var DIGGER_SLOT_MAX  = GAME_DATA.DIGGER_SLOT_MAX;
+
+var NGU_MAGIC_DEFS = GAME_DATA.NGU_MAGIC_DEFS;
+
+var BOOST_TIERS    = GAME_DATA.BOOST_TIERS;
+
+var SAKURA_FRUITS  = GAME_DATA.SAKURA_FRUITS;
+
+var SAKURA_GROWTH  = GAME_DATA.SAKURA_GROWTH;
+
+var SAKURA_MAX_TIER = GAME_DATA.SAKURA_MAX_TIER;
+
+var ACHIEVEMENTS  = GAME_DATA.ACHIEVEMENTS;
+
+var ACH_BONUS     = GAME_DATA.ACH_BONUS;
+
+var CHALLENGES    = GAME_DATA.CHALLENGES;
+
+var VOLUMES       = GAME_DATA.VOLUMES;
+
+var VERSION = 4;
+
+var SAVE_KEY = 'gensokyo-ngu.save.v1';
+
+var BACKUP_KEY = 'gensokyo-ngu.save.backup.v1';
+var DAMAGED_SAVE_KEY = 'gensokyo-ngu.save.damaged.v1';
+/** 较新版本存档的兼容副本：当前版本只写这里，绝不碰主档 */
+var COMPAT_SAVE_KEY = 'gensokyo-ngu.save.compat.v1';
+var preserveDamagedSave = false;
+
+/** 主档来自更新版本时进入只读保护：禁止自动/手动/退出保存覆盖主档 */
+var readonlySave = false;
+var futureSaveVersion = 0;
+var readonlyToastAt = 0;
+
+/**
+ * 统一数值上限：EXP / 微调倍率 / 成本都用它收口。
+ * 取 1e300 而不是 Number.MAX_VALUE，是为了给后续乘法留出余量，
+ * 避免 1e308 × 2 = Infinity 再次污染存档。
+ */
+var NUM_MAX = 1e300;
+
+/** 把任意输入收进 [0, NUM_MAX]；非数字/NaN/Infinity 一律回落 0 */
+function clampNum(v, max){
+  var cap = (typeof max === 'number' && isFinite(max) && max > 0) ? max : NUM_MAX;
+  if (typeof v !== 'number' || isNaN(v)) return 0;
+  if (!isFinite(v)) return v > 0 ? cap : 0;
+  if (v < 0) return 0;
+  return v > cap ? cap : v;
+}
+
+/**
+ * 统一 EXP 入账：先算后验，只有结果有限才落盘。
+ * 返回实际入账值（被上限截断时是截断后的值）。
+ */
+function addExp(amount){
+  if (!gameState || !gameState.exp) return 0;
+  var gain = Math.floor(clampNum(amount, NUM_MAX));
+  if (!(gain > 0)) return 0;
+  var nextCur = gameState.exp.current + gain;
+  var nextTotal = gameState.exp.total + gain;
+  if (!isFinite(nextCur) || !isFinite(nextTotal)){
+    /* 余额已经顶到上限：只补到上限，绝不让 Infinity 进存档 */
+    gain = Math.max(0, Math.floor(Math.min(NUM_MAX - gameState.exp.current, NUM_MAX - gameState.exp.total)));
+    if (!(gain > 0)) return 0;
+    nextCur = gameState.exp.current + gain;
+    nextTotal = gameState.exp.total + gain;
+  }
+  gameState.exp.current = clampNum(nextCur, NUM_MAX);
+  gameState.exp.total = clampNum(nextTotal, NUM_MAX);
+  return gain;
+}
+
+/** 只读保护时提示一次，避免自动保存每 10 秒刷屏 */
+function warnReadonlySave(){
+  var now = Date.now();
+  if (now - readonlyToastAt < 8000) return;
+  readonlyToastAt = now;
+  toast('主存档来自更新版本（v' + futureSaveVersion + '），已保护不再覆盖；本次保存写入了兼容副本');
+}
+
+var TICK_MS = 100;      // 主循环固定 100ms
+
+var MAX_DT = 1;         // 单帧最大补偿秒数，防止切后台回来瞬间暴走
+
+var AUTOSAVE_SEC = 10;  // 自动保存间隔
+
+var COMBAT_INTERVAL = 0.5;   // 战斗中每 0.5 秒互攻一次
+
+var HP_REGEN_RATE = 0.2;     // 非战斗状态每秒恢复最大血量的 20%
+
+var REBIRTH_UNLOCK_STAGE = 5;// 历史击败第 5 关后永久解锁异变轮回
+
+var STEP_MODES = ['1', '10', '25%', '50%', 'MAX'];
+
+var ATK_IDS = ['atk1', 'atk2', 'atk3', 'atk4', 'atk5', 'atk6'];
+
+var DEF_IDS = ['def1', 'def2', 'def3', 'def4', 'def5', 'def6'];
+
+var ALL_IDS = ATK_IDS.concat(DEF_IDS);
+
+var BLOOD_PILL_CD = 10 * 60;   // 猩红灵丹冷却（秒）
+
+/* ---- 掉率常量（本轮收紧） ---- */
+var BOSS_DROP_MULT    = 1.5;    // 区域头目装备掉率倍率
+
+var STONE_DROP_NORMAL = 0.10;   // 普通小怪强化石掉率
+
+var STONE_DROP_BOSS   = 0.25;   // 区域头目强化石掉率
+
+/* 图鉴「幻想乡奇物志」全满（8 件散件全 Lv.100）的永久奖励 */
+var MISC_SET_DROP = 20;         // 全局掉率 +20%
+
+var MISC_SET_NGU  = 15;         // 全 NGU 速度 +15%
+
+var MISC_SET_EXP  = 300;        // 一次性 300 EXP
+
+/* 背包容量 / 装备槽（放在 defaultState 之前，避免初始化顺序问题） */
+var BAG_MIN     = 16;   // 新档初始背包格（4×4）
+
+var BAG_MAX     = 40;   // 最高 40 格（8×5）
+
+var TRINKET_MAX = 3;    // 饰品槽上限
+
+var BAG_ARRAY_MAX = 48; // 背包内部数组长度：40（经验商店）+ 8（隙间口袋）
+
+/* 圈钱小店（AP / Arbitrary Points）——全部白嫖，不接任何支付 */
+var AP_BOSS_FIRST = 5;   // 每关历史首杀
+
+var AP_TITAN      = 10;  // 每次击败泰坦
+
+var AP_FAKE_PAY   = 100; // 「假装充值」彩蛋
+
+var AP_SPIN_MIN   = 30;  // 抽签 AP 下限
+
+var AP_SPIN_MAX   = 120; // 抽签 AP 上限
+
+/* 第三资源：信仰（第 102 关解锁，《地灵殿篇》前期） */
+var FAITH_UNLOCK_STAGE = 102;
+
+var WISH_UNLOCK_STAGE  = 104;
+
+var HACK_UNLOCK_STAGE  = 115;
+/**
+ * 隙间微调等级上限：hackMul 是 (1+L×lin) × msMul^(L/msStep) 的指数增长，
+ * 最陡的一条（msMul 1.35 / step 5）在 L≈1.15 万时就会顶到 double 上限。
+ * 取 1 万：正常玩法的信仰成本（1.18^L）远到不了这里，纯属溢出护栏。
+ */
+var HACK_MAX_LEVEL = 10000;
+var DIGGER_MAX_LEVEL = 380; // 所有寻宝机在此上限内的升级费用和运转消耗均为有限数
+var DIGGER_UNLOCK_STAGE = 128;   // 娜兹玲寻宝队（星莲船篇）
+
+/* 装备槽的固定 id 顺序：头 / 防具 / 武器 / 饰品1~3 */
+var EQUIP_SLOT_IDS = ['head', 'body', 'weapon', 'trinket', 'trinket2', 'trinket3'];
+
+var MAGIC_UNLOCK_STAGE  = 25;   // 魔力 + 红雾仪式 + 红魔馆
+
+var NGU_UNLOCK_STAGE    = 38;   // 灵力 NGU（白玉楼前期）
+
+var MNGU_UNLOCK_STAGE   = 50;   // 魔力 NGU（击败第 50 关八云蓝）
+
+var CHAL_UNLOCK_STAGE   = 42;   // 东方挑战模式
+
+var SAKURA_UNLOCK_STAGE = 45;   // 西行妖（击败幽幽子）
+
+/* 顶部快捷条的自定义按钮默认值（可改、写进存档） */
+var DEFAULT_CUSTOM_INPUTS = [500, 2000, 10000, 50000];
+
+var BOSS_COUNT = BOSSES.length;
+
+/* 中间导航栏：locked 由 isNavLocked() 动态判定
+   （异变轮回 / 经验商店不再占用导航位，改由左栏常驻按钮进入） */
+var NAV_ITEMS = [
+  { id:'training',  label:'基础修行',   hint:'' },
+  { id:'incursion', label:'异变推图',   hint:'' },
+  { id:'ngu',       label:'NGU',        hint:'历史击败第 38 关后解锁' },
+  { id:'blood',     label:'红雾仪式',   hint:'历史击败第 25 关「红魔馆」后解锁' },
+  { id:'sakura', label:'西行妖', hint:'历史击败第 45 关「西行寺幽幽子」后解锁' },
+  { id:'money', label:'怀表与赛钱', hint:'历史击败第 55 关后解锁' },
+  { id:'diggers', label:'寻宝队',   hint:'历史击败第 128 关「娜兹玲」后解锁' },
+  { id:'wish', label:'信仰与奇迹', hint:'通关第 100 关 · 进入《地灵殿篇》第 102 关后解锁信仰' },
+  { id:'adventure', label:'幻想乡冒险', hint:'历史击败第 10 关「琪露诺·完美冻结」后解锁' },
+  { id:'inventory', label:'物品栏',     hint:'历史击败第 10 关「琪露诺·完美冻结」后解锁' }
+  /* 成就 / 统计 / 设置 已并入「游戏信息」枢纽（左栏底部入口） */
+];
+
+/* 视图仍然保留，轮回 / 商店从左侧按钮进入，冒险与物品栏在导航栏 */
+var VIEW_IDS = ['training', 'incursion', 'ngu', 'blood', 'adventure', 'sakura', 'money', 'wish', 'diggers', 'inventory', 'rebirth', 'expShop', 'sellout', 'info'];
+
+/* 左上角快捷分配：预设值 */
+var PRESETS = ['max', 'half', 'quarter', 'spareHalf'];
+
+/**
+ * 所有游戏数据都集中在全局对象 gameState 中。
+ * 后续阶段（异变推图 / 异变轮回 / 经验商店 / 幻想乡冒险与装备）
+ * 的数据结构已在此预留，届时只需填充逻辑。
+ */
+function defaultState(){
+  var training = {};
+  ALL_IDS.forEach(function(id){
+    training[id] = { level:0, progress:0, alloc:0, capReduction:1 };
+  });
+
+  return {
+    version: VERSION,
+    createdAt: Date.now(),
+
+    meta: {
+      lastSave: 0,     // 上次保存时间戳
+      lastSaveTime: 0, // 离线收益结算用的保存时间戳
+      autoSavedAt: 0,  // 上次自动保存时间戳
+      playTime: 0,     // 累计游玩秒数
+      saveVersion: VERSION  // 存档来源版本（sanitize 写入，用于版本门禁提示）
+    },
+
+    /* —— 灵力系统 —— */
+    energy: {
+      cap: 100,      // 上限
+      current: 100,  // 当前总量（= 闲置 + 已分配）
+      idle: 100,     // 闲置可分配
+      power: 1,      // 效率倍率
+      bars: 5        // 每秒恢复量
+    },
+
+    /* —— 魔力（击败第 25 关 · 红魔馆后解锁） —— */
+    magic: {
+      cap: 100,
+      current: 0,
+      idle: 0,
+      power: 1,
+      bars: 5
+    },
+
+    /* —— 红雾仪式（随魔力解锁） —— */
+    blood: {
+      total: 0,        // 当前红雾存量
+      ever: 0,         // 累计产出（用于仪式解锁）
+      numberMult: 1,   // 血月增幅：本轮 Number 倍率
+      dropBonus: 0,    // 红雾寻宝：本轮掉率加成（百分点）
+      pillCd: 0,       // 猩红灵丹冷却
+      rituals: (function(){
+        var o = {};
+        for (var i = 0; i < BLOOD_RITUALS.length; i++){
+          o[BLOOD_RITUALS[i].id] = { level:0, progress:0, alloc:0 };
+        }
+        return o;
+      })(),
+      perks: (function(){
+        var o = {};
+        for (var i = 0; i < BLOOD_PERKS.length; i++) o[BLOOD_PERKS[i].id] = 0;
+        return o;
+      })()
+    },
+
+    /* 兼容保留：全局修行减耗（第二轮起改用每项自身的 capReduction） */
+    trainingCostReduction: 1,
+
+    /* —— 基础修行 —— */
+    training: training,
+
+    /* —— 异变推图 —— */
+    incursion: {
+      unlocked: true,
+      stage: 1,                  // 当前关卡 1..10
+      bestStageThisRebirth: 0,   // 本轮最高击败
+      bestStageEver: 0,          // 历史最高击败（跨重生）
+      rebirthUnlocked: false,    // 轮回是否已永久解锁
+      numberMult: 1,             // 预留：推图提供的额外倍率
+      cleared: false,            // 本轮是否通关
+      killsEver: {},             // 历史首杀记录 stage -> true
+      killsThisRebirth: {},      // 本轮首杀记录 stage -> true
+      log: []                    // 战报
+    },
+
+    /* —— 战斗运行态 —— */
+    combat: {
+      fighting: false,
+      auto: false,
+      playerHp: 100,
+      bossHp: Math.floor(100 * Math.pow(2.8, 0)),
+      bossStage: 1,
+      atkAcc: 0,
+      taunt: 0
+    },
+
+    /* —— 异变轮回 —— */
+    rebirth: {
+      unlocked: false,
+      count: 0,          // 累计轮回次数
+      points: 0,         // 预留
+      number: 1,         // 当前异变倍率 Number
+      elapsed: 0         // 本轮已持续秒数
+    },
+
+    /* —— 经验 —— */
+    exp: {
+      current: 0,
+      total: 0
+    },
+
+    /* —— 经验商店 —— */
+    expShop: {
+      unlocked: true,
+      purchased: {},     // id -> 购买次数
+      wealthAtk: 0,      // 土豪攻击力加成已买次数（每次 +10% 主线攻击）
+      wealthDef: 0       // 土豪防御力加成已买次数（每次 +10% 主线防御）
+    },
+
+    /* —— 圈钱小店（AP）：重生保留 —— */
+    sellout: {
+      ap: 0,             // 任意点数
+      spinDate: '',      // 上次抽签日期 YYYY-MM-DD
+      streak: 0,         // 连续签到天数
+      fakePaid: false,   // 「假装充值」是否领过
+      bought: {}         // perkId -> 购买次数
+    },
+
+    /* —— 咲夜怀表 / 博丽赛钱箱（第 52 / 58 关解锁） —— */
+    money: {
+      current: 0,        // 当前赛钱（重生清零）
+      speedLv: 0, speedProg: 0, speedAlloc: 0,   // 怀表流速（投灵力，重生清零）
+      multLv: 0,  multProg: 0,  multAlloc: 0,    // 怀表倍率（投魔力，重生清零）
+      pitCd: 0,          // 赛钱箱冷却（秒，跨重生保留，离线递减）
+      pitThrows: 0,      // 累计投币次数
+      pitBestTier: 0,    // 历史最高档位
+      pitLooted: false   // 专属饰品是否已出过
+    },
+
+    /* —— 第三资源：信仰（紫条） —— */
+    faith: { cap: 50, current: 0, idle: 0, power: 1, bars: 2 },
+
+    /* —— 守矢神社奇迹：研究池 + 已激活奇迹 + 等级/进度（重生保留等级进度） —— */
+    wish: {
+      active: {},        // id -> true
+      lv: {},            // id -> 等级
+      prog: {},          // id -> 当前进度
+      eAlloc: 0, mAlloc: 0, fAlloc: 0   // 研究池三资源分配
+    },
+
+    /* —— 隙间微调：等级与进度跨重生永久保留 —— */
+    hack: {
+      lv: {},            // id -> 等级
+      prog: {},          // id -> 当前进度
+      alloc: {},         // id -> 已分配信仰（重生回收）
+      milestoneMode: false  // 河童黑客脚本：里程碑档位显示
+    },
+
+    /* —— 幻想乡冒险 —— */
+    adventure: {
+      unlocked: false,
+      base: { power: 10, toughness: 10, maxHp: 100, regen: 2 },  // 基础四维
+      zone: 0,            // 当前区域 0..15（0 = 安全区；4/6/9/12/15 = 泰坦图）
+      lastZone: 1,        // 上次战斗区域（满血自动返图用）
+      hp: 100,            // 当前冒险生命
+      idle: true,         // 挂机模式
+      autoReturn: true,   // 满血自动返图
+      monster: null,      // 当前怪物
+      respawn: 0,         // 刷新倒计时
+      atkCd: 0,           // 普攻冷却
+      monsterAtkCd: 0,    // 怪物出手冷却
+      guardTimer: 0,      // 结界格挡剩余秒数
+      charge: 0,          // 蓄力状态：下次攻击 ×2
+      cd: { basic: 0, strong: 0, pierce: 0, charge: 0, guard: 0, heal: 0, final: 0 },
+      titans: (function(){  // 定时泰坦：5 只全部预置，避免新档与读档字段集不一致
+        var o = {};
+        for (var i = 0; i < TITANS.length; i++) o[TITANS[i].id] = { kills: 0, cooldown: 0, autoKill: false };
+        return o;
+      })(),
+      log: []
+    },
+
+    /* —— 永久 NGU（重生不清空等级；按定义表生成，新增条目自动生效） —— */
+    ngu: (function(){
+      var o = {};
+      for (var i = 0; i < NGU_DEFS.length; i++){
+        o[NGU_DEFS[i].id] = { level: 0, progress: 0, alloc: 0, target: 0 };
+      }
+      return o;
+    })(),
+
+    /* —— 魔力 NGU（重生只回收魔力） —— */
+    nguMagic: (function(){
+      var o = {};
+      for (var i = 0; i < NGU_MAGIC_DEFS.length; i++){
+        o[NGU_MAGIC_DEFS[i].id] = { level: 0, progress: 0, alloc: 0, target: 0 };
+      }
+      return o;
+    })(),
+
+    /* —— 西行妖（果实 / 樱之种子） —— */
+    sakura: {
+      seeds: 0,
+      luckPct: 0,       // 幸运之果的永久掉率（百分点）
+      voidMult: 1,      // 虚数之果本轮 Number 倍率（重生重置）
+      fruits: {},       // 每个果实：{ maxTier, maturity, active }
+      autoMode: 'eat',   // 奇迹自动园丁：'eat' 自动食用 / 'seed' 自动转种子
+      fruitMode: {}      // AP「西行妖自动园丁」：每颗果实的预设 'eat' / 'seed'
+    },
+
+    /* —— 物品栏与装备 —— */
+    inventory: {
+      equipped: { head:null, body:null, weapon:null, trinket:null, trinket2:null, trinket3:null },
+      bag: (function(){ var b = []; for (var i = 0; i < BAG_ARRAY_MAX; i++) b.push(null); return b; })(),
+      bagSize: BAG_MIN,     /* 已购买的背包格：16 → 40 */
+      trinketSlots: 1,      /* 已解锁的饰品槽：1 → 3 */
+      selected: null,     // { where:'bag'|'equip', key }
+      autoMerge: true,    // 自动合并新掉落
+      autoBoost: true,    // 自动注入新灵石
+      newDrops: false,    // 背包里有未处理的新掉落（导航黄点）
+      loadouts: [null, null, null],  // 三套换装预设
+      loadoutNames: ['方案 1', '方案 2', '方案 3']   // 配装自定义名称
+    },
+
+    /* —— 自动推进：解锁下一阶时自动分流 —— */
+    trainingAuto: false,
+
+  /* —— 生涯统计 —— */
+    stats: {
+      totalPlaySeconds: 0,
+      totalMonstersKilled: 0,
+      totalFruitsHarvested: 0,
+      totalExpSpent: 0,
+      totalPills: 0
+    },
+
+    /* —— 东方挑战模式 —— */
+    challenge: {
+      active: null,          // { id, target, startedAt, runIndex }
+      done: {},              // id -> 已完成次数
+      savedNumber: 1         // 挑战前备份的 Number
+    },
+
+
+    /* —— 成就：id -> 解锁时间戳 —— */
+    achievements: {},
+
+
+    /* —— 娜兹玲寻宝队（第 128 关解锁）：每台 machine 的 上限等级 / 运行等级 —— */
+    diggers: {
+      exp:   { max: 0, act: 0 },
+      drop:  { max: 0, act: 0 },
+      stats: { max: 0, act: 0 },
+      adv:   { max: 0, act: 0 },
+      engu:  { max: 0, act: 0 },
+      mngu:  { max: 0, act: 0 },
+      wish:  { max: 0, act: 0 },
+      blood: { max: 0, act: 0 }
+    },
+
+    /* —— 寻宝队：缺项补 0，运行等级夹在 [0, 上限]，未解锁时一律停摆 —— */
+    /* —— 套装图鉴：每件装备历史最高等级 —— */
+    collection: {},
+    setBonus: {
+      shrine:false, ice:false, red:false, titan:false, youmu:false, meikai:false,
+      misc:false, sellout:false,
+      zhu:false, eien:false, eternity:false, misc2:false, pit:false,
+      kappa:false, moriya:false, suwako:false, misc3:false,
+      jigoku:false, chireiden:false, misc4:false, koishi:false,
+      myouren:false, senjin:false, misc5:false, nue:false
+    },
+
+    /* —— 界面状态（一并存入存档） —— */
+    ui: {
+      view: 'training',
+      stepIndex: 0,
+      shopTab: 'energy',     // 经验商店分类：energy / magic / faith / adv / misc / special
+      shopQty: 0,            // 自定义购买数量（0 = 未启用）
+      shopSyncAdv: false,    // 力量 / 韧性同步购买
+      shopSyncAtkDef: false, // 土豪攻防同步购买
+      numFmt: 'suffix'       // 数字格式：'suffix' 字母缩写 / 'sci' 科学计数法
+    },
+
+    /* —— 顶部快捷条的自定义按钮（4 个，可改） —— */
+    customInputs: [500, 2000, 10000, 50000],
+    trainSync: false,        // 基础修行「攻防同步」
+    claimedFreeInfoAp: false,   // 「游戏信息 → 作者的话」里的 200 AP 见面礼是否已领
+
+    /* —— 新手引导状态（跨重生与挑战保留，仅硬重置清空） —— */
+    tutorial: {
+      welcomeDismissed: false,     // 首次游玩欢迎卡是否已关掉（老档迁移时自动置 true）
+      checklistDismissed: false,   // 点过 [不再显示] 或 6 步毕业
+      checklistCollapsed: false,   // 折叠清单（只剩顶部一行）
+      checklistManual: false,      // 玩家在设置里主动「重新显示」过（优先于兜底隐藏）
+      seenUnlockTips: {}           // 已读的关键节点横幅 key -> true
+    }
+  };
+}
+
+var gameState = defaultState();
+
+/* 字母缩写表：K / M / B / T / Qa / Qi / Sx / Sp / Oc / No / Dc / Udс … */
+var SUFFIX = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc', 'UDc', 'DDc'];
+
+var SCI_THRESHOLD = 1e15;   // 仅当缩写表用尽时才回退科学计数法
+
+function trimZero(s){
+  return s.indexOf('.') >= 0 ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
+}
+
+/** 数字格式：'suffix' 字母缩写 / 'sci' 科学计数法（设置页可切） */
+function numFmtMode(){
+  var m = gameState && gameState.ui ? gameState.ui.numFmt : 'suffix';
+  return (m === 'sci') ? 'sci' : 'suffix';
+}
+
+function sciStr(v){
+  return v.toExponential(2).toUpperCase();   // 1.23E+15
+}
+
+/** 紧凑数字格式化：整数显示，≥10000 按当前格式缩写（默认 K / M / B / T / Qa…） */
+function fmt(n){
+  /* 溢出/坏值别再显示成 0：'0' 会把人往"攻击力归零"的错误方向带 */
+  if (typeof n !== 'number') return '0';
+  if (n === Infinity) return '∞';
+  if (n === -Infinity) return '-∞';
+  if (isNaN(n)) return 'NaN';
+
+  var v = Math.round(n);
+  var neg = v < 0;
+  v = Math.abs(v);
+  var out;
+
+  if (v < 10000){
+    out = groupInt(v);
+  } else if (numFmtMode() === 'sci'){
+    out = sciStr(v);
+  } else if (v >= Math.pow(1000, SUFFIX.length)){
+    out = sciStr(v);
+  } else {
+    var tier = Math.floor(Math.log10(v) / 3);
+    var scaled = v / Math.pow(1000, tier);
+    if (scaled >= 999.995){
+      tier += 1;
+      scaled = v / Math.pow(1000, tier);
+    }
+    if (tier >= SUFFIX.length){
+      out = sciStr(v);
+    } else {
+      out = scaled.toFixed(2) + SUFFIX[tier];
+    }
+  }
+
+  return (neg ? '-' : '') + out;
+}
+
+/** 三位一组加逗号 */
+function groupInt(n){
+  var s = String(n);
+  var out = '';
+  var c = 0;
+  for (var i = s.length - 1; i >= 0; i--){
+    out = s.charAt(i) + out;
+    c++;
+    if (c % 3 === 0 && i > 0) out = ',' + out;
+  }
+  return out;
+}
+
+/** 速率类数值：整数不带小数点，否则最多两位 */
+function fmtRate(n){
+  if (typeof n !== 'number' || !isFinite(n)) return '0';
+  if (Math.abs(n - Math.round(n)) < 1e-9) return groupInt(Math.round(n));
+  return trimZero(n.toFixed(2));
+}
+
+/** 倍率类数值：小于 1000 固定两位小数 */
+function fmtMult(n){
+  if (typeof n !== 'number' || !isFinite(n)) return '0.00';
+  if (Math.abs(n) < 1000) return n.toFixed(2);
+  return fmt(n);
+}
+
+function timeStr(ts){
+  try {
+    return new Date(ts).toLocaleTimeString('zh-CN', { hour12:false });
+  } catch (e) {
+    var d = new Date(ts);
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2);
+  }
+}
+
+function fullTime(ts){
+  if (!ts) return '—';
+  try {
+    return new Date(ts).toLocaleString('zh-CN', { hour12:false });
+  } catch (e) {
+    return new Date(ts).toString();
+  }
+}
+
+function durStr(sec){
+  sec = Math.max(0, Math.floor(sec));
+  var h = Math.floor(sec / 3600);
+  var m = Math.floor((sec % 3600) / 60);
+  var s = sec % 60;
+  if (h > 0) return h + ' 小时 ' + ('0' + m).slice(-2) + ' 分';
+  if (m > 0) return m + ' 分 ' + ('0' + s).slice(-2) + ' 秒';
+  return s + ' 秒';
+}
+
+function E(id){ return document.getElementById(id); }
+
+/* 只在数值真正变化时写 DOM，避免每帧重排 */
+function setText(node, value){
+  if (!node) return;
+  if (node.__v === value) return;
+  node.__v = value;
+  node.textContent = value;
+}
+
+function setWidth(node, pct){
+  if (!node) return;
+  var w = (isFinite(pct) ? Math.max(0, Math.min(100, pct)) : 0);
+  var s = w.toFixed(2) + '%';
+  if (node.__w === s) return;
+  node.__w = s;
+  node.style.width = s;
+}
+
+/* 提示条：最多同时 2 条；同文案只刷新倒计时，不重复生成 */
+var TOAST_MAX = 2;
+
+function toast(msg){
+  var host = E('toasts');
+  if (!host) return;
+
+  var text = String(msg);
+  var list = host.querySelectorAll('.toast');
+
+  /* 已有完全相同的文案 → 刷新它的倒计时，不重复生成 */
+  for (var i = 0; i < list.length; i++){
+    if (list[i].dataset.msg === text){
+      startToast(list[i]);
+      return;
+    }
+  }
+
+  /* 超过上限：先撤掉最旧的一条 */
+  while (host.children.length >= TOAST_MAX){
+    clearToastTimers(host.firstChild);
+    host.removeChild(host.firstChild);
+  }
+
+  var n = document.createElement('div');
+  n.className = 'toast';
+  n.dataset.msg = text;
+  n.textContent = text;
+  host.appendChild(n);
+  startToast(n);
+}
+
+function startToast(n){
+  n.classList.remove('out');
+  clearToastTimers(n);
+  n.__tOut = setTimeout(function(){ n.classList.add('out'); }, 1500);
+  n.__tKill = setTimeout(function(){
+    if (n.parentNode) n.parentNode.removeChild(n);
+  }, 1950);
+}
+
+function clearToastTimers(n){
+  if (!n) return;
+  if (n.__tOut) clearTimeout(n.__tOut);
+  if (n.__tKill) clearTimeout(n.__tKill);
+}
+
+/** 秒数 -> mm:ss（超过 99 分钟直接显示分钟数） */
+function mmss(sec){
+  sec = Math.max(0, Math.floor(sec || 0));
+  var m = Math.floor(sec / 60);
+  var s = sec % 60;
+  return (m < 10 ? '0' + m : String(m)) + ':' + ('0' + s).slice(-2);
+}
+
+/* ---------- 统计格式化 ---------- */
+function durHMS(sec){
+  sec = Math.max(0, Math.floor(sec || 0));
+  var h = Math.floor(sec / 3600);
+  var m = Math.floor((sec % 3600) / 60);
+  var s = sec % 60;
+  return h + 'h ' + m + 'm ' + s + 's';
+}
+
+function b64encode(str){
+  var bytes = new TextEncoder().encode(str);
+  var bin = '';
+  var chunk = 0x8000;
+  for (var i = 0; i < bytes.length; i += chunk){
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+function b64decode(b64){
+  var bin = atob(b64);
+  var bytes = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+function encodeSave(state){
+  return b64encode(JSON.stringify(state, function(key, value){
+    if (typeof value === 'number' && !Number.isFinite(value)) throw new Error('存档包含非有限数值：' + key);
+    return value;
+  }));
+}
+
+function decodeSave(text){
+  return JSON.parse(b64decode(text));
+}
+
+function numOr(v, fallback){
+  return (typeof v === 'number' && isFinite(v)) ? v : fallback;
+}
+
+/**
+ * 旧档显式迁移钩子：在 sanitize 之前把历史字段变换成当前结构。
+ * 当前 v0.3~v0.6 的差异全是"新增字段"，靠 sanitize 的白名单重建补默认值即可，
+ * 所以这里不做任何变换；未来若出现"换算"型变更（单位缩比 / 公式改版 / 字段改名
+ * 且旧值需要保留），按 fromVersion 分支处理，再交给 sanitize 重建结构。
+ */
+function migrateState(raw, fromVersion){
+  if (!raw || typeof raw !== 'object') return raw;
+  return raw;
+}
+
+/** 把任意来源的数据规整成合法存档，缺字段自动补默认值 */
+function sanitize(raw){
+  var s = defaultState();
+  if (!raw || typeof raw !== 'object') return s;
+
+  /* —— 版本门禁 ——
+     记录来源版本；比当前新时只提示、按已知字段尽力兼容（未知字段会被丢弃）。
+     比当前旧时走 migrateState 做显式迁移，迁移完再按当前结构重建。 */
+  var rawVer = Math.floor(numOr(raw.version, 1));
+  if (!(rawVer >= 1)) rawVer = 1;
+  s.meta.saveVersion = rawVer;
+  raw = migrateState(raw, rawVer);
+
+  s.createdAt = numOr(raw.createdAt, s.createdAt);
+
+  if (raw.meta && typeof raw.meta === 'object'){
+    s.meta.lastSave = numOr(raw.meta.lastSave, 0);
+    s.meta.lastSaveTime = numOr(raw.meta.lastSaveTime, s.meta.lastSave);
+    s.meta.autoSavedAt = numOr(raw.meta.autoSavedAt, 0);
+    s.meta.playTime = Math.max(0, numOr(raw.meta.playTime, 0));
+  }
+
+  if (raw.energy && typeof raw.energy === 'object'){
+    var e = raw.energy;
+    s.energy.cap = Math.max(1, numOr(e.cap, 100));
+    s.energy.power = Math.max(0, numOr(e.power, 1));
+    s.energy.bars = Math.max(0, numOr(e.bars, 5));
+    s.energy.current = Math.min(s.energy.cap, Math.max(0, numOr(e.current, s.energy.cap)));
+    s.energy.idle = Math.min(s.energy.current, Math.max(0, numOr(e.idle, s.energy.current)));
+  }
+
+  s.trainingCostReduction = Math.max(0.0001, numOr(raw.trainingCostReduction, 1));
+
+  if (raw.training && typeof raw.training === 'object'){
+    for (var i = 0; i < ALL_IDS.length; i++){
+      var id = ALL_IDS[i];
+      var src = raw.training[id];
+      if (!src || typeof src !== 'object') continue;
+      s.training[id].level = Math.max(0, Math.floor(numOr(src.level, 0)));
+      s.training[id].progress = Math.max(0, numOr(src.progress, 0));
+      s.training[id].alloc = Math.max(0, Math.floor(numOr(src.alloc, 0)));
+      s.training[id].capReduction = Math.max(0.0001, Math.min(1, numOr(src.capReduction, 1)));
+    }
+  }
+
+  /* —— 第二轮：异变推图 —— */
+  if (raw.incursion && typeof raw.incursion === 'object'){
+    var inc = raw.incursion;
+    var legacyBest = clampInt(numOr(inc.bestStage, 0), 0, BOSS_COUNT);
+
+    s.incursion.stage = clampInt(numOr(inc.stage, 1), 1, BOSS_COUNT);
+    s.incursion.bestStageThisRebirth = clampInt(numOr(inc.bestStageThisRebirth, legacyBest), 0, BOSS_COUNT);
+    s.incursion.bestStageEver = clampInt(numOr(inc.bestStageEver, legacyBest), 0, BOSS_COUNT);
+    s.incursion.cleared = (inc.cleared === true);
+    s.incursion.numberMult = Math.max(1, numOr(inc.numberMult, 1));
+    s.incursion.killsEver = sanitizeKillMap(inc.killsEver);
+    s.incursion.killsThisRebirth = sanitizeKillMap(inc.killsThisRebirth);
+    s.incursion.log = sanitizeLog(inc.log);
+    s.incursion.rebirthUnlocked = (inc.rebirthUnlocked === true) || s.incursion.bestStageEver >= REBIRTH_UNLOCK_STAGE;
+  }
+  s.incursion.unlocked = true;
+
+  /* —— 第二轮：战斗运行态（读档后一律不处于战斗中） —— */
+  if (raw.combat && typeof raw.combat === 'object'){
+    var cb = raw.combat;
+    s.combat.auto = (cb.auto === true);
+    s.combat.playerHp = Math.max(0, numOr(cb.playerHp, 100));
+    s.combat.bossStage = clampInt(numOr(cb.bossStage, s.incursion.stage), 1, BOSS_COUNT);
+    s.combat.bossHp = Math.max(0, numOr(cb.bossHp, bossMaxHp(s.combat.bossStage)));
+    s.combat.taunt = clampInt(numOr(cb.taunt, 0), 0, 1);
+  }
+  s.combat.fighting = false;
+  s.combat.atkAcc = 0;
+  s.combat.bossStage = s.incursion.stage;
+  if (!(s.combat.bossHp > 0)) s.combat.bossHp = bossMaxHp(s.incursion.stage);
+
+  /* —— 第二轮：异变轮回 —— */
+  if (raw.rebirth && typeof raw.rebirth === 'object'){
+    var rb = raw.rebirth;
+    s.rebirth.count = Math.max(0, Math.floor(numOr(rb.count, 0)));
+    s.rebirth.points = Math.max(0, numOr(rb.points, 0));
+    s.rebirth.elapsed = Math.max(0, numOr(rb.elapsed, 0));
+    /* 旧档用 numberBonus，新档用 number */
+    s.rebirth.number = Math.max(1, numOr(rb.number, numOr(rb.numberBonus, 1)));
+  }
+  s.rebirth.unlocked = s.incursion.rebirthUnlocked;
+
+  /* —— 第二轮：经验与经验商店（统一上限，防止溢出值以 Infinity/null 写回存档） —— */
+  if (raw.exp && typeof raw.exp === 'object'){
+    s.exp.current = clampNum(numOr(raw.exp.current, 0), NUM_MAX);
+    s.exp.total = clampNum(Math.max(s.exp.current, numOr(raw.exp.total, s.exp.current)), NUM_MAX);
+  } else if (typeof raw.exp === 'number' && isFinite(raw.exp)){
+    s.exp.current = clampNum(raw.exp, NUM_MAX);
+    s.exp.total = s.exp.current;
+  }
+
+  /* —— 信仰 / 守矢奇迹 / 隙间微调 —— */
+  var faithSrc = (raw.faith && typeof raw.faith === 'object') ? raw.faith : {};
+  s.faith.cap = Math.max(1, numOr(faithSrc.cap, 50));
+  s.faith.current = Math.min(s.faith.cap, Math.max(0, numOr(faithSrc.current, 0)));
+  s.faith.power = Math.max(0, numOr(faithSrc.power, 1));
+  s.faith.bars = Math.max(0, numOr(faithSrc.bars, 2));
+  s.faith.idle = 0;
+
+  var wishSrc = (raw.wish && typeof raw.wish === 'object') ? raw.wish : {};
+  s.wish = { active:{}, lv:{}, prog:{}, eAlloc:0, mAlloc:0, fAlloc:0 };
+  for (var wsi = 0; wsi < WISH_DEFS.length; wsi++){
+    var wdef = WISH_DEFS[wsi];
+    var wl = Math.floor(numOr((wishSrc.lv || {})[wdef.id], 0));
+    s.wish.lv[wdef.id] = Math.max(0, Math.min(wdef.maxLv, isFinite(wl) ? wl : 0));
+    s.wish.prog[wdef.id] = Math.max(0, numOr((wishSrc.prog || {})[wdef.id], 0));
+    s.wish.active[wdef.id] = !!((wishSrc.active || {})[wdef.id]);
+    if (s.wish.lv[wdef.id] >= wdef.maxLv) s.wish.active[wdef.id] = false;
+  }
+
+  var hackSrc = (raw.hack && typeof raw.hack === 'object') ? raw.hack : {};
+  s.hack = { lv:{}, prog:{}, alloc:{}, milestoneMode: (hackSrc.milestoneMode === true) };
+  s.wish.eAlloc = Math.max(0, Math.floor(numOr(wishSrc.eAlloc, 0)));
+  s.wish.mAlloc = Math.max(0, Math.floor(numOr(wishSrc.mAlloc, 0)));
+  s.wish.fAlloc = Math.max(0, Math.floor(numOr(wishSrc.fAlloc, 0)));
+  for (var hsi = 0; hsi < HACK_DEFS.length; hsi++){
+    var hdef = HACK_DEFS[hsi];
+    var hl = Math.floor(numOr((hackSrc.lv || {})[hdef.id], 0));
+    /* 等级上限收口：Lv.100000 这类溢出档会让 hackMul 的幂运算变成 Infinity */
+    s.hack.lv[hdef.id] = clampInt(hl, 0, HACK_MAX_LEVEL);
+    s.hack.prog[hdef.id] = clampNum(numOr((hackSrc.prog || {})[hdef.id], 0), NUM_MAX);
+    var halloc = Math.floor(numOr((hackSrc.alloc || {})[hdef.id], 0));
+    s.hack.alloc[hdef.id] = clampInt(halloc, 0, HACK_MAX_LEVEL);
+  }
+
+  /* —— 圈钱小店（AP） —— */
+  var sellSrc = (raw.sellout && typeof raw.sellout === 'object') ? raw.sellout : {};
+  s.sellout.ap = Math.max(0, Math.floor(numOr(sellSrc.ap, 0)));
+  s.sellout.spinDate = (typeof sellSrc.spinDate === 'string') ? sellSrc.spinDate.slice(0, 10) : '';
+  s.sellout.streak = clampInt(numOr(sellSrc.streak, 0), 0, 9999);
+  s.sellout.fakePaid = (sellSrc.fakePaid === true);
+  s.sellout.bought = {};
+  var sbSrc = (sellSrc.bought && typeof sellSrc.bought === 'object') ? sellSrc.bought : {};
+  for (var pi = 0; pi < SELLOUT_PERKS.length; pi++){
+    var pdef = SELLOUT_PERKS[pi];
+    var pn = Math.floor(numOr(sbSrc[pdef.id], 0));
+    if (!isFinite(pn)) pn = 0;
+    s.sellout.bought[pdef.id] = Math.max(0, Math.min(pdef.limit, pn));
+  }
+
+  /* —— 咲夜怀表 / 博丽赛钱箱 —— */
+  var moSrc = (raw.money && typeof raw.money === 'object') ? raw.money : {};
+  s.money = {
+    current: Math.max(0, numOr(moSrc.current, 0)),
+    speedLv: clampInt(numOr(moSrc.speedLv, 0), 0, 999999),
+    speedProg: Math.max(0, numOr(moSrc.speedProg, 0)),
+    speedAlloc: Math.max(0, Math.floor(numOr(moSrc.speedAlloc, 0))),
+    multLv: clampInt(numOr(moSrc.multLv, 0), 0, 999999),
+    multProg: Math.max(0, numOr(moSrc.multProg, 0)),
+    multAlloc: Math.max(0, Math.floor(numOr(moSrc.multAlloc, 0))),
+    pitCd: Math.max(0, numOr(moSrc.pitCd, 0)),
+    pitThrows: Math.max(0, Math.floor(numOr(moSrc.pitThrows, 0))),
+    pitBestTier: clampInt(numOr(moSrc.pitBestTier, 0), 0, 9),
+    pitLooted: (moSrc.pitLooted === true)
+  };
+
+  if (raw.expShop && typeof raw.expShop === 'object'){
+    var pur = raw.expShop.purchased;
+    if (pur && typeof pur === 'object'){
+      for (var k in pur){
+        if (!Object.prototype.hasOwnProperty.call(pur, k)) continue;
+        if (typeof pur[k] !== 'number' || !isFinite(pur[k])) continue;
+        s.expShop.purchased[k] = Math.max(0, Math.floor(pur[k]));
+      }
+    }
+    s.expShop.wealthAtk = Math.max(0, Math.floor(numOr(raw.expShop.wealthAtk, 0)));
+    s.expShop.wealthDef = Math.max(0, Math.floor(numOr(raw.expShop.wealthDef, 0)));
+  }
+
+  /* —— 第三轮：幻想乡冒险 —— */
+  var adv = (raw.adventure && typeof raw.adventure === 'object') ? raw.adventure : {};
+  var advBase = (adv.base && typeof adv.base === 'object') ? adv.base : {};
+  s.adventure.base.power     = Math.max(1, numOr(advBase.power, 10));
+  s.adventure.base.toughness = Math.max(1, numOr(advBase.toughness, 10));
+  s.adventure.base.maxHp     = Math.max(1, numOr(advBase.maxHp, 100));
+  s.adventure.base.regen     = Math.max(0, numOr(advBase.regen, 2));
+  s.adventure.zone           = clampInt(numOr(adv.zone, 0), 0, ZONES.length - 1);
+  s.adventure.lastZone       = clampInt(numOr(adv.lastZone, 1), 0, ZONES.length - 1);
+  s.adventure.hp             = Math.max(0, numOr(adv.hp, s.adventure.base.maxHp));
+  s.adventure.idle           = (adv.idle !== false);
+  s.adventure.autoReturn     = (adv.autoReturn !== false);
+  s.adventure.monster        = sanitizeMonster(adv.monster);
+  s.adventure.respawn        = Math.max(0, numOr(adv.respawn, 0));
+  s.adventure.atkCd          = 0;
+  s.adventure.monsterAtkCd   = 0;
+  s.adventure.guardTimer     = 0;
+  s.adventure.charge         = 0;
+  s.adventure.cd = {};
+  for (var ski = 0; ski < ADV_SKILLS.length; ski++) s.adventure.cd[ADV_SKILLS[ski].id] = 0;
+  s.adventure.log            = sanitizeLog(adv.log);
+
+  /* —— 泰坦状态（1 号魔理沙 / 2 号幽幽子，旧档 titan 迁移到 marisa） —— */
+  var titansSrc = (adv.titans && typeof adv.titans === 'object') ? adv.titans : {};
+  var legacyTitan = (adv.titan && typeof adv.titan === 'object') ? adv.titan : null;
+  s.adventure.titans = {};
+  for (var tt = 0; tt < TITANS.length; tt++){
+    var tdefS = TITANS[tt];
+    var srcT = (titansSrc[tdefS.id] && typeof titansSrc[tdefS.id] === 'object')
+      ? titansSrc[tdefS.id]
+      : (legacyTitan && tdefS.id === 'marisa' ? legacyTitan : {});
+    s.adventure.titans[tdefS.id] = {
+      kills: clampInt(numOr(srcT.kills, 0), 0, 999999),
+      cooldown: Math.max(0, numOr(srcT.cooldown, 0)),
+      autoKill: (srcT.autoKill === true)
+    };
+  }
+
+  s.adventure.unlocked       = (adv.unlocked === true) || s.incursion.bestStageEver >= 10;
+
+  /* 地图解锁校验（用本地快照，避免依赖尚未赋值的全局 gameState） */
+  var zDef = ZONES[s.adventure.zone];
+  if (zDef && s.incursion.bestStageEver < (zDef.unlockStage || 0)) s.adventure.zone = 0;
+  if (ZONES[s.adventure.zone] && ZONES[s.adventure.zone].safe) s.adventure.monster = null;
+
+  /* —— 第四轮：永久 NGU —— */
+  var nguSrc = (raw.ngu && typeof raw.ngu === 'object') ? raw.ngu : {};
+  s.ngu = {};
+  for (var ni = 0; ni < NGU_DEFS.length; ni++){
+    var nid = NGU_DEFS[ni].id;
+    var nt = (nguSrc[nid] && typeof nguSrc[nid] === 'object') ? nguSrc[nid] : {};
+    s.ngu[nid] = {
+      level: clampInt(numOr(nt.level, 0), 0, 999999),
+      progress: Math.max(0, numOr(nt.progress, 0)),
+      alloc: Math.max(0, Math.floor(numOr(nt.alloc, 0))),
+      target: clampInt(numOr(nt.target, 0), 0, 999999)
+    };
+  }
+
+  /* —— 魔力 NGU —— */
+  var nguMSrc = (raw.nguMagic && typeof raw.nguMagic === 'object') ? raw.nguMagic : {};
+  s.nguMagic = {};
+  for (var nmi = 0; nmi < NGU_MAGIC_DEFS.length; nmi++){
+    var nmid = NGU_MAGIC_DEFS[nmi].id;
+    var nmt = (nguMSrc[nmid] && typeof nguMSrc[nmid] === 'object') ? nguMSrc[nmid] : {};
+    s.nguMagic[nmid] = {
+      level: clampInt(numOr(nmt.level, 0), 0, 999999),
+      progress: Math.max(0, numOr(nmt.progress, 0)),
+      alloc: Math.max(0, Math.floor(numOr(nmt.alloc, 0))),
+      target: clampInt(numOr(nmt.target, 0), 0, 999999)
+    };
+  }
+
+
+  /* —— 西行妖 —— */
+  var sakSrc = (raw.sakura && typeof raw.sakura === 'object') ? raw.sakura : {};
+  var sakFruitSrc = (sakSrc.fruits && typeof sakSrc.fruits === 'object') ? sakSrc.fruits : {};
+  s.sakura.seeds = Math.max(0, Math.floor(numOr(sakSrc.seeds, 0)));
+  s.sakura.autoMode = (sakSrc.autoMode === 'seed') ? 'seed' : 'eat';
+  s.sakura.fruitMode = {};
+  var fmSrc = (sakSrc.fruitMode && typeof sakSrc.fruitMode === 'object') ? sakSrc.fruitMode : {};
+  for (var fmi = 0; fmi < SAKURA_FRUITS.length; fmi++){
+    var fmid = SAKURA_FRUITS[fmi].id;
+    if (fmSrc[fmid] === 'seed' || fmSrc[fmid] === 'eat') s.sakura.fruitMode[fmid] = fmSrc[fmid];
+  }
+  s.sakura.luckPct = Math.max(0, numOr(sakSrc.luckPct, 0));
+  s.sakura.voidMult = Math.max(1, numOr(sakSrc.voidMult, 1));
+  s.sakura.fruits = {};
+  for (var sfi = 0; sfi < SAKURA_FRUITS.length; sfi++){
+    var sfdef = SAKURA_FRUITS[sfi];
+    var sfs = (sakFruitSrc[sfdef.id] && typeof sakFruitSrc[sfdef.id] === 'object') ? sakFruitSrc[sfdef.id] : {};
+    var sMax = clampInt(numOr(sfs.maxTier, 1), 1, SAKURA_MAX_TIER);
+    s.sakura.fruits[sfdef.id] = {
+      maxTier: sMax,
+      maturity: Math.min(sMax, Math.max(0, numOr(sfs.maturity, 0))),
+      active: (sfs.active !== false)
+    };
+  }
+
+
+  /* —— 第五轮：魔力 —— */
+  if (raw.magic && typeof raw.magic === 'object'){
+    var mg = raw.magic;
+    s.magic.cap = Math.max(1, numOr(mg.cap, 100));
+    s.magic.power = Math.max(0, numOr(mg.power, 1));
+    s.magic.bars = Math.max(0, numOr(mg.bars, 5));
+    s.magic.current = Math.min(s.magic.cap, Math.max(0, numOr(mg.current, 0)));
+  }
+
+  /* —— 第五轮：红雾仪式 —— */
+  var bloodSrc = (raw.blood && typeof raw.blood === 'object') ? raw.blood : {};
+  s.blood.total = Math.max(0, numOr(bloodSrc.total, 0));
+  s.blood.ever = Math.max(s.blood.total, numOr(bloodSrc.ever, s.blood.total));
+  s.blood.numberMult = Math.max(1, numOr(bloodSrc.numberMult, 1));
+  s.blood.dropBonus = clampInt(numOr(bloodSrc.dropBonus, 0), 0, 100);
+  s.blood.pillCd = Math.max(0, numOr(bloodSrc.pillCd, 0));
+
+  /* 红雾科技树（重生永久保留） */
+  var perkSrc = (bloodSrc.perks && typeof bloodSrc.perks === 'object') ? bloodSrc.perks : {};
+  s.blood.perks = {};
+  for (var pi = 0; pi < BLOOD_PERKS.length; pi++){
+    var pdef = BLOOD_PERKS[pi];
+    s.blood.perks[pdef.id] = clampInt(numOr(perkSrc[pdef.id], 0), 0, pdef.maxLv);
+  }
+
+  var ritualSrc = (bloodSrc.rituals && typeof bloodSrc.rituals === 'object') ? bloodSrc.rituals : {};
+  for (var ri = 0; ri < BLOOD_RITUALS.length; ri++){
+    var rid = BLOOD_RITUALS[ri].id;
+    var rr = (ritualSrc[rid] && typeof ritualSrc[rid] === 'object') ? ritualSrc[rid] : {};
+    s.blood.rituals[rid] = {
+      level: clampInt(numOr(rr.level, 0), 0, 999999),
+      progress: Math.max(0, numOr(rr.progress, 0)),
+      alloc: Math.max(0, Math.floor(numOr(rr.alloc, 0)))
+    };
+  }
+
+  /* 未解锁时清空魔力分配 */
+  if (s.incursion.bestStageEver < MAGIC_UNLOCK_STAGE){
+    for (var rj in s.blood.rituals) s.blood.rituals[rj].alloc = 0;
+    for (var nj in s.nguMagic) s.nguMagic[nj].alloc = 0;
+    s.magic.current = 0;
+    s.magic.idle = 0;
+  }
+
+  /* —— 第三轮：物品栏与图鉴 —— */
+  var inv = (raw.inventory && typeof raw.inventory === 'object') ? raw.inventory : {};
+  var eqSrc = (inv.equipped && typeof inv.equipped === 'object') ? inv.equipped : {};
+
+  /* 背包：新档 16 格；旧档没有 bagSize 时按旧数组长度保留（24 格不缩小） */
+  var rawBag = Array.isArray(inv.bag) ? inv.bag : [];
+  var rawSellPre = (raw.sellout && typeof raw.sellout === 'object') ? raw.sellout : {};
+  var rawPocket = Math.floor(numOr((rawSellPre.bought || {}).pocket, 0));
+  rawPocket = Math.max(0, Math.min(2, isFinite(rawPocket) ? rawPocket : 0));
+  var capMax = BAG_MAX + rawPocket * 4;
+  var capRaw = (typeof inv.bagSize === 'number' && isFinite(inv.bagSize)) ? inv.bagSize : rawBag.length;
+  s.inventory.bagSize = clampInt(numOr(capRaw, BAG_MIN), BAG_MIN, capMax);
+
+  var trRaw = (typeof inv.trinketSlots === 'number' && isFinite(inv.trinketSlots)) ? inv.trinketSlots : 1;
+  s.inventory.trinketSlots = clampInt(numOr(trRaw, 1), 1, TRINKET_MAX);
+  var trIds = trinketIdsFor(s.inventory.trinketSlots);
+
+  for (var si = 0; si < EQUIP_SLOT_IDS.length; si++){
+    var slotId = EQUIP_SLOT_IDS[si];
+    var it = sanitizeItem(eqSrc[slotId]);
+    /* 强化石只能待在背包：装备槽里出现就丢弃（否则 it.id 为空，查表会崩） */
+    if (it && it.kind === 'stone') it = null;
+    if (it){
+      var eqDef = itemDefOf(it.id);
+      if (!eqDef || eqDef.slot !== slotBase(slotId)) it = null;
+    }
+    s.inventory.equipped[slotId] = it;
+  }
+
+  s.inventory.bag = [];
+  for (var bi = 0; bi < BAG_ARRAY_MAX; bi++){
+    s.inventory.bag.push(sanitizeItem(rawBag[bi]));
+  }
+
+  /* 旧档容量之外的散件（理论不该有）：先塞回容量内的空位，塞不下就留在原位
+     （数据不丢，只是暂时落在可见格之外），能在容量内抬高时再把 bagSize 抬上去。 */
+  for (var bo = s.inventory.bagSize; bo < BAG_ARRAY_MAX; bo++){
+    if (!s.inventory.bag[bo]) continue;
+    var movedToFree = false;
+    for (var bsl = 0; bsl < s.inventory.bagSize; bsl++){
+      if (!s.inventory.bag[bsl]){
+        s.inventory.bag[bsl] = s.inventory.bag[bo];
+        s.inventory.bag[bo] = null;
+        movedToFree = true;
+        break;
+      }
+    }
+    if (!movedToFree && bo < capMax) s.inventory.bagSize = bo + 1;
+  }
+
+  /* 饰品槽没解锁却穿着饰品：先收回背包，实在放不下才丢弃 */
+  for (var tsi = 2; tsi <= TRINKET_MAX; tsi++){
+    var tSlot = 'trinket' + tsi;
+    if (trIds.indexOf(tSlot) >= 0) continue;
+    if (!s.inventory.equipped[tSlot]) continue;
+    var stray = s.inventory.equipped[tSlot];
+    s.inventory.equipped[tSlot] = null;
+    for (var bf = 0; bf < s.inventory.bagSize; bf++){
+      if (!s.inventory.bag[bf]){ s.inventory.bag[bf] = stray; break; }
+    }
+  }
+  s.inventory.autoMerge = (inv.autoMerge !== false);
+  s.inventory.autoBoost = (inv.autoBoost !== false);
+  s.inventory.selected = null;
+
+  /* 旧档里散落的灵石：加载时自动合并堆叠 */
+  mergeStoneStacksInBag(s.inventory.bag);
+  s.inventory.newDrops = false;
+
+  /* 换装预设：只保留仍能对应到装备图鉴的槽位 */
+  s.inventory.loadouts = [null, null, null];
+  var loSrc = Array.isArray(inv.loadouts) ? inv.loadouts : [];
+  for (var li = 0; li < 3; li++){
+    var rawLo = loSrc[li];
+    if (!rawLo || typeof rawLo !== 'object') continue;
+
+    var snapLo = { head:null, body:null, weapon:null, trinket:null, trinket2:null, trinket3:null };
+    var anyLo = false;
+
+    for (var lsi = 0; lsi < EQUIP_SLOT_IDS.length; lsi++){
+      var lslot = EQUIP_SLOT_IDS[lsi];
+      var ri = rawLo[lslot];
+      if (!ri || typeof ri !== 'object') continue;
+      var loDef = itemDefOf(ri.id);
+      if (!loDef) continue;
+      if (loDef.slot !== slotBase(lslot)) continue;
+      snapLo[lslot] = {
+        id: ri.id,
+        level: clampInt(numOr(ri.level, 0), 0, EQUIP_MAX_LEVEL),
+        boostPower: Math.max(0, Math.floor(numOr(ri.boostPower, 0))),
+        boostToughness: Math.max(0, Math.floor(numOr(ri.boostToughness, 0)))
+      };
+      anyLo = true;
+    }
+    if (anyLo) s.inventory.loadouts[li] = snapLo;
+  }
+
+  /* 配装自定义名称：缺省补「方案 N」，非法值也回退 */
+  s.inventory.loadoutNames = ['方案 1', '方案 2', '方案 3'];
+  var lnSrc = Array.isArray(inv.loadoutNames) ? inv.loadoutNames : [];
+  for (var lni = 0; lni < 3; lni++){
+    var nn = lnSrc[lni];
+    if (typeof nn === 'string' && nn.trim().length){
+      s.inventory.loadoutNames[lni] = nn.trim().slice(0, 12);
+    }
+  }
+
+  /* —— 寻宝队：缺项补 0，运行等级夹在 [0, 上限] —— */
+  var diggersSrc = raw.diggers && typeof raw.diggers === 'object' ? raw.diggers : {};
+  s.diggers = {};
+  for (var dgi = 0; dgi < DIGGER_DEFS.length; dgi++){
+    var dgid = DIGGER_DEFS[dgi].id;
+    var dsrc = diggersSrc[dgid] || {};
+    s.diggers[dgid] = {
+      max: clampInt(numOr(dsrc.max, 0), 0, DIGGER_MAX_LEVEL),
+      act: Math.max(0, Math.floor(numOr(dsrc.act, 0)))
+    };
+    if (s.diggers[dgid].act > s.diggers[dgid].max) s.diggers[dgid].act = s.diggers[dgid].max;
+  }
+  var diggerSlots = s.incursion.bestStageEver >= DIGGER_UNLOCK_STAGE ? diggerSlotsMax(s) : 0;
+  for (var dgj = 0; dgj < DIGGER_DEFS.length; dgj++){
+    var machine = s.diggers[DIGGER_DEFS[dgj].id];
+    if (machine.act <= 0) continue;
+    if (diggerSlots > 0) diggerSlots--;
+    else machine.act = 0;
+  }
+
+  s.collection = {};
+  if (raw.collection && typeof raw.collection === 'object'){
+    for (var ck in raw.collection){
+      if (!Object.prototype.hasOwnProperty.call(raw.collection, ck)) continue;
+      if (!itemDefOf(ck)) continue;
+      s.collection[ck] = clampInt(numOr(raw.collection[ck], 0), 0, EQUIP_MAX_LEVEL);
+    }
+  }
+
+  /* —— 东方挑战模式 —— */
+  var chSrc = (raw.challenge && typeof raw.challenge === 'object') ? raw.challenge : {};
+  s.challenge.active = null;                 // 读档不恢复挑战状态，避免卡死
+  /* 挑战会把 rebirth.number 压回 1，原值存在 savedNumber：
+     中途退出/刷新时必须还原，否则那份倍率永久蒸发。 */
+  var savedNum = Math.max(0, numOr(chSrc.savedNumber, 0));
+  s.challenge.savedNumber = savedNum > 0 ? savedNum : 1;
+  if (savedNum > 0 && savedNum > s.rebirth.number) s.rebirth.number = savedNum;
+  s.challenge.done = {};
+  for (var ci = 0; ci < CHALLENGES.length; ci++){
+    var cid = CHALLENGES[ci].id;
+    s.challenge.done[cid] = clampInt(numOr((chSrc.done || {})[cid], 0), 0, CHALLENGES[ci].runMax);
+  }
+
+  s.trainingAuto = (raw.trainingAuto === true);
+  s.trainSync    = (raw.trainSync === true);
+  s.claimedFreeInfoAp = (raw.claimedFreeInfoAp === true);
+
+  /* —— 顶部快捷条自定义按钮（4 个正整数） —— */
+  var ciSrc = Array.isArray(raw.customInputs) ? raw.customInputs : null;
+  s.customInputs = [];
+  for (var cii = 0; cii < 4; cii++){
+    var dv = ciSrc ? Math.floor(numOr(ciSrc[cii], DEFAULT_CUSTOM_INPUTS[cii])) : DEFAULT_CUSTOM_INPUTS[cii];
+    s.customInputs.push(clampInt(dv, 1, 1e15));
+  }
+
+  /* —— 生涯统计 —— */
+  var statSrc = (raw.stats && typeof raw.stats === 'object') ? raw.stats : {};
+  s.stats.totalPlaySeconds = Math.max(0, numOr(statSrc.totalPlaySeconds, 0));
+  s.stats.totalMonstersKilled = Math.max(0, Math.floor(numOr(statSrc.totalMonstersKilled, 0)));
+  s.stats.totalFruitsHarvested = Math.max(0, Math.floor(numOr(statSrc.totalFruitsHarvested, 0)));
+  s.stats.totalExpSpent = Math.max(0, Math.floor(numOr(statSrc.totalExpSpent, 0)));
+  s.stats.totalPills = Math.max(0, Math.floor(numOr(statSrc.totalPills, 0)));
+
+  /* —— 成就 —— */
+  s.achievements = {};
+  if (raw.achievements && typeof raw.achievements === 'object'){
+    for (var ai = 0; ai < ACHIEVEMENTS.length; ai++){
+      var aid = ACHIEVEMENTS[ai].id;
+      if (raw.achievements[aid]) s.achievements[aid] = Math.max(0, numOr(raw.achievements[aid], 1));
+    }
+  }
+
+  s.setBonus = {
+    shrine:false, ice:false, red:false, titan:false, youmu:false, meikai:false,
+    misc:false, sellout:false,
+    zhu:false, eien:false, eternity:false, misc2:false, pit:false,
+    kappa:false, moriya:false, suwako:false, misc3:false,
+    jigoku:false, chireiden:false, misc4:false, koishi:false,
+    myouren:false, senjin:false, misc5:false, nue:false
+  };
+  if (raw.setBonus && typeof raw.setBonus === 'object'){
+    for (var sk in s.setBonus){
+      if (raw.setBonus[sk] === true) s.setBonus[sk] = true;
+    }
+  }
+  /* 图鉴已满但标记丢失时补回 */
+  for (var setKey in EQUIP_SETS){
+    if (s.setBonus[setKey]) continue;
+    var setItems = EQUIP_SETS[setKey].items;
+    var full = true;
+    for (var sx = 0; sx < setItems.length; sx++){
+      if ((s.collection[setItems[sx].id] || 0) < EQUIP_MAX_LEVEL){ full = false; break; }
+    }
+    if (full) s.setBonus[setKey] = true;
+  }
+
+  if (raw.ui && typeof raw.ui === 'object'){
+    if (VIEW_IDS.indexOf(raw.ui.view) >= 0 || raw.ui.view === 'achievements' || raw.ui.view === 'settings'){
+      s.ui.view = raw.ui.view;
+      /* 旧档：成就 / 设置 已经并进游戏信息 */
+      if (raw.ui.view === 'achievements') s.ui.view = 'info';
+      if (raw.ui.view === 'settings') s.ui.view = 'info';
+    }
+    s.ui.stepIndex = clampInt(numOr(raw.ui.stepIndex, 0), 0, STEP_MODES.length - 1);
+    var tabOk = ['energy', 'magic', 'faith', 'adv', 'misc', 'special'];
+    s.ui.shopTab = (tabOk.indexOf(raw.ui.shopTab) >= 0) ? raw.ui.shopTab : 'energy';
+    s.ui.shopQty = clampInt(numOr(raw.ui.shopQty, 0), 0, SHOP_BATCH_LIMIT);
+    s.ui.shopSyncAdv = (raw.ui.shopSyncAdv === true);
+    s.ui.shopSyncAtkDef = (raw.ui.shopSyncAtkDef === true);
+    s.ui.numFmt = (raw.ui.numFmt === 'sci') ? 'sci' : 'suffix';
+  }
+
+  /* 未解锁的页面不允许作为初始视图 */
+  if (s.ui.view === 'diggers' && s.incursion.bestStageEver < DIGGER_UNLOCK_STAGE) s.ui.view = 'training';
+  if (s.ui.view === 'rebirth' && !s.incursion.rebirthUnlocked) s.ui.view = 'training';
+  if (s.ui.view === 'wish' && s.incursion.bestStageEver < FAITH_UNLOCK_STAGE) s.ui.view = 'training';
+
+  /* —— 新手引导 —— */
+  var hasTut = !!(raw.tutorial && typeof raw.tutorial === 'object');
+  var tutSrc = hasTut ? raw.tutorial : {};
+  s.tutorial = {
+    welcomeDismissed: tutSrc.welcomeDismissed === true,
+    checklistDismissed: tutSrc.checklistDismissed === true,
+    checklistCollapsed: tutSrc.checklistCollapsed === true,
+    checklistManual: tutSrc.checklistManual === true,
+    seenUnlockTips: {}
+  };
+  if (tutSrc.seenUnlockTips && typeof tutSrc.seenUnlockTips === 'object'){
+    for (var tk in tutSrc.seenUnlockTips){
+      if (tutSrc.seenUnlockTips[tk] === true) s.tutorial.seenUnlockTips[tk] = true;
+    }
+  }
+
+  /* 老玩家（25 关以上 / 已重生过）：欢迎卡与前期清单都不打扰 */
+  var tutBest = (s.incursion && s.incursion.bestStageEver) | 0;
+  var tutReb = (s.rebirth && s.rebirth.count) | 0;
+  if (tutBest >= 25 || tutReb >= 1) s.tutorial.welcomeDismissed = true;
+
+  /* 首次升级到 v0.5.8 的老档：跳过清单，并把已达成的解锁横幅全部预标已读 */
+  if (!hasTut && (s.incursion.bestStageEver >= 15 || (s.rebirth.count | 0) >= 1)){
+    s.tutorial.checklistDismissed = true;
+    s.tutorial.checklistCollapsed = true;
+    var preSeen = tutUnlockedKeys(s);
+    for (var pk = 0; pk < preSeen.length; pk++) s.tutorial.seenUnlockTips[preSeen[pk]] = true;
+  }
+
+  /* —— 解锁节奏保护（v0.5.5 重排后）：未到解锁关的分配全部清空，等级与进度一律保留 —— */
+  var best = s.incursion.bestStageEver;
+  if (best < NGU_UNLOCK_STAGE){
+    for (var nk in s.ngu) s.ngu[nk].alloc = 0;
+  }
+  if (best < MNGU_UNLOCK_STAGE){
+    for (var mkg in s.nguMagic) s.nguMagic[mkg].alloc = 0;
+  }
+  if (best < MONEY_UNLOCK_STAGE){
+    s.money.speedAlloc = 0;
+    s.money.multAlloc = 0;
+  }
+  if (best < FAITH_UNLOCK_STAGE){
+    s.faith.current = 0;
+    if (s.wish) s.wish.fAlloc = 0;
+    if (s.hack && s.hack.alloc){
+      for (var hk in s.hack.alloc) s.hack.alloc[hk] = 0;
+    }
+  }
+  var wishOpen = best >= WISH_UNLOCK_STAGE;
+  if (wishOpen && TITANS[3]){
+    var t4s = s.adventure.titans && s.adventure.titans[TITANS[3].id];
+    if (!t4s || (t4s.kills | 0) < 1) wishOpen = false;
+  }
+  if (!wishOpen){
+    if (s.wish){
+      s.wish.eAlloc = 0;
+      s.wish.mAlloc = 0;
+      s.wish.fAlloc = 0;
+      for (var wk in s.wish.active) s.wish.active[wk] = false;
+      s.wish.fAlloc = 0;
+    }
+    if (s.hack && s.hack.alloc){
+      for (var hk2 in s.hack.alloc) s.hack.alloc[hk2] = 0;
+    }
+  }
+
+  return s;
+}
+
+function clampInt(v, min, max){
+  if (!isFinite(min)) min = 0;
+  if (!isFinite(max)) max = min;      // 数据缺上限时退化为定值，避免 Math.min(undefined) → NaN
+  if (max < min) max = min;
+  var n = Math.floor(numOr(v, min));
+  if (!isFinite(n)) n = min;
+  return Math.max(min, Math.min(max, n));
+}
+
+function sanitizeKillMap(src){
+  var out = {};
+  if (!src || typeof src !== 'object') return out;
+  for (var n = 1; n <= BOSS_COUNT; n++){
+    if (src[n]) out[n] = true;
+  }
+  return out;
+}
+
+/**
+ * 图鉴查表：只认自有键。
+ * 直接用 ITEM_MAP[id] 会让 'constructor' / '__proto__' / 'toString' 这类原型链键
+ * 通过白名单校验（truthy），随后在 def.base.power 上抛 TypeError。
+ */
+function itemDefOf(id){
+  if (typeof id !== 'string' || !id) return null;
+  if (!Object.prototype.hasOwnProperty.call(ITEM_MAP, id)) return null;
+  return ITEM_MAP[id] || null;
+}
+
+/** 装备件：{ id, level }，id 必须存在于 ITEM_MAP */
+function sanitizeItem(src){
+  if (!src || typeof src !== 'object') return null;
+
+  /* 强化石 */
+  if (src.kind === 'stone'){
+    return {
+      kind: 'stone',
+      type: (src.type === 'tough' ? 'tough' : 'power'),
+      tier: clampInt(numOr(src.tier, 1), 1, BOOST_TIERS.length - 1),
+      count: Math.max(1, Math.floor(numOr(src.count, 1)))
+    };
+  }
+
+  var def = itemDefOf(src.id);
+  if (!def) return null;
+  var lv = clampInt(numOr(src.level, 0), 0, EQUIP_MAX_LEVEL);
+  var capP = Math.floor(def.base.power * (1 + lv * 0.01));
+  var capT = Math.floor(def.base.toughness * (1 + lv * 0.01));
+
+  return {
+    id: src.id,
+    level: lv,
+    boostPower: clampInt(numOr(src.boostPower, 0), 0, capP),
+    boostToughness: clampInt(numOr(src.boostToughness, 0), 0, capT),
+    locked: (src.locked === true)      // 锁定保护：禁止丢弃 / 被当作副材料吃掉
+  };
+}
+
+/** 冒险怪物快照 */
+function sanitizeMonster(src){
+  if (!src || typeof src !== 'object') return null;
+  if (typeof src.name !== 'string') return null;
+  var maxHp = Math.max(1, numOr(src.maxHp, 1));
+  var out = {
+    name: src.name.slice(0, 40),
+    hp: Math.min(maxHp, Math.max(0, numOr(src.hp, maxHp))),
+    maxHp: maxHp,
+    power: Math.max(1, numOr(src.power, 1)),
+    toughness: Math.max(0, numOr(src.toughness, 0))
+  };
+
+  /* 泰坦快照：字段必须还原，否则读档后变成普通怪（击杀不进冷却、不掉落） */
+  if (src.isTitan === true){
+    var tdef = titanById(src.titanId);
+    if (!tdef) return null;              // 认不出是哪只泰坦：丢弃快照，按冷却重新刷
+    out.isTitan   = true;
+    out.titanId   = tdef.id;
+    out.atkCount  = Math.max(0, Math.floor(numOr(src.atkCount, 0)));
+    out.skillEvery= Math.max(2, Math.floor(numOr(src.skillEvery, 4)));
+    out.skillMult = Math.max(1, numOr(src.skillMult, 1.6));
+    out.skillHeal = Math.max(0, numOr(src.skillHeal, 0));
+    out.skillLog  = (typeof src.skillLog === 'string') ? src.skillLog.slice(0, 60) : '';
+  }
+  return out;
+}
+
+function sanitizeLog(src){
+  var out = [];
+  if (!Array.isArray(src)) return out;
+  for (var i = 0; i < src.length && out.length < 60; i++){
+    var it = src[i];
+    if (!it || typeof it !== 'object') continue;
+    if (typeof it.text !== 'string') continue;
+    out.push({
+      t: numOr(it.t, Date.now()),
+      text: it.text.slice(0, 200),
+      /* 战报有三种配色：good / bad / lucky（幸运掉落），漏掉 lucky 会在读档后掉色 */
+      kind: (it.kind === 'good' || it.kind === 'bad' || it.kind === 'lucky') ? it.kind : ''
+    });
+  }
+  return out;
+}
+
+function saveGame(isAuto){
+  try {
+    if (preserveDamagedSave) throw new Error('主存档待恢复，请先导出当前进度或使用有效存档导入');
+    var now = Date.now();
+    var meta = Object.assign({}, gameState.meta, { lastSave: now, lastSaveTime: now, saveVersion: VERSION });
+    if (isAuto) meta.autoSavedAt = now;
+    var encoded = encodeSave(Object.assign({}, gameState, { meta: meta }));
+
+    /* 主档来自更新版本：只写兼容副本，主档原文一个字节都不动 */
+    if (readonlySave){
+      localStorage.setItem(COMPAT_SAVE_KEY, encoded);
+      gameState.meta = meta;
+      renderSaveStamp();
+      if (!isAuto) warnReadonlySave();
+      return false;
+    }
+
+    localStorage.setItem(SAVE_KEY, encoded);
+    gameState.meta = meta;
+    renderSaveStamp();
+    if (gameState.ui.view === 'settings' ||
+        (gameState.ui.view === 'info' && infoPage === 'settings')) refreshSettings(true);
+    if (!isAuto) toast('已保存');
+    return true;
+  } catch (err){
+    if (!isAuto || !preserveDamagedSave) toast('保存失败：' + (err && err.message ? err.message : '未知错误'));
+    return false;
+  }
+}
+/* ---------------------------------------------------------
+   离线收益结算
+   --------------------------------------------------------- */
+var pendingOffline = null;
+
+function simulateOffline(seconds){
+  if (!(seconds > 30)) return null;
+
+  var sec = Math.min(seconds, 86400);
+  var stepSize = sec > 7200 ? 5 : 1;
+
+  var report = { seconds: sec, train: [], ngu: [], nguMagic: [], blood: 0, titanWoke: false };
+  var i;
+
+  var beforeTrain = {}, beforeNgu = {}, beforeMgu = {};
+  for (i = 0; i < ALL_IDS.length; i++) beforeTrain[ALL_IDS[i]] = gameState.training[ALL_IDS[i]].level;
+  for (i = 0; i < NGU_DEFS.length; i++) beforeNgu[NGU_DEFS[i].id] = gameState.ngu[NGU_DEFS[i].id].level;
+  for (i = 0; i < NGU_MAGIC_DEFS.length; i++) beforeMgu[NGU_MAGIC_DEFS[i].id] = gameState.nguMagic[NGU_MAGIC_DEFS[i].id].level;
+
+  var moneyBefore = moneyState().current;
+  var diggerCountBefore = diggerActiveCount();
+  var faithBefore = gameState.faith ? gameState.faith.current : 0;
+  var wishLvBefore = wishLevelSum();
+  var hackLvBefore = hackLevelSum();
+  var moneyLvBefore = moneyState().speedLv + '/' + moneyState().multLv;
+
+  var bloodBefore = gameState.blood.total;
+  var titanCdBefore = {};
+  for (var tb = 0; tb < TITANS.length; tb++) titanCdBefore[TITANS[tb].id] = titanState(TITANS[tb]).cooldown;
+
+  var powEff = energyPowerEff();
+  var capEff = energyCapEff();
+  var trainMul = 1 + nguEffects().trainPct / 100;
+  var e = gameState.energy;
+
+  for (var elapsed = 0; elapsed < sec;){
+    var dt = Math.min(stepSize, sec - elapsed);
+    var drain = diggerDrainTotal();
+    if (drain > 0 && moneyState().current < (drain - moneyPerSec()) * dt){
+      // 接近断供时按在线的时间步结算剩余可支付时段。
+      dt = Math.min(dt, TICK_MS / 1000);
+    }
+    elapsed += dt;
+    /* 灵力恢复 */
+    e.current = Math.min(capEff, e.current + energyBarsEff() * powEff * dt);
+
+    /* 基础修行 */
+    for (i = 0; i < ALL_IDS.length; i++){
+      var tid = ALL_IDS[i];
+      var tr = gameState.training[tid];
+      if (tr.alloc > 0 && isUnlocked(tid)) addProgress(tid, tr.alloc * powEff * trainMul * dt);
+    }
+
+    stepMagic(dt);
+    stepMoney(dt);
+    stepDiggers(dt);
+    nguProgressStep(dt);
+    nguMagicProgressStep(dt);
+    stepBlood(dt);
+    stepFaith(dt);
+    stepWishes(dt);
+    stepHacks(dt);
+  }
+
+  /* 泰坦冷却推进 */
+  for (var td = 0; td < TITANS.length; td++){
+    var tdefO = TITANS[td];
+    var tstO = titanState(tdefO);
+    if (tstO.cooldown > 0){
+      tstO.cooldown = Math.max(0, tstO.cooldown - sec);
+      if (titanCdBefore[tdefO.id] > 0 && tstO.cooldown <= 0) report.titanWoke = true;
+    }
+  }
+
+  var sakuraRipeBefore = sakuraHarvestable();
+
+  /* 西行妖：离线照常生长 */
+  if (sakuraUnlocked()){
+    for (var sfo = 0; sfo < SAKURA_FRUITS.length; sfo++){
+      var sfod = SAKURA_FRUITS[sfo];
+      var sfos = gameState.sakura.fruits[sfod.id];
+      if (!sfos || !sfos.active) continue;
+      if (gameState.incursion.bestStageEver < sfod.unlockStage) continue;
+      if (sfos.maturity < sfos.maxTier){
+        sfos.maturity = Math.min(sfos.maxTier, sfos.maturity + sec / SAKURA_GROWTH * sakuraSpeedMul());
+      }
+    }
+  }
+  report.sakuraRipe = sakuraHarvestable();
+  report.sakuraMature = Math.max(0, report.sakuraRipe - sakuraRipeBefore);
+  var titanReadyCnt = 0;
+  for (var trc = 0; trc < TITANS.length; trc++){
+    if (!zoneUnlocked(TITANS[trc].zone)) continue;
+    if (titanState(TITANS[trc]).cooldown <= 0) titanReadyCnt++;
+  }
+  report.titansReady = titanReadyCnt;
+
+  refreshIdle();
+  refreshMagicIdle();
+
+  for (i = 0; i < ALL_IDS.length; i++){
+    var kid = ALL_IDS[i];
+    var d = gameState.training[kid].level - beforeTrain[kid];
+    if (d > 0) report.train.push({ name: TRAINING_DEFS[kid].name, gain: d, level: gameState.training[kid].level });
+  }
+  for (i = 0; i < NGU_DEFS.length; i++){
+    var qid = NGU_DEFS[i].id;
+    var dq = gameState.ngu[qid].level - beforeNgu[qid];
+    if (dq > 0) report.ngu.push({ name: NGU_DEFS[i].name, gain: dq, level: gameState.ngu[qid].level });
+  }
+  for (i = 0; i < NGU_MAGIC_DEFS.length; i++){
+    var mqid = NGU_MAGIC_DEFS[i].id;
+    var mdq = gameState.nguMagic[mqid].level - beforeMgu[mqid];
+    if (mdq > 0) report.nguMagic.push({ name: NGU_MAGIC_DEFS[i].name, gain: mdq, level: gameState.nguMagic[mqid].level });
+  }
+  report.blood = Math.max(0, Math.floor(gameState.blood.total - bloodBefore));
+  report.money = Math.trunc(moneyState().current - moneyBefore);
+  report.faith = Math.max(0, Math.floor((gameState.faith ? gameState.faith.current : 0) - faithBefore));
+  report.wishGain = wishLevelSum() - wishLvBefore;
+  report.hackGain = hackLevelSum() - hackLvBefore;
+
+  /* 汇总：修行 / NGU 提升的总等级 */
+  report.trainTotal = 0;
+  for (i = 0; i < report.train.length; i++) report.trainTotal += report.train[i].gain;
+  report.nguTotal = 0;
+  for (i = 0; i < report.ngu.length; i++) report.nguTotal += report.ngu[i].gain;
+  if (report.nguMagic){
+    for (i = 0; i < report.nguMagic.length; i++) report.nguTotal += report.nguMagic[i].gain;
+  }
+  report.moneyLv = moneyLvBefore + ' → ' + moneyState().speedLv + '/' + moneyState().multLv;
+  report.diggerStopped = diggerCountBefore > 0 && diggerActiveCount() === 0;
+
+  return report;
+}
+
+function showOfflineReport(report){
+  var box = E('offline-body');
+  var mask = E('offline-modal');
+  if (!box || !mask || !report) return;
+
+  var html = '';
+  html += '<div class="off-row"><span>离线时长</span><b>' + durStr(report.seconds) + '</b></div>';
+
+  if (report.train.length){
+    var t = [];
+    for (var i = 0; i < report.train.length; i++) t.push(report.train[i].name + ' +' + report.train[i].gain);
+    html += '<div class="off-row"><span>基础修行</span><b>共 +' + (report.trainTotal || 0) + ' 级 · ' + t.join(' · ') + '</b></div>';
+  }
+
+  if (report.ngu.length){
+    var n = [];
+    for (var j = 0; j < report.ngu.length; j++) n.push(report.ngu[j].name + ' +' + report.ngu[j].gain);
+    html += '<div class="off-row"><span>NGU</span><b>共 +' + (report.nguTotal || 0) + ' 级 · ' + n.join(' · ') + '</b></div>';
+  }
+
+  if (report.nguMagic && report.nguMagic.length){
+    var mg = [];
+    for (var mgi = 0; mgi < report.nguMagic.length; mgi++) mg.push(report.nguMagic[mgi].name + ' +' + report.nguMagic[mgi].gain);
+    html += '<div class="off-row"><span>魔力 NGU</span><b>' + mg.join(' · ') + '</b></div>';
+  }
+
+  if (magicUnlocked() && report.blood > 0){
+    html += '<div class="off-row"><span>红雾</span><b>+' + fmt(report.blood) + '</b></div>';
+  }
+  if (report.titansReady > 0){
+    html += '<div class="off-row"><span>泰坦</span><b>' + report.titansReady + ' 只已就绪（可挑战）</b></div>';
+  } else if (report.titanWoke){
+    html += '<div class="off-row"><span>泰坦</span><b>已苏醒</b></div>';
+  }
+  if (moneyUnlocked()){
+    if (report.money !== 0) html += '<div class="off-row"><span>赛钱净变化</span><b>' + (report.money > 0 ? '+' : '') + fmt(report.money) + '</b></div>';
+    if (report.diggerStopped) html += '<div class="off-row"><span>寻宝队</span><b>赛钱不足，已停工</b></div>';
+    if (report.moneyLv && report.moneyLv.indexOf(' → ') >= 0 &&
+        report.moneyLv.split(' → ')[0] !== report.moneyLv.split(' → ')[1]){
+      html += '<div class="off-row"><span>怀表等级</span><b>' + report.moneyLv + '</b></div>';
+    }
+  }
+  if (faithUnlocked()){
+    if (report.faith > 0) html += '<div class="off-row"><span>信仰</span><b>+' + fmt(report.faith) + '</b></div>';
+    if (report.wishGain > 0) html += '<div class="off-row"><span>守矢奇迹</span><b>+' + report.wishGain + ' 级</b></div>';
+    if (report.hackGain > 0) html += '<div class="off-row"><span>隙间微调</span><b>+' + report.hackGain + ' 级</b></div>';
+  }
+  if (sakuraUnlocked() && (report.sakuraMature > 0 || report.sakuraRipe > 0)){
+    html += '<div class="off-row"><span>西行妖</span><b>' +
+      (report.sakuraMature > 0 ? ('新成熟 ' + report.sakuraMature + ' 颗') : '') +
+      (report.sakuraMature > 0 && report.sakuraRipe > 0 ? ' · ' : '') +
+      '现有 ' + report.sakuraRipe + ' 颗可收获</b></div>';
+  }
+
+  html += '<div class="off-note">离线期间不战斗、不冒险，只结算挂机产出。</div>';
+
+  box.innerHTML = html;
+  mask.hidden = false;
+}
+
+function archiveDamagedSave(text){
+  var existing = localStorage.getItem(DAMAGED_SAVE_KEY);
+  if (existing === text) return;
+  var key = existing === null ? DAMAGED_SAVE_KEY : DAMAGED_SAVE_KEY + '.' + Date.now();
+  localStorage.setItem(key, text);
+}
+
+function loadGame(){
+  var state = null;
+  var original = null;
+  preserveDamagedSave = false;
+  readonlySave = false;
+  futureSaveVersion = 0;
+
+  try {
+    original = localStorage.getItem(SAVE_KEY);
+    if (original !== null){
+      /* 先看来源版本再清洗：更新版本的档只能读，不能写回 */
+      var sourceVersion = saveSourceVersion(original);
+      if (sourceVersion > VERSION){
+        readonlySave = true;
+        futureSaveVersion = sourceVersion;
+      }
+      state = readSaveState(original);
+    }
+  } catch (err){
+    if (original !== null){
+      try {
+        var backup = localStorage.getItem(BACKUP_KEY);
+        if (backup !== null) state = readSaveState(backup);
+      } catch (backupError){ /* 保留主档原文供手动恢复 */ }
+      if (state){
+        try {
+          archiveDamagedSave(original);
+        } catch (copyError){
+          preserveDamagedSave = true;
+        }
+      } else {
+        preserveDamagedSave = true;
+      }
+      setTimeout(function(){
+        toast(state ? '主存档损坏，已载入导入前备份' : '主存档无法读取，已暂停自动覆盖，请导入有效存档');
+      }, 0);
+    }
+  }
+  gameState = state || defaultState();
+
+  if (readonlySave){
+    setTimeout(function(){
+      toast('主存档来自更新版本（v' + futureSaveVersion + '）：已进入只读保护，不会覆盖原档；当前进度可保存到兼容副本');
+    }, 0);
+  }
+
+  try { refreshIdle(); refreshMagicIdle(); } catch (err5){ /* 资源重算失败不阻塞启动 */ }
+  try { validateDiggersOnLoad(); } catch (err7){ /* 寻宝队校验失败不阻塞启动 */ }
+
+  /* 离线收益：距上次保存超过 30 秒才结算，上限 24 小时 */
+  pendingOffline = null;
+  if (state && gameState.meta.lastSaveTime > 0){
+    var away = (Date.now() - gameState.meta.lastSaveTime) / 1000;
+    if (away > 30){
+      try { pendingOffline = simulateOffline(away); } catch (err6){ pendingOffline = null; }
+    }
+  }
+}
+
+/** 只读解码取版本号；解不开就当 0（交给损坏档分支处理） */
+function saveSourceVersion(text){
+  try {
+    var raw = decodeSave(text);
+    return Math.floor(numOr(raw && raw.version, 1));
+  } catch (e){
+    return 0;
+  }
+}
+
+/**
+ * 读档 / 导入后的寻宝队校验：复用在线结算的支付规则。
+ * 赛钱余额付不起下一次消耗、且每秒产出为 0 时，在线逻辑下一 tick 就会停工，
+ * 这里直接提前停掉，避免"首次渲染前先欠一屁股账"。
+ * 只清运行等级 act，升级上限 max 与开工槽位保持不动。
+ */
+function validateDiggersOnLoad(){
+  if (!gameState || !gameState.diggers) return;
+  if (typeof diggersUnlocked !== 'function' || !diggersUnlocked()) return;
+  if (typeof diggerDrainTotal !== 'function') return;
+
+  var drain = diggerDrainTotal();
+  if (!(drain > 0)) return;
+
+  var dt = (typeof TICK_MS === 'number' ? TICK_MS : 100) / 1000;
+  var cur = (typeof moneyState === 'function') ? numOr(moneyState().current, 0) : 0;
+  var rate = (typeof moneyPerSec === 'function') ? numOr(moneyPerSec(), 0) : 0;
+
+  if (rate > 0) return;              // 有产出：交给在线结算慢慢扣，别误停
+  if (cur >= drain * dt) return;     // 余额还够撑下一 tick
+
+  for (var i = 0; i < DIGGER_DEFS.length; i++){
+    var st = gameState.diggers[DIGGER_DEFS[i].id];
+    if (st && st.act > 0) st.act = 0;
+  }
+  setTimeout(function(){ toast('寻宝队既没有赛钱也没有产出，已自动停工（升级与开工槽保留）'); }, 0);
+}
+
+function copyText(text, okMsg){
+  if (!text) { toast('暂无可复制的内容'); return; }
+
+  var done = function(ok){
+    if (ok) toast(okMsg || '已复制到剪贴板');
+    else toast('复制失败，请手动选择文本复制');
+  };
+
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(function(){ done(true); }, function(){ done(fallbackCopy(text)); });
+  } else {
+    done(fallbackCopy(text));
+  }
+}
+
+function fallbackCopy(text){
+  var ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.left = '-9999px';
+  ta.style.top = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  var ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  document.body.removeChild(ta);
+  return ok;
+}
+
+/** 校验核心进度结构，兼容早期 bestStage、numberBonus 和扁平版本。 */
+function looksLikeSave(raw){
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  var e = raw.energy;
+  var inc = raw.incursion;
+  var rb = raw.rebirth;
+  var train = raw.training;
+  var energyValid = e && [e.cap, e.current, e.power].some(Number.isFinite);
+  var stageValid = inc && [inc.stage, inc.bestStage, inc.bestStageEver, inc.bestStageThisRebirth].some(Number.isFinite);
+  var rebirthValid = rb && [rb.count, rb.number, rb.numberBonus].some(Number.isFinite);
+  var trainingValid = train && ALL_IDS.some(function(id){
+    var t = train[id];
+    return t && [t.level, t.progress, t.alloc].some(Number.isFinite);
+  });
+  return [energyValid, stageValid, rebirthValid, trainingValid].filter(Boolean).length >= 2;
+}
+
+function readSaveState(text){
+  var raw = decodeSave(text);
+  if (!looksLikeSave(raw)) throw new Error('存档的核心字段无效');
+  return sanitize(raw);
+}
+
+function doImport(){
+  var box = E('importBox');
+  var txt = (box.value || '').trim();
+  if (!txt){ toast('请先粘贴存档字符串'); return; }
+
+  var raw = null;
+  try {
+    raw = decodeSave(txt.replace(/\s+/g, ''));
+  } catch (e1){
+    try { raw = JSON.parse(txt); } catch (e2){ raw = null; }
+  }
+
+  if (!raw || typeof raw !== 'object'){ toast('存档无法识别，请检查是否复制完整'); return; }
+  if (Array.isArray(raw)){ toast('存档格式不对：这是一个数组，不是存档对象'); return; }
+
+  if (!looksLikeSave(raw)){
+    toast('这段文本不像是本游戏的存档（缺少版本 / 灵力 / 推图 / 修行等字段）');
+    return;
+  }
+
+  /* 版本判定必须在 sanitize 之前：较新版本的档只走兼容副本，绝不写主档 */
+  var incomingVersion = Math.floor(numOr(raw.version, 1));
+  var incomingFuture = incomingVersion > VERSION;
+
+  /* 清洗失败时保持原档不动：否则导入一个坏档会直接把当前存档炸掉 */
+  var next = null;
+  try {
+    next = sanitize(raw);
+  } catch (e3){
+    next = null;
+  }
+  if (!next){
+    toast('存档内容损坏，未能导入（当前进度未受影响）');
+    return;
+  }
+
+  try {
+    next.meta.saveVersion = VERSION;
+    next.meta.lastSave = next.meta.lastSaveTime = Date.now();
+    var encoded = encodeSave(next);
+    readSaveState(encoded);
+    if (incomingFuture){
+      /* 兼容导入较新版本的档：只写副本，主档原文保留，方便回退到新版继续玩 */
+      localStorage.setItem(COMPAT_SAVE_KEY, encoded);
+    } else if (preserveDamagedSave){
+      var damaged = localStorage.getItem(SAVE_KEY);
+      if (damaged !== null) archiveDamagedSave(damaged);
+      localStorage.setItem(SAVE_KEY, encoded);
+    } else {
+      var backup;
+      try { backup = encodeSave(gameState); }
+      catch (stateError){
+        backup = localStorage.getItem(SAVE_KEY);
+        if (backup === null) throw stateError;
+        readSaveState(backup);
+      }
+      localStorage.setItem(BACKUP_KEY, backup);
+      localStorage.setItem(SAVE_KEY, encoded);
+    }
+  } catch (err){
+    toast('导入失败，当前进度未受影响：' + err.message);
+    return;
+  }
+  preserveDamagedSave = false;
+  if (incomingFuture){
+    readonlySave = true;
+    futureSaveVersion = incomingVersion;
+  } else {
+    readonlySave = false;
+    futureSaveVersion = 0;
+  }
+  gameState = next;
+  resetTutorialRuntime();
+  refreshIdle();
+  refreshMagicIdle();
+  checkAchievements(true);
+  /* 换了存档：所有渲染缓存与脏标记一次性作废，避免沿用旧档的界面状态 */
+  invSigCache = '';
+  invShellSig = '';
+  navLockSig = '';
+  storyDirty = true;
+  logDirty = true;
+  advLogDirty = true;
+  syncCheckboxes();
+  renderSaveStamp();
+  updateUI();
+  try { validateDiggersOnLoad(); } catch (err8){ /* 校验失败不影响导入结果 */ }
+  /* sanitize 已把旧视图（achievements/settings）归一成 info，这里直接沿用存档里的页 */
+  showView(gameState.ui.view);
+  toast(incomingFuture
+    ? ('已按兼容模式载入 v' + incomingVersion + ' 的存档：进度写入兼容副本，主档未被覆盖')
+    : '存档已导入');
+}
+
+var resetArmedUntil = 0;
+
+var resetTimer = null;
+
+function armReset(){
+  var btn = E('btn-reset');
+
+  if (Date.now() < resetArmedUntil){
+    hardReset();
+    return;
+  }
+
+  resetArmedUntil = Date.now() + 4000;
+  btn.textContent = '再次点击确认重置';
+  btn.disabled = false;
+
+  if (resetTimer) clearTimeout(resetTimer);
+  resetTimer = setTimeout(function(){
+    resetArmedUntil = 0;
+    btn.textContent = '硬重置游戏';
+  }, 4100);
+}
+
+function hardReset(){
+  resetArmedUntil = 0;
+  if (resetTimer) { clearTimeout(resetTimer); resetTimer = null; }
+
+  var btn = E('btn-reset');
+  if (btn) btn.textContent = '硬重置游戏';
+
+  /* 主档来自更新版本时不允许删档：那是新版玩家的真实进度 */
+  if (readonlySave){
+    toast('主档来自更新版本（v' + futureSaveVersion + '），已保护；如需清空请先导出再手动删除');
+    return;
+  }
+
+  gameState = defaultState();
+  preserveDamagedSave = false;
+  resetTutorialRuntime();
+  refreshIdle();
+
+  rebirthArmedUntil = 0;
+  if (rebirthTimer){ clearTimeout(rebirthTimer); rebirthTimer = null; }
+  logDirty = true;
+
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 忽略 */ }
+
+  saveAcc = 0;
+  lastTick = Date.now();
+
+  E('importBox').value = '';
+  syncCheckboxes();
+  updateUI();
+  showView('training');
+  saveGame(false);
+  toast('已重置');
+}
