@@ -1454,6 +1454,172 @@ function salvageItem(where, key){
   toast('已丢弃「' + itemLabel(item) + '」');
 }
 
+/* =========================================================
+   垃圾桶（v0.20.4）—— 原版 NGU 的「拖进去就没了」
+   三个入口共用 trashItem()：拖入 / 选中后点垃圾桶 / Ctrl+点击物品。
+   锁定拦截、已穿戴拦截、高价值二次确认全部在这一条路上。
+   ========================================================= */
+var TRASH_CONFIRM_LEVEL = 10;    // Lv.10 及以上需要二次确认
+var TRASH_STONE_CONFIRM_TIER = 4; // Ⅳ 阶及以上灵石需要二次确认
+var pendingTrash = null;
+
+/** 物品指纹：确认弹窗期间物品被合并 / 换位 / 强化过就作废 */
+function trashSigOf(item){
+  if (!item) return '';
+  if (isStone(item)) return 'S' + stoneKey(item) + 'x' + stoneCount(item);
+  return item.id + '@' + (item.level | 0) + '+' + itemBoostP(item) + '/' + itemBoostT(item);
+}
+
+/** 高价值判定：高等级 / 稀有散件 / 小店饰品 / 已毕业 都要再问一次 */
+function trashNeedsConfirm(item){
+  if (!item) return false;
+  if (isStone(item)) return stoneTierDef(item.tier).tier >= TRASH_STONE_CONFIRM_TIER;
+  if (item.unique) return true;
+  var def = ITEM_MAP[item.id];
+  if (def && /^misc\d?$/.test(def.setKey || '')) return true;   // 幻想乡奇物志：稀有散件
+  if (def && def.setKey === 'sellout') return true;             // 圈钱小店饰品（红色之心等）
+  if (graduated(item)) return true;
+  return (item.level | 0) >= TRASH_CONFIRM_LEVEL;
+}
+
+/** 真正抹掉 + 战报一行 */
+function destroyItemAt(where, key){
+  var inv = gameState.inventory;
+  var item = where === 'bag' ? inv.bag[key] : inv.equipped[key];
+  if (!item) return null;
+
+  var label = itemLabel(item) +
+    (isStone(item) ? ' ×' + stoneCount(item) : (' Lv.' + (item.level | 0)));
+
+  if (where === 'bag') inv.bag[key] = null;
+  else inv.equipped[key] = null;
+
+  inv.selected = null;
+  pushLog('已销毁「' + label + '」', 'warn');
+  return label;
+}
+
+/** 部位中文名（确认弹窗用） */
+function trashSlotName(slot){
+  var base = slotBase(slot);
+  for (var i = 0; i < EQUIP_SLOTS.length; i++) if (EQUIP_SLOTS[i].id === base) return EQUIP_SLOTS[i].name;
+  return base;
+}
+
+function showTrashConfirm(item){
+  var body = E('trash-confirm-body');
+  if (body){
+    var rows = '<div class="off-row"><span>物品</span><b>' + itemLabel(item) + '</b></div>';
+    if (isStone(item)){
+      rows += '<div class="off-row"><span>灵石</span><b>' + stoneLabel(item) + ' ×' + stoneCount(item) + '</b></div>';
+    } else {
+      rows += '<div class="off-row"><span>等级</span><b>Lv.' + (item.level | 0) + '</b></div>';
+      if (itemBoostP(item) || itemBoostT(item)){
+        rows += '<div class="off-row"><span>强化</span><b>+' + itemBoostP(item) + ' 力 · +' + itemBoostT(item) + ' 韧</b></div>';
+      }
+      if (ITEM_MAP[item.id]) rows += '<div class="off-row"><span>部位</span><b>' + trashSlotName(ITEM_MAP[item.id].slot) + '</b></div>';
+    }
+    rows += '<div class="off-note">销毁不可恢复。心疼的话先点右侧「锁定」把它保护起来。</div>';
+    body.innerHTML = rows;
+  }
+  var mask = E('trash-confirm');
+  if (mask) mask.hidden = false;
+}
+
+/** 唯一入口：拖入 / 点击 / Ctrl+点击 都走这里 */
+function trashItem(where, key){
+  var inv = gameState.inventory;
+  var item = where === 'bag' ? inv.bag[key] : inv.equipped[key];
+  if (!item) return false;
+
+  if (where !== 'bag'){ toast('已穿戴的装备不能直接销毁，先卸下到背包'); return false; }
+  if (item.locked){ toast('已锁定物品无法丢弃'); return false; }
+
+  if (trashNeedsConfirm(item)){
+    pendingTrash = { where: where, key: key, sig: trashSigOf(item) };
+    showTrashConfirm(item);
+    return true;
+  }
+
+  var label = destroyItemAt(where, key);
+  if (!label) return false;
+  toast('已销毁「' + label + '」');
+  invSigCache = '';
+  updateUI();
+  saveGame(true);
+  return true;
+}
+
+function confirmTrash(){
+  var p = pendingTrash;
+  pendingTrash = null;
+  var mask = E('trash-confirm');
+  if (mask) mask.hidden = true;
+  if (!p) return;
+
+  var inv = gameState.inventory;
+  var item = p.where === 'bag' ? inv.bag[p.key] : inv.equipped[p.key];
+  if (!item || trashSigOf(item) !== p.sig){ toast('物品已经变了，销毁已取消'); return; }
+  if (item.locked){ toast('已锁定物品无法丢弃'); return; }
+
+  var label = destroyItemAt(p.where, p.key);
+  if (!label) return;
+  toast('已销毁「' + label + '」');
+  invSigCache = '';
+  updateUI();
+  saveGame(true);
+}
+
+function cancelTrash(){
+  pendingTrash = null;
+  var mask = E('trash-confirm');
+  if (mask) mask.hidden = true;
+}
+
+/** 选中物品 → 垃圾桶 */
+function trashSelected(){
+  var sel = gameState.inventory.selected;
+  if (!sel){ toast('先在背包里选中一件物品，再点垃圾桶'); return; }
+  trashItem(sel.where, sel.key);
+}
+
+/** 垃圾桶的拖放 / 点击 / 键盘绑定 */
+function bindTrashZone(){
+  var zone = E('trash-zone');
+  if (!zone) return;
+
+  zone.addEventListener('dragover', function(ev){
+    if (!dragSrc) return;
+    ev.preventDefault();
+    if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+    zone.classList.add('hot');
+  });
+
+  zone.addEventListener('dragleave', function(ev){
+    if (ev.relatedTarget && zone.contains(ev.relatedTarget)) return;
+    zone.classList.remove('hot');
+  });
+
+  zone.addEventListener('drop', function(ev){
+    ev.preventDefault();
+    zone.classList.remove('hot');
+    var src = dragSrc;
+    endDrag();
+    if (src) trashItem(src.where, src.key);
+    else trashSelected();
+  });
+
+  zone.addEventListener('click', function(){ trashSelected(); });
+
+  zone.addEventListener('keydown', function(ev){
+    if (ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); trashSelected(); }
+  });
+
+  /* 工具条里的紧凑入口（手机端不用滚到底就能丢） */
+  var mini = E('btn-trash-mini');
+  if (mini) mini.addEventListener('click', function(ev){ ev.stopPropagation(); trashSelected(); });
+}
+
 /** 泰坦冷却实际值（受时间褶皱减免） */
 function titanCooldownEff(def){
   if (!def) return 0;
@@ -2317,6 +2483,9 @@ function clearDragHighlights(){
   }
   var nodes = document.querySelectorAll('.dragging');
   for (var i = 0; i < nodes.length; i++) nodes[i].classList.remove('dragging');
+  /* 垃圾桶的高亮也一起收掉：拖出去松手时不会留一块红色 */
+  var zone = E('trash-zone');
+  if (zone) zone.classList.remove('hot');
 }
 
 function endDrag(){
@@ -2429,6 +2598,12 @@ function onInventoryClick(ev){
   var inv = gameState.inventory;
   var sel = inv.selected;
   var item = itemAt(pos);
+
+  /* Ctrl / ⌘ + 点击 = 直接丢进垃圾桶（v0.20.4，不与任何现有快捷键冲突） */
+  if (item && (ev.ctrlKey || ev.metaKey)){
+    trashItem(pos.where, pos.key);
+    return;
+  }
 
   /* 再点一次同一格：取消选中（给「先点选中」流派留个退出口） */
   if (sel && samePos(sel, pos)){
@@ -2773,6 +2948,8 @@ function buildInventoryUI(){
       bag.insertAdjacentHTML('beforebegin', '<div class="bag-cap" id="bag-cap"></div>');
     }
   }
+
+  bindTrashZone();
 
   invShellSig = '';
   syncInventoryShell();
@@ -3197,6 +3374,7 @@ function updateInventoryView(){
   syncInventoryShell();
   syncQolInventory();
   updateOverflowBar();
+  updateTrashZone();
   var sig = itemSig();
   if (sig !== invSigCache){
     invSigCache = sig;
@@ -3205,6 +3383,25 @@ function updateInventoryView(){
     renderSetProgress();
   }
   updateLoadoutBar();
+}
+
+/** 垃圾桶副标题：跟着选中项走；锁定的东西直接标红提醒 */
+function updateTrashZone(){
+  var sub = E('trash-sub');
+  var zone = E('trash-zone');
+  if (!sub && !zone) return;
+
+  var sel = gameState.inventory.selected;
+  var it = sel ? itemAt(sel) : null;
+  var locked = !!(it && it.locked);
+
+  if (sub){
+    setText(sub, !it ? '选中物品后点这里也能销毁 · Ctrl+点击物品直接丢'
+      : locked ? ('当前选中：「' + itemLabel(it) + '」已锁定，先解锁才能丢')
+      : ('当前选中：「' + itemLabel(it) +
+         (isStone(it) ? ' ×' + stoneCount(it) : ' Lv.' + (it.level | 0)) + '」· 点这里销毁'));
+  }
+  if (zone) zone.classList.toggle('blocked', locked);
 }
 
 /** 溢出暂存区提示条（v0.18.0）：有暂存才显示，按钮在背包有空位时才可用 */

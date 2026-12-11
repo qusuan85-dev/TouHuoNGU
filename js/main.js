@@ -1894,12 +1894,19 @@ function bindEvents(){
 
   var salvageBtn = E('btn-salvage');
   if (salvageBtn) salvageBtn.addEventListener('click', function(){
-    var inv = gameState.inventory;
-    var sel = inv.selected;
-    if (!sel) return;
-    salvageItem(sel.where, sel.key);
-    invSigCache = '';
-    updateUI();
+    var sel = gameState.inventory.selected;
+    if (!sel){ toast('先选中一件物品'); return; }
+    trashItem(sel.where, sel.key);   // v0.20.4：走垃圾桶同一套保护（锁定 / 已穿戴 / 高价值确认）
+  });
+
+  /* —— 垃圾桶：高价值二次确认弹窗 —— */
+  var trashOk = E('btn-trash-ok');
+  if (trashOk) trashOk.addEventListener('click', confirmTrash);
+  var trashCancel = E('btn-trash-cancel');
+  if (trashCancel) trashCancel.addEventListener('click', cancelTrash);
+  var trashMask = E('trash-confirm');
+  if (trashMask) trashMask.addEventListener('click', function(ev){
+    if (ev.target === trashMask) cancelTrash();
   });
 
   /* —— 触屏强化：选中灵石后的注入按钮 —— */

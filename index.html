@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#121114" />
 <title>幻想乡 NGU · 灵力修行</title>
 <!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
-  <link rel="stylesheet" href="css/base.css?v=0.20.3">
-  <link rel="stylesheet" href="css/panels.css?v=0.20.3">
-  <link rel="stylesheet" href="css/mobile.css?v=0.20.3">
+  <link rel="stylesheet" href="css/base.css?v=0.20.4">
+  <link rel="stylesheet" href="css/panels.css?v=0.20.4">
+  <link rel="stylesheet" href="css/mobile.css?v=0.20.4">
 </head>
 <body>
 <div class="app">
@@ -120,7 +120,7 @@
         <button class="btn btn-info-gear" id="btn-open-info-gear" title="游戏信息 → 设置与存档">⚙</button>
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
-      <div class="ver">v0.20.3 · 幻想乡 NGU</div>
+      <div class="ver">v0.20.4 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -503,6 +503,7 @@
                 <label class="chk chk-mini"><input type="checkbox" id="inv-automerge" checked> 自动合并新掉落</label>
                 <button class="btn btn-mini" id="btn-boost-all" hidden>一键注入灵石</button>
                 <label class="chk chk-mini"><input type="checkbox" id="inv-autoboost" checked> 自动注入新灵石</label>
+                <button class="btn btn-mini btn-trash-mini" id="btn-trash-mini" title="销毁当前选中的物品（同底部垃圾桶）">🗑️ 销毁选中</button>
               </span>
             </div>
             <div class="overflow-bar" id="overflow-bar" hidden>
@@ -511,6 +512,13 @@
               <button class="btn btn-mini btn-gold" id="btn-drain-overflow">一键收入背包</button>
             </div>
             <div class="bag-grid" id="bag-grid"></div>
+
+            <div class="trash-zone" id="trash-zone" role="button" tabindex="0"
+                 title="把背包里的物品拖到这里销毁 · 也可以先选中再点这里（Ctrl+点击物品 = 直接丢）">
+              <span class="tz-icon" aria-hidden="true">🗑️</span>
+              <span class="tz-main">垃圾桶 · 拖入销毁</span>
+              <span class="tz-sub" id="trash-sub">选中物品后点这里也能销毁 · Ctrl+点击物品直接丢</span>
+            </div>
           </div>
 
           <div class="inv-right">
@@ -856,7 +864,7 @@
 
                 <div class="card">
                   <h2 class="card-title">游戏信息</h2>
-                  <div class="kv"><span>版本</span><b>v0.20.3 商店批量购买</b></div>
+                  <div class="kv"><span>版本</span><b>v0.20.4 垃圾桶</b></div>
                   <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
                   <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
                   <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
@@ -1124,6 +1132,18 @@
   </div>
 </div>
 
+<!-- 垃圾桶：高价值物品二次确认（v0.20.4） -->
+<div class="modal-mask" id="trash-confirm" hidden>
+  <div class="modal panel trash-confirm-card">
+    <div class="modal-title">确认销毁</div>
+    <div class="modal-body" id="trash-confirm-body"></div>
+    <div class="modal-actions">
+      <button class="btn" id="btn-trash-cancel">保留</button>
+      <button class="btn btn-nuke" id="btn-trash-ok">确认销毁</button>
+    </div>
+  </div>
+</div>
+
 
 <!-- =========================================================
      移动端专属 UI（> 860px 时全部 display:none !important，桌面零影响）
@@ -1180,18 +1200,18 @@
 </div>
 
 <!-- 静态配置数据（挂载到 window.GAME_DATA） -->
-  <script src="data/core.js?v=0.20.3"></script>
-  <script src="data/stages.js?v=0.20.3"></script>
-  <script src="data/adventure.js?v=0.20.3"></script>
-  <script src="data/systems.js?v=0.20.3"></script>
+  <script src="data/core.js?v=0.20.4"></script>
+  <script src="data/stages.js?v=0.20.4"></script>
+  <script src="data/adventure.js?v=0.20.4"></script>
+  <script src="data/systems.js?v=0.20.4"></script>
 
   <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
-  <script src="js/state.js?v=0.20.3"></script>
-  <script src="js/formulas.js?v=0.20.3"></script>
-  <script src="js/training.js?v=0.20.3"></script>
-  <script src="js/adventure.js?v=0.20.3"></script>
-  <script src="js/systems.js?v=0.20.3"></script>
-  <script src="js/info_shop.js?v=0.20.3"></script>
-  <script src="js/main.js?v=0.20.3"></script>
+  <script src="js/state.js?v=0.20.4"></script>
+  <script src="js/formulas.js?v=0.20.4"></script>
+  <script src="js/training.js?v=0.20.4"></script>
+  <script src="js/adventure.js?v=0.20.4"></script>
+  <script src="js/systems.js?v=0.20.4"></script>
+  <script src="js/info_shop.js?v=0.20.4"></script>
+  <script src="js/main.js?v=0.20.4"></script>
 </body>
 </html>

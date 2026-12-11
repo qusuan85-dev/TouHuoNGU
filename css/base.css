@@ -1233,6 +1233,44 @@ b{ font-weight:700; }
 .overflow-bar .ovf-hint{ flex:1 1 140px; color:#7A3A32; }
 .overflow-bar .btn{ flex:0 0 auto; }
 
+/* v0.20.4：垃圾桶（拖入销毁 / 选中后点击 / Ctrl+点击物品） */
+.trash-zone{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin-top:8px;
+  padding:7px 10px;
+  background:var(--panel-alt);
+  border:2px dashed #8A8A8A;
+  border-radius:2px;
+  cursor:pointer;
+  user-select:none;
+  transition:background .1s ease, border-color .1s ease;
+}
+
+.trash-zone:hover{ background:#F0E4E4; border-color:#B06060; }
+
+.trash-zone:focus-visible{ outline:2px solid var(--gold); outline-offset:-2px; }
+
+.trash-zone.hot{
+  background:#F6D2D2;
+  border-color:#C0392B;
+  border-style:solid;
+  box-shadow:inset 0 0 0 2px rgba(192,57,43,.45), 0 0 10px rgba(192,57,43,.35);
+}
+
+.trash-zone.hot .tz-main{ color:#8A1F14; }
+
+.trash-zone.blocked{ background:#FBF3D2; border-color:#C9A227; }
+
+.trash-zone.blocked .tz-sub{ color:#7A5B00; }
+
+.tz-icon{ font-size:16px; line-height:1; }
+
+.tz-main{ font-size:11.5px; font-weight:700; letter-spacing:.06em; }
+
+.tz-sub{ margin-left:auto; font-size:10.5px; font-weight:400; color:#4A4A4A; text-align:right; }
+
 .bag-cell{
   height:42px;
   background:#BEBEBE;
