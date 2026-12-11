@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#121114" />
+<title>幻想乡 NGU · 灵力修行</title>
+<!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/panels.css">
+  <link rel="stylesheet" href="css/mobile.css">
+</head>
+<body>
+<div class="app">
+
+  <!-- ================= 最左栏：常驻属性与操作 ================= -->
+  <aside class="col-left panel">
+    <div class="sec-title">属性</div>
+
+    <div class="resbar energy" title="灵力：闲置 / 总量">
+      <i class="i-total" id="e-fill-total"></i>
+      <i class="i-idle" id="e-fill-idle"></i>
+      <span class="res-nums"><i class="res-tag">闲置</i><b id="e-idle">100</b><i class="res-slash">/</i><b id="e-capbar">100</b></span>
+    </div>
+    <div class="rate-line">
+      <span id="e-rate">+10 / 秒</span>
+      <span>总量 <b id="e-cur">100</b> · 上限 <b id="e-cap">100</b></span>
+    </div>
+
+    <!-- 魔力：击败第 25 关 · 红魔馆后解锁 -->
+    <div class="resbar magic locked" id="magic-bar" title="魔力：闲置 / 总量">
+      <i class="i-total" id="m-fill-total"></i>
+      <i class="i-idle" id="m-fill-idle"></i>
+      <span>
+        <span class="magic-nums"><i class="res-tag">闲置</i><b id="m-idle">0</b><i class="res-slash">/</i><b id="m-capbar">0</b></span>
+        <span class="magic-lock">魔力（未解锁）</span>
+      </span>
+    </div>
+    <div class="rate-line magic-rate" id="magic-rate-line">
+      <span id="m-rate">+0 / 秒</span>
+      <span>总量 <b id="m-cur">0</b> · 上限 <b id="m-cap">0</b></span>
+    </div>
+
+    <!-- 信仰（紫条）：击败第 102 关后解锁（地灵殿篇） -->
+    <div class="resbar faith locked" id="faith-bar" title="信仰：闲置 / 总量">
+      <i class="i-total" id="f-fill-total"></i>
+      <i class="i-idle" id="f-fill-idle"></i>
+      <span>
+        <span class="magic-nums"><i class="res-tag">闲置</i><b id="f-idle">0</b><i class="res-slash">/</i><b id="f-capbar">0</b></span>
+        <span class="magic-lock">信仰（未解锁）</span>
+      </span>
+    </div>
+    <div class="rate-line faith-rate" id="faith-rate-line">
+      <span id="f-rate">+0 / 秒</span>
+      <span>总量 <b id="f-cur">0</b> · 上限 <b id="f-cap">0</b></span>
+    </div>
+
+    <div class="hpbar" title="生命：非战斗时每秒恢复 20%">
+      <i id="hp-fill"></i>
+      <span><b id="hp-text">100 / 100</b></span>
+    </div>
+
+    <div class="stat-list">
+      <div class="stat"><span>攻击力</span><b id="l-atk">0</b></div>
+      <div class="stat"><span>防御力</span><b id="l-def">0</b></div>
+      <div class="stat"><span>异变倍率</span><b id="l-num">×1.00</b></div>
+      <div class="stat"><span>EXP</span><b id="l-exp">0</b></div>
+    </div>
+
+    <div class="timeline">
+      <div class="timerow"><span>本次轮回</span><b id="l-rebirth-time">00:00</b></div>
+      <div class="timerow"><span>自动保存</span><b id="l-autosave">10s</b></div>
+      <div class="timerow"><span class="muted" id="save-stamp">尚未保存</span></div>
+    </div>
+
+    <!-- 中部摘要：可滚动，保证顶部资源条永远可见 -->
+    <div class="left-mid" id="left-mid">
+
+    <!-- 异变推图信息块 -->
+    <div class="info-block">
+      <div class="info-title">异变推图</div>
+      <div class="info-row"><span>当前</span><b id="info-stage">第 1 关</b></div>
+      <div class="info-row"><span>首杀</span><b id="info-kill">+1 EXP</b></div>
+      <div class="info-row"><span>本轮</span><b id="info-kill2">+0 EXP</b></div>
+      <div class="info-ms" id="info-milestones"></div>
+    </div>
+
+    <!-- 泰坦状态 -->
+    <div class="info-block titan-block">
+      <div class="info-title">定时泰坦</div>
+      <div class="titan-status" id="titan-status-1">1号·魔理沙 · 未解锁</div>
+      <div class="titan-status" id="titan-status-2">2号·幽幽子 · 未解锁</div>
+        <div class="titan-status" id="titan-status-3">3号·辉夜/妹红 · 未解锁</div>
+        <div class="titan-status" id="titan-status-4">4号·诹访子 · 未解锁</div>
+        <div class="titan-status" id="titan-status-5">5号·恋恋 · 未解锁</div>
+        <div class="titan-status" id="titan-status-6">6号·鵺 · 未解锁</div>
+    </div>
+
+    <!-- 西行妖 -->
+    <div class="info-block sakura-block">
+      <div class="info-title">西行妖</div>
+      <div class="sakura-status" id="sakura-status">未解锁</div>
+    </div>
+
+    </div>
+
+    <div class="left-actions">
+      <button class="btn btn-wide" id="btn-open-rebirth">异变轮回（重生）</button>
+      <button class="btn btn-wide btn-gold" id="btn-open-shop">花费经验</button>
+      <div class="btn-row">
+        <button class="btn" id="btn-save-quick">保存游戏</button>
+        <button class="btn" id="btn-load-export">载入/导出</button>
+      </div>
+      <button class="btn btn-wide btn-sellout" id="btn-open-sellout">
+        <span class="sellout-ap">当前 AP: <b id="sellout-ap">0</b></span>
+        <span class="sellout-name">八云紫的圈钱小店</span>
+      </button>
+      <div class="btn-row info-entry">
+        <button class="btn btn-info-gear" id="btn-open-info-gear" title="游戏信息 → 设置与存档">⚙</button>
+        <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
+      </div>
+      <div class="ver">v0.10.0 · 幻想乡 NGU</div>
+    </div>
+  </aside>
+
+  <!-- ================= 中间栏：导航 ================= -->
+  <nav class="col-nav panel" id="nav"></nav>
+
+  <!-- ================= 右侧主区 ================= -->
+  <main class="col-main">
+
+    <div class="quickbar panel">
+      <span class="lbl">输入:</span>
+      <input class="quick-input" id="quick-input" type="number" min="1" step="1" value="1">
+      <button class="btn btn-mini" data-quick="1">1</button>
+      <button class="btn btn-mini" data-quick="10">10</button>
+      <button class="btn btn-mini" data-quick="100">100</button>
+      <button class="btn btn-mini" data-quick="1000">1000</button>
+      <span class="quick-custom" id="quick-custom"></span>
+      <span class="quick-sep"></span>
+      <button class="btn" data-preset="max">上限</button>
+      <button class="btn" data-preset="half">1/2</button>
+      <button class="btn" data-preset="quarter">1/4</button>
+      <button class="btn" data-preset="spareHalf">空余1/2</button>
+      <span class="spacer"></span>
+      <button class="btn" id="btn-reclaim-quick" data-tip="reclaim-energy" title="回收全部修行进度里的灵力">全部回收</button>
+      <button class="btn" id="btn-reclaim-magic" data-tip="reclaim-magic" title="回收红雾仪式里已分配的魔力">回收魔力</button>
+      <button class="btn" id="btn-reclaim-faith" data-tip="reclaim-faith" title="回收奇迹研究池与隙间微调里已分配的信仰">回收信仰</button>
+      <button class="btn btn-mini btn-hotkey-help" id="btn-hotkeys2" title="快捷键一览">?</button>
+      <button class="btn m-only m-qmore-btn" id="btn-qmore">更多▾</button>
+      <div class="m-only m-qmore" id="m-qmore" hidden></div>
+    </div>
+
+    <div class="content panel">
+
+      <!-- 挑战中横幅 -->
+      <div class="challenge-banner" id="challenge-banner" hidden>
+        <span class="cb-text" id="challenge-banner-text">【挑战中】</span>
+        <button class="btn btn-mini cb-btn" id="btn-challenge-abandon">放弃挑战</button>
+      </div>
+
+      <!-- 新手目标清单（可折叠 / 可一键关闭） -->
+      <div class="tut-checklist" id="tut-checklist" hidden>
+        <div class="tut-head">
+          <span class="tut-title" id="tut-title">新手目标清单（已完成 0 / 4）</span>
+          <span class="tut-acts">
+            <button class="btn btn-mini" id="btn-tut-collapse">收起</button>
+            <button class="btn btn-mini" id="btn-tut-dismiss">不再显示</button>
+          </span>
+        </div>
+        <div class="tut-body" id="tut-body"></div>
+      </div>
+
+      <!-- 关键节点解锁横幅（一次一条） -->
+      <div class="tut-banner" id="tut-unlock-banner" hidden>
+        <span class="tb-star">★</span>
+        <span class="tb-text" id="tut-banner-text"></span>
+        <button class="btn btn-mini tb-go" id="btn-tut-banner-go">前往</button>
+        <button class="btn btn-mini tb-close" id="btn-tut-banner-close" title="知道了">×</button>
+      </div>
+
+      <!-- ---------------- 基础修行 ---------------- -->
+      <section class="view" id="view-training">
+        <div class="train-toolbar">
+          <button class="btn btn-gold" id="btn-train-fill-all">全项拉满</button>
+          <label class="chk chk-mini" title="勾选后点攻击修行的 +/−/上限 会同时对同阶防御修行做同样操作">
+            <input type="checkbox" id="train-sync"> 攻防同步
+          </label>
+          <span class="train-hint">把已解锁的攻击 / 防御修行依次补到单 tick 满速，直到闲置灵力用尽</span>
+        </div>
+
+        <div class="train-block">
+          <div class="block-title">
+            <span>攻击修行</span>
+            <span class="block-sum"><label class="chk chk-mini train-auto" title="把超过单 tick 满速的灵力顺流给下一阶（瀑布分流）"><input type="checkbox" id="train-auto"> 自动推进</label>　总加成 <b id="sum-atk">0</b></span>
+          </div>
+          <div id="list-atk"></div>
+        </div>
+
+        <div class="train-block">
+          <div class="block-title">
+            <span>防御修行</span>
+            <span class="block-sum">总加成 <b id="sum-def">0</b></span>
+          </div>
+          <div id="list-def"></div>
+        </div>
+      </section>
+
+      <!-- ---------------- 异变推图 ---------------- -->
+      <section class="view" id="view-incursion" hidden>
+        <div class="block-title">
+          <span>异变推图</span>
+          <span class="block-sum" id="inc-stage">第 1 / 150 关</span>
+        </div>
+
+        <div class="battle-wrap">
+          <div class="battle-card">
+            <div class="fight-cols">
+              <div class="fighter">
+                <div class="fname">博丽灵梦</div>
+                <div class="hpbar">
+                  <i id="p-fill"></i>
+                  <span><b id="p-hp">100 / 100</b></span>
+                </div>
+                <div class="fstat">攻击 <b id="p-atk">0</b> · 防御 <b id="p-def">0</b></div>
+              </div>
+
+              <div class="vs-col">
+                <div class="vs">VS</div>
+                <div class="rstate" id="battle-state">待机</div>
+              </div>
+
+              <div class="fighter">
+                <div class="fname" id="b-name">毛玉</div>
+                <div class="fsub" id="b-title">后山的神秘毛球</div>
+                <div class="hpbar boss">
+                  <i id="b-fill"></i>
+                  <span><b id="b-hp">100 / 100</b></span>
+                </div>
+                <div class="fstat">攻击 <b id="b-atk">10</b> · <span id="b-sub">第 1 关</span></div>
+              </div>
+            </div>
+
+            <div class="stage-chapter" id="stage-chapter">第一章：红魔乡篇</div>
+            <div class="stage-strip" id="stage-strip"></div>
+
+            <div class="row-actions right">
+              <button class="btn" id="btn-fight">开始战斗</button>
+              <button class="btn" id="btn-auto">自动连战：关</button>
+              <button class="btn btn-nuke" id="btn-nuke" title="连续瞬秒数值碾压的关卡">核爆</button>
+            </div>
+
+            <!-- 异变档案 / 吐槽剧情 -->
+            <div class="story-panel">
+              <div class="story-head">
+                <span class="story-title" id="story-title">异变档案 · 第 1 关（毛玉）</span>
+                <span class="story-nav">
+                  <button class="btn btn-mini" id="story-prev">‹ 上一章</button>
+                  <button class="btn btn-mini" id="story-next">下一章 ›</button>
+                </span>
+              </div>
+              <div class="story-body">
+                <div class="story-taunt" id="b-taunt">「噗噜……噗噜噜。」</div>
+                <div class="story-label">异变记录</div>
+                <p class="story-text" id="story-text"></p>
+                <div class="story-label">退治后记</div>
+                <div class="story-after locked" id="story-after">[ 击败该目标后解锁退治后记 ]</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="log-block">
+            <div class="sub-title">战报</div>
+            <div class="log-list" id="log-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------- 幻想乡 NGU ---------------- -->
+      <section class="view" id="view-ngu" hidden>
+        <div class="block-title">
+          <span>幻想乡 NGU</span>
+          <span class="block-sum">NGU 速度 <b id="ngu-speed">+0%</b></span>
+        </div>
+
+        <div class="ngu-note">什么是 NGU？全称 Numbers Going Up（数值狂飙）。与重生后会清零的「基础修行」不同，投入这里的灵力会转化为跨轮回永久保留的全局倍率——重生只回收灵力，绝不清空这里的等级。每升一级所需进度会逐渐变高，前期随手挂几级拿起手红利，中后期把闲置灵力长期泡在这里，就是让数字突破天际的终极秘诀。</div>
+
+        <div class="ngu-tabs">
+          <button class="ngu-tab on" data-ngu-tab="energy">灵力 NGU</button>
+          <button class="ngu-tab" data-ngu-tab="magic" id="ngu-tab-magic">魔力 NGU</button>
+        </div>
+
+        <div class="ngu-tools">
+          <button class="btn btn-mini" id="btn-ngu-spread-energy">闲置灵力均分</button>
+          <button class="btn btn-mini" id="btn-ngu-spread-magic">闲置魔力均分</button>
+          <span class="hint">把当前闲置资源平均分给本页全部 NGU 项</span>
+        </div>
+        <div id="ngu-list"></div>
+        <div id="ngu-magic-list" hidden></div>
+      </section>
+
+      <!-- ---------------- 红雾仪式 ---------------- -->
+      <section class="view" id="view-blood" hidden>
+        <div class="block-title">
+          <span>红雾仪式</span>
+          <span class="block-sum">红雾 <b id="blood-total">0</b> · 预估 <b id="blood-rate">0</b> / 秒</span>
+        </div>
+
+        <div class="ngu-note">什么是红雾仪式？帕秋莉坚称这只是加了色素的红茶，但把「魔力」灌进下方仪式就能持续产出红雾。你可以把红雾一口气烧掉换取本轮的「血月增幅（拉高异变倍率）」或「红雾寻宝（提高掉率）」；攒够 500 点后更可以炼制「猩红灵丹」，永久增加你的冒险基础力量与韧性（重生绝不重置！）。</div>
+
+        <div class="row-actions" id="blood-tools" style="margin-bottom:8px">
+          <button class="btn btn-gold" id="btn-blood-fill-deepest" hidden title="把闲置魔力全部灌进当前能维持的最深层仪式">一键分配最深仪式</button>
+          <span class="hint" id="blood-tools-hint" hidden></span>
+        </div>
+        <div id="blood-list"></div>
+
+        <div class="block-title" style="margin-top:12px">
+          <span>红雾秘术</span>
+          <span class="block-sum">消耗当前红雾</span>
+        </div>
+
+        <div class="spell-grid">
+          <div class="spell-card">
+            <div class="spell-title">血月增幅</div>
+            <div class="spell-desc">消耗全部红雾（至少 10），本轮 Number ×(1 + log10(1+红雾) × 0.35)；多次使用取最高，重生重置。</div>
+            <div class="spell-info" id="sp-number-info">当前 ×1.0000</div>
+            <button class="btn btn-wide" id="btn-spell-number">献上红雾</button>
+          </div>
+
+          <div class="spell-card">
+            <div class="spell-title">猩红灵丹</div>
+            <div class="spell-desc">消耗全部红雾（至少 500），永久提升冒险力量与韧性（重生保留），冷却 10 分钟。</div>
+            <div class="spell-info" id="sp-pill-info">可炼成 +0</div>
+            <button class="btn btn-wide" id="btn-spell-pill">炼成灵丹</button>
+          </div>
+
+          <div class="spell-card">
+            <div class="spell-title">红雾寻宝</div>
+            <div class="spell-desc">消耗 100 红雾，本轮冒险掉率额外 +10%（可叠加，上限 +100%），重生重置。</div>
+            <div class="spell-info" id="sp-find-info">当前 +0%</div>
+            <button class="btn btn-wide" id="btn-spell-find">撒下红雾</button>
+          </div>
+        </div>
+
+        <div class="block-title" style="margin-top:12px">
+          <span>红雾科技树</span>
+          <span class="block-sum">消耗红雾 · 永久生效</span>
+        </div>
+
+        <div class="perk-grid" id="perk-grid"></div>
+      </section>
+
+      <!-- ---------------- 幻想乡冒险 ---------------- -->
+      <section class="view" id="view-adventure" hidden>
+        <div class="block-title">
+          <span>幻想乡冒险</span>
+          <span class="block-sum" id="adv-zone-name">区域 0 / 3</span>
+        </div>
+
+        <div class="zone-bar">
+          <button class="btn" id="btn-zone-prev" title="上一张地图">‹</button>
+          <div class="zone-mid">
+            <b id="adv-zone-title">博丽神社境内</b>
+            <span class="zone-mastery" id="adv-zone-mastery"></span>
+            <span id="adv-zone-sub">安全区 · 每秒恢复 10% 生命</span>
+          </div>
+          <button class="btn" id="btn-zone-next" title="下一张地图">›</button>
+        </div>
+        <div class="zone-rec" id="adv-zone-rec" hidden>推荐无伤挂机韧性：<b id="adv-rec-tough">0</b></div>
+
+        <div class="battle-wrap">
+          <div class="battle-card">
+            <div class="fight-cols">
+              <div class="fighter">
+                <div class="fname">博丽灵梦</div>
+                <div class="hpbar">
+                  <i id="adv-hp-fill"></i>
+                  <span><b id="adv-hp">100 / 100</b></span>
+                </div>
+                <div class="fstat">力量 <b id="adv-power">10</b> · 韧性 <b id="adv-tough">10</b> · 回复 <b id="adv-regen">2</b>/s <i class="charge-badge" id="adv-charge" hidden>[蓄力×2]</i></div>
+              </div>
+
+              <div class="vs-col">
+                <div class="vs">VS</div>
+                <div class="rstate" id="adv-state">安全区</div>
+              </div>
+
+              <div class="fighter">
+                <div class="fname" id="adv-mob-name">—</div>
+                <div class="fsub" id="adv-mob-sub">不会遇敌</div>
+                <div class="hpbar boss">
+                  <i id="adv-mob-fill"></i>
+                  <span><b id="adv-mob-hp">0 / 0</b></span>
+                </div>
+                <div class="fstat">力量 <b id="adv-mob-power">—</b> · 韧性 <b id="adv-mob-tough">—</b></div>
+              </div>
+            </div>
+
+            <div class="adv-controls">
+              <label class="chk"><input type="checkbox" id="adv-idle" checked> 挂机模式（Idle）</label>
+              <label class="chk"><input type="checkbox" id="adv-return" checked> 满血自动返图</label>
+              <label class="chk" id="auto-kill-wrap" hidden><input type="checkbox" id="adv-autokill"> 自动退治魔理沙</label>
+              <label class="chk" id="auto-kill-wrap2" hidden><input type="checkbox" id="adv-autokill2"> 自动退治幽幽子</label>
+        <label class="chk" id="auto-kill-wrap3" hidden><input type="checkbox" id="adv-autokill3"> 自动退治辉夜/妹红</label>
+        <label class="chk" id="auto-kill-wrap4" hidden><input type="checkbox" id="adv-autokill4"> 自动退治诹访子</label>
+        <label class="chk" id="auto-kill-wrap5" hidden><input type="checkbox" id="adv-autokill5"> 自动退治恋恋</label>
+        <label class="chk" id="auto-kill-wrap6" hidden><input type="checkbox" id="adv-autokill6"> 自动退治鵺</label>
+            </div>
+
+            <div class="skill-grid" id="skill-grid"></div>
+          </div>
+
+          <div class="log-block">
+            <div class="sub-title">冒险战报</div>
+            <div class="log-list" id="adv-log"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------- 物品栏 ---------------- -->
+      <!-- ---------------- 娜兹玲寻宝队（第 128 关解锁） ---------------- -->
+      <section class="view" id="view-diggers" hidden>
+        <div class="block-title">
+          <span>娜兹玲寻宝队</span>
+          <span class="block-sum">消耗赛钱维持加成</span>
+        </div>
+
+        <div class="dg-note" id="dg-note">加载中…</div>
+
+        <div class="dg-top">
+          <div class="dg-stat"><span>每秒消耗</span><b id="dg-drain">0 / 秒</b></div>
+          <div class="dg-stat"><span>每秒赛钱</span><b id="dg-gps">0 / 秒</b></div>
+          <div class="dg-stat"><span>开工槽位</span><b id="dg-slots">0 / 2</b></div>
+          <div class="dg-acts">
+            <button class="btn btn-gold" id="btn-dg-cap">一键匹配可持续上限</button>
+            <button class="btn" id="btn-dg-stop">全部暂停</button>
+          </div>
+        </div>
+
+        <div class="dg-list" id="dg-list"></div>
+
+        <div class="ngu-note">
+          运行等级每 +1 级，每秒消耗 <b>×3.4</b>；升级上限的花费是 <b>基础价 × 6^已升次数</b>。
+          赛钱不足时自动停工。轮回或进入挑战时停工，机器升级上限和开工槽位会保留。
+          开工槽初始 2 个：经验商店 +2、八云紫的圈钱小店 +1、守矢奇迹「寻宝队工头契约」+1，最多 6 槽。
+        </div>
+      </section>
+
+      <section class="view" id="view-inventory" hidden>
+        <div class="block-title">
+          <span>物品栏</span>
+          <span class="block-sum">装备 4 槽 · 背包 24 格</span>
+        </div>
+
+        <div class="inv-wrap">
+          <div class="inv-left">
+            <div class="inv-sub">
+              装备槽
+              <span class="loadout-bar" id="loadout-bar"></span>
+            </div>
+            <div class="slot-row" id="equip-slots"></div>
+            <div class="equip-summary" id="equip-summary">当前穿戴：无全局加成</div>
+
+            <div class="inv-sub">
+              背包
+              <span class="inv-tools">
+                <span class="qol-lock" id="qol-batch-lock">🔒 一键合并 / 一键强化：在八云紫的圈钱小店用任意点解锁「间隙批量整理」</span>
+                <button class="btn btn-mini" id="btn-merge-all" hidden>一键全部合并</button>
+                <button class="btn btn-mini" id="btn-sort-bag">整理背包</button>
+                <label class="chk chk-mini"><input type="checkbox" id="inv-automerge" checked> 自动合并新掉落</label>
+                <button class="btn btn-mini" id="btn-boost-all" hidden>一键注入灵石</button>
+                <label class="chk chk-mini"><input type="checkbox" id="inv-autoboost" checked> 自动注入新灵石</label>
+              </span>
+            </div>
+            <div class="bag-grid" id="bag-grid"></div>
+          </div>
+
+          <div class="inv-right">
+            <div class="card">
+              <h2 class="card-title">装备详情</h2>
+              <div class="detail-empty" id="detail-empty">点击左侧任意装备查看详情</div>
+              <div id="detail-body" hidden>
+                <div class="detail-name" id="d-name">—</div>
+                <div class="detail-desc" id="d-desc"></div>
+                <div class="kv"><span>等级</span><b id="d-level">Lv.0</b></div>
+                <div class="kv"><span>力量</span><b id="d-power">0</b></div>
+                <div class="kv"><span>韧性</span><b id="d-tough">0</b></div>
+                <div class="kv"><span>词条</span><b id="d-gb">—</b></div>
+                <div class="detail-compare" id="d-compare" hidden></div>
+                <div class="row-actions">
+                  <button class="btn" id="btn-equip">装备</button>
+                  <button class="btn" id="btn-merge-one">合并同类</button>
+                  <button class="btn" id="btn-lock">锁定</button>
+                  <button class="btn" id="btn-salvage">丢弃</button>
+                </div>
+
+                <!-- 触屏强化：选中强化石后出现的注入按钮 -->
+                <div class="boost-acts" id="boost-acts" hidden>
+                  <div class="boost-title">注入目标（点一下直接强化）</div>
+                  <div class="row-actions">
+                    <button class="btn btn-gold" id="btn-inject-auto">自动注入未满装备</button>
+                  </div>
+                  <div class="row-actions" id="boost-slot-acts"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" style="margin-top:10px">
+              <h2 class="card-title">套装图鉴</h2>
+              <div id="set-progress"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------- 异变轮回 ---------------- -->
+      <section class="view" id="view-rebirth" hidden>
+        <div class="block-title">
+          <span>异变轮回</span>
+          <span class="block-sum">放弃本轮进度，换取永久 Number</span>
+        </div>
+
+        <div class="ngu-note">什么是异变轮回？当你在推图里打不动 Boss 时，就该开启新一轮异变了！轮回会重置你的基础修行等级、红雾存量和当前 Boss 进度，但作为回报，你的「异变倍率（Number）」会大幅暴涨，且本轮升过级的基础修行会永久降低能耗（让你下一轮起手越来越快）。你的装备、EXP、NGU 等级与泰坦进度都会完整保留。小提示：挂满 15~30 分钟并多推几关再轮回最划算！</div>
+
+        <div class="grid2">
+          <div class="card">
+            <h2 class="card-title">本轮进度</h2>
+            <div class="kv"><span>本轮持续时间</span><b id="r-time">00:00</b></div>
+            <div class="kv"><span>本轮最高击败</span><b id="r-best">0 / 150</b></div>
+            <div class="kv"><span>累计轮回次数</span><b id="r-count">0</b></div>
+            <div class="kv"><span>当前 Number</span><b id="r-num">×1.00</b></div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">结算预览</h2>
+            <div class="kv"><span>时间系数 TimeFactor</span><b id="r-tf">0.000</b></div>
+            <div class="kv"><span>预计新 Number</span><b id="r-newnum">×1.00</b></div>
+            <div class="kv"><span>增长倍数</span><b id="r-mult">×1.00</b></div>
+            <div class="kv"><span>本轮升过级的项目</span><b id="r-upgraded">0</b></div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:10px">
+          <h2 class="card-title">修行减耗预览</h2>
+          <div class="reduce-list" id="r-reduction"></div>
+          <div class="rebirth-warn" id="rebirth-warn" hidden></div>
+          <div class="row-actions">
+            <button class="btn" id="btn-rebirth">开启新一轮异变</button>
+          </div>
+          <p class="hint" id="r-hint">确认后将清空本轮修行等级、进度、已分配灵力与推图进度；Number、EXP 与经验商店强化保留。</p>
+        </div>
+
+        <div class="card" style="margin-top:10px" id="challenge-card">
+          <h2 class="card-title">东方挑战模式</h2>
+          <div class="ch-note" id="ch-note">历史击败第 42 关后解锁。挑战会临时把 Number 压回 ×1.00 并重置本轮进度，完成后原样奉还（取更高值）。</div>
+          <div class="ch-list" id="ch-list"></div>
+        </div>
+      </section>
+
+      <!-- ---------------- 经验商店 ---------------- -->
+      <section class="view" id="view-expShop" hidden>
+        <div class="block-title">
+          <span>经验商店</span>
+          <span class="block-sum">持有 EXP <b id="shop-exp">0</b></span>
+        </div>
+
+        <div class="shop-tabs" id="shop-tabs">
+          <button class="ach-tab on" data-shop-tab="energy">灵力</button>
+          <button class="ach-tab" data-shop-tab="magic" id="shop-tab-magic" hidden>魔力</button>
+          <button class="ach-tab" data-shop-tab="faith" id="shop-tab-faith" hidden>信仰</button>
+          <button class="ach-tab" data-shop-tab="adv">冒险属性</button>
+          <button class="ach-tab" data-shop-tab="misc">背包与杂项</button>
+          <button class="ach-tab" data-shop-tab="special">特殊加成</button>
+        </div>
+
+        <div class="shop-mult">
+          <span class="shop-mult-lbl">购买倍率</span>
+          <button class="btn btn-mini on" data-shop-mult="1">×1</button>
+          <button class="btn btn-mini" data-shop-mult="10">×10</button>
+          <button class="btn btn-mini" data-shop-mult="max">MAX</button>
+          <span class="shop-qty-wrap">
+            <input class="quick-input shop-qty" id="shop-qty" type="number" min="1" max="1000" step="1" placeholder="数量">
+            <span class="shop-mult-lbl">自定义数量</span>
+          </span>
+          <span class="shop-mult-hint" id="shop-mult-hint">按所选倍率一次性购买</span>
+          <span class="shop-ratio">经典配比参考：前期优先把恢复买到 30~60 秒回满，其余 EXP 按约 1:1 投入上限与效率最稳。</span>
+        </div>
+
+        <div class="shop-sync" id="shop-sync" hidden>
+          <label class="chk chk-mini" id="shop-sync-adv-wrap" hidden><input type="checkbox" id="shop-sync-adv"> 力量 / 韧性同步购买</label>
+          <label class="chk chk-mini" id="shop-sync-atkdef-wrap" hidden><input type="checkbox" id="shop-sync-atkdef"> 攻防同步购买</label>
+          <span class="hint" id="shop-sync-hint"></span>
+        </div>
+
+        <div class="shop-grid" id="shop-grid"></div>
+      </section>
+
+      <!-- ---------------- 八云紫的圈钱小店（AP） ---------------- -->
+      <section class="view" id="view-sellout" hidden>
+        <div class="block-title">
+          <span>八云紫的圈钱小店</span>
+          <span class="block-sum">任意点数 AP <b id="sellout-ap-view">0</b></span>
+        </div>
+
+        <div class="sellout-intro">
+          本店不收钱，只收你的注意力。AP（Arbitrary Points）全部靠白嫖获得，重生不清零。
+        </div>
+
+        <div class="sellout-daily">
+          <div class="sellout-daily-main">
+            <b>博丽神社御神签</b>
+            <span class="sellout-daily-sub" id="sellout-spin-sub">今日可抽 · 连续签到 1 天</span>
+          </div>
+          <button class="btn btn-gold" id="btn-sellout-spin">免费抽签</button>
+        </div>
+
+        <div class="shop-grid" id="sellout-grid"></div>
+
+        <div class="sellout-foot">
+          <button class="btn btn-mini btn-fake-pay" id="btn-fake-pay">假装充值 ¥648</button>
+          <span class="sellout-note">AP 获取：每日抽签 / 每关历史首杀 +5 / 每次击败泰坦 +10 / 角落里的按钮</span>
+        </div>
+      </section>
+
+      <!-- ---------------- 西行妖 ---------------- -->
+      <section class="view" id="view-sakura" hidden>
+        <div class="block-title">
+          <span>西行妖</span>
+          <span class="block-sum">樱之种子 <b id="sakura-seeds">0</b></span>
+        </div>
+
+        <div class="ngu-note">什么是西行妖？冥界那棵永远在攒樱花的妖怪樱树。已激活的果实会自动随时间生长（离线也照常长，重生绝不重置！）。果实每达到 1 阶就能随时收获：选「直接食用」拿属性或 EXP，选「转成种子」则放弃属性换 3 倍种子，用来给果实永久升阶（最高 10 阶，等阶越高收益指数暴涨）。</div>
+
+        <div class="sakura-tools">
+          <button class="btn btn-gold" id="btn-sakura-harvest-preset" hidden title="按每颗果实各自的预设收掉所有成熟果实">一键收割全部成熟果实</button>
+          <button class="btn" id="btn-sakura-eat-all">一键全部食用</button>
+          <button class="btn" id="btn-sakura-seed-all">一键全部转种子</button>
+          <span class="sakura-auto" id="sakura-auto">
+            <span class="sakura-auto-lbl">自动园丁</span>
+            <button class="btn btn-mini" id="btn-sakura-auto-eat" data-auto-mode="eat">自动食用</button>
+            <button class="btn btn-mini" id="btn-sakura-auto-seed" data-auto-mode="seed">自动转种子</button>
+          </span>
+          <span class="sakura-hint" id="sakura-hint">成熟 0 颗</span>
+        </div>
+        <div class="sakura-auto-note" id="sakura-auto-note">自动园丁未启用：研究守矢奇迹「冥界自动园丁」（第 104 关解锁）后可在此切换模式</div>
+
+        <div class="sakura-grid" id="sakura-grid"></div>
+      </section>
+
+
+      <!-- ---------------- 咲夜怀表与博丽赛钱箱 ---------------- -->
+      <section class="view" id="view-money" hidden>
+        <div class="block-title">
+          <span>怀表与赛钱</span>
+          <span class="block-sum">赛钱 <b id="money-current">0</b> · 预估 <b id="money-rate">0</b> / 秒</span>
+        </div>
+
+        <div class="ngu-note">什么叫「用时间换钱」？把灵力灌进咲夜怀表的表针，时间就会走得快一点；把魔力灌进齿轮，每一格时间就能换出更多赛钱。攒够赛钱后一次性投进博丽赛钱箱，按金额命中档位，随机抽出永久收益（含专属饰品「八云紫的空白存单」）。怀表等级与赛钱重生清零，赛钱箱冷却跨重生保留、离线照走。</div>
+
+        <div class="money-grid">
+          <div class="card">
+            <h2 class="card-title">咲夜怀表 · Time Machine</h2>
+            <div class="money-desc">流速决定每秒跳几格，倍率决定每格值多少钱。两者都吃 NGU 速度加成。</div>
+            <div class="row-actions" style="margin-bottom:8px">
+              <button class="btn btn-mini" id="btn-money-split" hidden title="把速度与倍率的投入调成相等">一键 1:1 均分</button>
+            </div>
+            <div id="money-rows"></div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">博丽赛钱箱 · Money Pit</h2>
+            <div class="money-desc">全部赛钱一次投进去，金额越高档位越高，奖池越肥。冷却 60 分钟，离线照走，重生不清。</div>
+            <div class="kv"><span>当前赛钱</span><b id="pit-amount">0</b></div>
+            <div class="kv"><span>命中档位</span><b id="pit-tier">—</b></div>
+            <div class="kv"><span>冷却</span><b id="pit-cd">就绪</b></div>
+            <div class="kv"><span>历史最高档</span><b id="pit-best">0 档</b></div>
+            <button class="btn btn-wide btn-gold" id="btn-pit-throw">全部投入赛钱箱</button>
+            <div class="hint" id="pit-note">历史击败第 65 关后解锁</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------- 信仰与奇迹（守矢奇迹 / 隙间微调） ---------------- -->
+      <section class="view" id="view-wish" hidden>
+        <div class="block-title">
+          <span>信仰与奇迹</span>
+          <span class="block-sum">信仰 <b id="wish-faith">0 / 0</b> · 奇迹槽 <b id="wish-slots">0 / 1</b> · 研究 <b id="wish-rate">0 / 秒</b></span>
+        </div>
+
+        <div class="wish-tabs">
+          <button class="ach-tab on" data-wish-tab="wish">守矢奇迹</button>
+          <button class="ach-tab" data-wish-tab="hack">隙间微调</button>
+        </div>
+
+        <div id="wish-panel-wish">
+          <div class="ngu-note">把灵力 / 魔力 / 信仰投进研究池，再勾选想研究的奇迹——进度会被激活的奇迹均分。速度按「三资源乘积开方」计算：<b>(1+灵力投入×灵力效率)^0.18 × (1+魔力投入×魔力效率)^0.18 × (1+信仰投入×信仰效率)^0.28 × 3</b>，三池都在投时再 ×1.5——只堆老资源没用，信仰才是后期的主力。等级与进度跨重生永久保留。</div>
+          <div class="wish-pool" id="wish-pool"></div>
+          <div class="wish-list" id="wish-list"></div>
+        </div>
+
+        <div id="wish-panel-hack" hidden>
+          <div class="ngu-note">隙间微调只吃信仰：每级线性加成，每 5 级（经验萃取为 10 级）触发一次里程碑乘法。等级与进度跨重生永久保留，重生只回收分配。</div>
+          <label class="chk chk-mini" id="hack-ms-wrap" hidden style="margin-bottom:6px">
+            <input type="checkbox" id="hack-ms-mode"> ☑ 跑到下一里程碑（到点自动停手，信仰挪给还没到的那条）
+          </label>
+          <div class="wish-list" id="hack-list"></div>
+        </div>
+      </section>
+
+
+      <!-- ---------------- 游戏信息（总枢纽） ---------------- -->
+      <section class="view" id="view-info" hidden>
+        <div class="block-title">
+          <span>游戏信息</span>
+          <span class="block-sum">（大概能看懂这游戏到底在算什么吧。）</span>
+        </div>
+
+        <div class="info-wrap">
+          <aside class="info-menu" id="info-menu">
+            <button class="info-tab on" data-info="author">作者的话</button>
+            <button class="info-tab" data-info="ach">成就</button>
+            <button class="info-tab" data-info="stats">杂项统计</button>
+            <button class="info-tab" data-info="settings">设置与存档</button>
+            <button class="info-tab" data-info="guide">游戏玩法</button>
+            <button class="info-tab" data-info="log">异变日志</button>
+            <button class="info-tab" data-info="detail">数值明细</button>
+            <button class="info-tab" data-info="credits">特别鸣谢</button>
+          </aside>
+
+          <div class="info-body">
+            <!-- 作者的话 -->
+            <div class="info-page" id="info-page-author">
+              <div class="info-letter">
+                <p>各位幻想乡的挂机佬们好：</p>
+                <p>我是一个在《NGU Idle》里泡了 4000 多个小时的老玩家，平时也一直很喜欢东方 Project。玩到最后实在手痒，就想着干脆自己做一个东方题材的 NGU 随便玩玩，顺便把原版里那些让人又爱又恨的慢热数值、软上限、还有各种便利小功能，按自己顺手的样子捏进幻想乡里。</p>
+                <p>其实我本身不是写代码的，这游戏从一行都没有开始，全是靠自己一边对着原版抠细节、一边和 AI 搭档反复改配方磨出来的。没有什么宏大目标，纯粹是图一乐——能让你在摸鱼挂机、看着数字一跳一跳往上涨的时候，顺便会心一笑，就已经很满足了。</p>
+                <p>感谢你打开这个小小的本地网页。祝你早日刷满图鉴，别忘了去「八云紫的圈钱小店」看看。</p>
+                <p class="info-sign">—— 一位 4000 小时的 NGU 老玩家</p>
+              </div>
+
+              <div class="info-free" id="info-free">
+                <span class="if-text">感谢您游玩《幻想乡 NGU》！点击右侧按钮可以白嫖一点见面礼！</span>
+                <button class="btn btn-gold" id="btn-free-ap">哦，免费甚好！（领取 200 AP）</button>
+              </div>
+            </div>
+
+            <!-- 成就 -->
+            <div class="info-page" id="info-page-ach" hidden>
+              <div class="info-sub">成就进度 <b id="ach-count2">0 / 29</b> · <b id="ach-bonus2">+0.0% EXP · +0.0% 掉率</b></div>
+              <div id="ach-list-panel">
+                <div class="ngu-note">每解锁 1 个成就，永久提供 <b>EXP 获取 +1.5%</b> 与 <b>冒险掉率 +1.0%</b>——重生绝不重置，读档时会自动补发已达成的成就。</div>
+                <div class="ach-grid" id="ach-grid"></div>
+              </div>
+            </div>
+
+            <!-- 杂项统计 -->
+            <div class="info-page" id="info-page-stats" hidden>
+              <div id="ach-stats-panel">
+                <div class="sub-title">生涯统计</div>
+                <div class="stat-grid" id="ach-stats-grid"></div>
+
+                <div class="sub-title ach-mult-title">全局乘区总览</div>
+                <div class="mult-table" id="ach-mult-table"></div>
+                <div class="mult-note" id="ach-mult-note"></div>
+              </div>
+            </div>
+
+            <!-- 设置与存档 -->
+            <div class="info-page" id="info-page-settings" hidden>
+              <div class="grid2">
+                <div class="card">
+                  <h2 class="card-title">存档</h2>
+                  <div class="kv"><span>自动保存</span><b id="s-auto">每 10 秒</b></div>
+                  <div class="kv"><span>上次保存</span><b id="s-last">—</b></div>
+                  <div class="kv"><span>存档体积</span><b id="s-size">—</b></div>
+                  <div class="row-actions">
+                    <button class="btn" id="btn-save">立即保存</button>
+                    <button class="btn" id="btn-export">导出并复制</button>
+                  </div>
+                </div>
+
+                <div class="card">
+                  <h2 class="card-title">游戏信息</h2>
+                  <div class="kv"><span>版本</span><b>v0.10.0 平衡修正</b></div>
+                  <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
+                  <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
+                  <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
+                  <div class="kv"><span>异变倍率 Number</span><b id="s-num">×1.00</b></div>
+                  <div class="kv"><span>累计 EXP</span><b id="s-exp">0</b></div>
+                  <div class="kv"><span>轮回次数</span><b id="s-rebirth">0</b></div>
+                </div>
+              </div>
+
+              <div class="card" style="margin-top:10px">
+                <h2 class="card-title">显示与快捷键</h2>
+                <div class="kv"><span>数字格式</span><b>
+                  <span class="seg" id="numfmt-seg">
+                    <button class="btn btn-mini on" data-numfmt="suffix">字母缩写 1.23T / 1.23Qa</button>
+                    <button class="btn btn-mini" data-numfmt="sci">科学计数 1.23E+12</button>
+                  </span>
+                </b></div>
+                <p class="hint" id="numfmt-hint">示例：1,234 · 12.34K · 999.99T · 1.23Qa</p>
+                <div class="row-actions">
+                  <button class="btn" id="btn-hotkeys">? 快捷键说明</button>
+                  <button class="btn" id="btn-tut-restore">重新显示新手清单</button>
+                </div>
+                <p class="hint">清单被 [不再显示] 或 4 步毕业后会收起，随时可以在这里叫回来。</p>
+              </div>
+
+              <div class="card" style="margin-top:10px">
+                <h2 class="card-title">导出存档</h2>
+                <textarea class="ta" id="exportBox" readonly spellcheck="false" placeholder="点击「导出并复制」生成 Base64 存档字符串"></textarea>
+                <div class="row-actions">
+                  <button class="btn" id="btn-copy">复制到剪贴板</button>
+                  <button class="btn" id="btn-refresh-export">刷新存档字符串</button>
+                </div>
+                <p class="hint">字符串较长属于正常现象，请完整复制，不要增删字符。</p>
+              </div>
+
+              <div class="card" style="margin-top:10px">
+                <h2 class="card-title">导入存档</h2>
+                <textarea class="ta" id="importBox" spellcheck="false" placeholder="粘贴 Base64 存档字符串（也接受原始 JSON）"></textarea>
+                <div class="row-actions">
+                  <button class="btn" id="btn-import">导入存档</button>
+                </div>
+                <p class="hint">导入会覆盖当前进度；导入前会自动把当前存档备份到本地。</p>
+              </div>
+
+              <div class="card danger-card" style="margin-top:10px">
+                <h2 class="card-title">危险操作</h2>
+                <p class="hint" style="margin-top:0">硬重置会清空全部修行进度与灵力，且无法撤销。</p>
+                <div class="row-actions">
+                  <button class="btn btn-danger" id="btn-reset">硬重置游戏</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 游戏玩法 -->
+            <div class="info-page" id="info-page-guide" hidden>
+              <div class="info-sub">一、基础循环</div>
+              <div class="info-card">
+                <p>灵力每秒自动回复，把它分进「基础修行」换攻击 / 防御；打「异变推图」的 Boss 拿 EXP 与异变倍率；打不动了就「异变轮回」把本轮修行换成永久倍率。修过的修行条目会永久减耗，所以越轮回起手越快。</p>
+                <p>EXP 只花在「花费经验」里：前期先把灵力恢复点到 30～60 秒回满一整管，其余按约 1:1 点灵力上限与效率最稳。</p>
+              </div>
+
+              <div class="info-sub">二、数值从哪来</div>
+              <div class="info-card">
+                <p>攻击 / 防御 = 修行基础 × 异变倍率 Number × 装备 × NGU × 奇迹 × 微调 × 挑战 × 成就；掉率、EXP、NGU 速度、赛钱各有自己的乘区。想看逐项拆解，点左边「数值明细」。</p>
+                <p>软上限提醒：NGU 过 Lv.100 / Lv.1000 后单级收益会明显变缓，多条均衡拉高比死磕一条划算。</p>
+              </div>
+
+              <div class="info-sub">三、装备与冒险</div>
+              <div class="info-card">
+                <p>冒险掉的同名装备可以一路合并到 Lv.100，整套满级会在「物品栏 → 套装图鉴」点亮永久全局加成——所以低级重复件别急着丢。灵石优先喂主力，鼠标悬停装备按 D 合并 / A 注灵石 / L 锁定。</p>
+                <p>打不过就先回 0 号安全区回血，再对照「推荐无伤韧性」挑图；泰坦冷却好、面板达标后勾「自动退治」可以躺赢拿 AP。</p>
+              </div>
+
+              <div class="info-sub">四、后期系统</div>
+              <div class="info-card">
+                <p>红雾（25 关）→ NGU（38 关）→ 挑战（42 关）→ 西行妖（45 关）→ 魔力 NGU（50 关）→ 怀表与赛钱（55 关）→ 地灵殿篇的信仰（102 关）/ 守矢奇迹（104 关）/ 隙间微调（115 关）。</p>
+                <p>重生前记得看「异变轮回」页底部的未收割提醒：猩红灵丹、赛钱箱、成熟果实、苏醒的泰坦，都是轮回后拿不回来的东西。</p>
+              </div>
+
+              <div class="info-sub">五、快捷键</div>
+              <div class="info-card">
+                <p>物品栏：<b>D</b> 合并 / <b>A</b> 注灵石 / <b>L</b> 锁定（目标为鼠标悬停的那件）。冒险：<b>1~7</b> 技能、<b>Q</b> 挂机切换、<b>←/→</b> 换图。全局：<b>R</b> 回收灵力、<b>T</b> 回收魔力、<b>Y</b> 回收信仰。分配条目上 <b>右键 +</b> 补满单 tick 上限、<b>右键 −</b> 清空该条分配。</p>
+              </div>
+            </div>
+
+            <!-- 异变日志 -->
+            <div class="info-page" id="info-page-log" hidden>
+              <div class="info-sub">随机弹幕 / 吐槽</div>
+              <div class="info-quip" id="info-log-quip">——</div>
+              <div class="info-sub">异变档案（已解锁 <b id="info-log-count">0</b> / <b id="info-log-total">0</b>）</div>
+              <div class="info-log-list" id="info-log-list"></div>
+            </div>
+
+            <!-- 数值明细 -->
+            <div class="info-page" id="info-page-detail" hidden>
+              <div class="ngu-note">下面每一行都是「当前实际参与计算」的乘区拆解，数值随游戏状态实时变化。想确认某条加成到底有没有生效，看这里最快。</div>
+              <div id="info-detail-body"></div>
+            </div>
+
+            <!-- 特别鸣谢 -->
+            <div class="info-page" id="info-page-credits" hidden>
+              <div class="info-sub">特别鸣谢</div>
+              <div class="info-card">
+                <p><b>4G</b>：《NGU Idle》原作者，游戏的核心玩法与结构灵感均源自本作。</p>
+                <p><b>ZUN / 上海爱丽丝幻乐团</b>：东方 Project 原作者，游戏中登场的角色与幻想乡设定均出自东方原作。</p>
+                <p><b>各位玩家与同好</b>：感谢打开这个小游戏试玩、帮忙抓虫和提出数值建议的朋友们。</p>
+              </div>
+              <div class="info-sub">存档提醒</div>
+              <div class="info-card">
+                <p>游戏进度默认保存在当前浏览器的本地存储（localStorage）中，无需联网即可运行。清理浏览器缓存或更换设备前，记得在「设置与存档」里导出备份。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+
+
+    </div>
+  </main>
+</div>
+
+<!-- [?] 面板说明浮窗（轻量，不遮罩） -->
+<div class="help-popover panel" id="help-popover" hidden>
+  <div class="hp-head">
+    <b id="hp-title">说明</b>
+    <button class="btn btn-mini hp-close" id="hp-close" title="关闭">×</button>
+  </div>
+  <div class="hp-body" id="hp-body"></div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<!-- 快捷键速查 -->
+<div class="modal-mask" id="hotkey-modal" hidden>
+  <div class="modal panel">
+    <div class="modal-title">快捷键速查</div>
+    <div class="modal-body">
+      <div class="hk-group">物品栏（鼠标悬停某件装备）</div>
+      <div class="hk-row"><b>D</b><span>合并该装备的所有未锁定同名装备</span></div>
+      <div class="hk-row"><b>A</b><span>用背包里最高阶的可用灵石注入一次</span></div>
+      <div class="hk-row"><b>L</b><span>切换该装备的锁定状态</span></div>
+      <div class="hk-group">幻想乡冒险</div>
+      <div class="hk-row"><b>1 ~ 7</b><span>释放对应主动技能</span></div>
+      <div class="hk-row"><b>Q</b><span>切换挂机 / 手操</span></div>
+      <div class="hk-row"><b>← / →</b><span>上一张 / 下一张已解锁地图</span></div>
+      <div class="hk-group">全局回收</div>
+      <div class="hk-row"><b>R</b><span>回收全部灵力</span></div>
+      <div class="hk-row"><b>T</b><span>回收全部魔力</span></div>
+      <div class="hk-row"><b>Y</b><span>回收全部信仰（第 102 关解锁后可用）</span></div>
+      <div class="hk-group">鼠标</div>
+      <div class="hk-row"><b>右键 +</b><span>把闲置资源补满到该项的单 tick 上限</span></div>
+      <div class="hk-row"><b>右键 −</b><span>一键清空该条目已分配的资源</span></div>
+      <p class="hint">输入框聚焦时快捷键不会触发，避免打字误操作。</p>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="btn-hotkey-ok">知道了</button>
+    </div>
+  </div>
+</div>
+
+<!-- 离线收益报告 -->
+<div class="modal-mask" id="offline-modal" hidden>
+  <div class="modal panel">
+    <div class="modal-title">离线收益报告</div>
+    <div class="modal-body" id="offline-body"></div>
+    <div class="modal-actions">
+      <button class="btn" id="btn-offline-ok">确认</button>
+    </div>
+  </div>
+</div>
+
+<!-- 挑战胜利 -->
+<div class="modal-mask" id="challenge-win-modal" hidden>
+  <div class="modal panel">
+    <div class="modal-title">挑战完成！</div>
+    <div class="modal-body" id="challenge-win-body"></div>
+    <div class="modal-actions">
+      <button class="btn btn-gold" id="btn-challenge-win-ok">收下奖励</button>
+    </div>
+  </div>
+</div>
+
+<!-- 圈钱小店：抽签结果 / 假装充值吐槽 -->
+<div class="modal-mask" id="sellout-modal" hidden>
+  <div class="modal panel">
+    <div class="modal-title" id="sellout-modal-title">八云紫的圈钱小店</div>
+    <div class="modal-body" id="sellout-modal-body"></div>
+    <div class="modal-actions">
+      <button class="btn btn-gold" id="btn-sellout-modal-ok">知道了</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- =========================================================
+     移动端专属 UI（> 860px 时全部 display:none !important，桌面零影响）
+     1) 顶部两行迷你状态条 + 左栏抽屉开关
+     2) 底部 5 格拇指 Tab + 九宫格「更多」抽屉
+     3) 输入栏「更多▾」气泡
+     ========================================================= -->
+<div class="m-only m-hud" id="m-hud">
+  <div class="m-hud-row m-hud-r1">
+    <div class="m-res m-res-energy">
+      <i class="m-res-fill" id="m-e-fill"></i>
+      <span class="m-res-txt"><b id="m-e-idle">0</b>/<b id="m-e-cap">0</b></span>
+    </div>
+    <div class="m-res m-res-magic" id="m-magic-wrap">
+      <i class="m-res-fill" id="m-m-fill"></i>
+      <span class="m-res-txt"><b id="m-m-idle">0</b>/<b id="m-m-cap">0</b></span>
+    </div>
+    <div class="m-res m-res-faith" id="m-faith-wrap">
+      <i class="m-res-fill" id="m-f-fill"></i>
+      <span class="m-res-txt"><b id="m-f-idle">0</b>/<b id="m-f-cap">0</b></span>
+    </div>
+    <button class="btn btn-mini m-hud-toggle" id="btn-m-left">▼ 详情</button>
+  </div>
+  <div class="m-hud-row m-hud-r2">
+    <span class="m-stat"><i>攻</i><b id="m-atk">0</b></span>
+    <span class="m-stat"><i>防</i><b id="m-def">0</b></span>
+    <span class="m-stat"><i>血</i><b id="m-hp">0</b></span>
+    <span class="m-stat"><i>倍</i><b id="m-num">×1</b></span>
+    <span class="m-stat"><i>EXP</i><b id="m-exp">0</b></span>
+    <span class="m-hud-quick">
+      <button class="btn btn-mini" id="btn-m-shop">经验</button>
+      <button class="btn btn-mini" id="btn-m-rebirth">重生</button>
+    </span>
+  </div>
+</div>
+
+<div class="m-only m-left-mask" id="m-left-mask" hidden></div>
+
+<nav class="m-only m-tabbar" id="m-tabbar">
+  <button class="m-tab" data-mtab="training">修行</button>
+  <button class="m-tab" data-mtab="incursion">推图</button>
+  <button class="m-tab" data-mtab="adventure">冒险</button>
+  <button class="m-tab" data-mtab="inventory">背包</button>
+  <button class="m-tab m-tab-more" data-mtab="more">☰ 更多</button>
+</nav>
+
+<div class="m-only m-more-mask" id="m-more-mask" hidden></div>
+<div class="m-only m-more" id="m-more" hidden>
+  <div class="m-more-head">
+    <span>全部功能</span>
+    <button class="btn btn-mini" id="btn-m-more-close">×</button>
+  </div>
+  <div class="m-more-grid" id="m-more-grid"></div>
+</div>
+
+<!-- 静态配置数据（挂载到 window.GAME_DATA） -->
+  <script src="data/core.js"></script>
+  <script src="data/stages.js"></script>
+  <script src="data/adventure.js"></script>
+  <script src="data/systems.js"></script>
+
+  <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
+  <script src="js/state.js"></script>
+  <script src="js/formulas.js"></script>
+  <script src="js/training.js"></script>
+  <script src="js/adventure.js"></script>
+  <script src="js/systems.js"></script>
+  <script src="js/info_shop.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,903 @@
+/* =========================================================
+   js/formulas.js —— 全游戏派生计算
+   属性乘区汇总 / 软上限 / 上限与回复 / 掉落率 / 奇迹与微调倍率 / 数值明细
+   ========================================================= */
+
+/** 单级所需进度点 = max(1, floor(baseCost × capReduction))，与等级无关（NGU 原版匀速） */
+function levelCost(id){
+  var def = TRAINING_DEFS[id];
+  var t = gameState.training[id];
+  var reduce = (t.capReduction > 0 ? t.capReduction : 1) * (gameState.trainingCostReduction > 0 ? gameState.trainingCostReduction : 1);
+  reduce *= challengeBonus().trainCostMul;   // 无装挑战：永久减耗
+  reduce *= selloutTrainMul();               // 圈钱小店：修行芯片 -50%
+  return Math.max(1, Math.floor(def.baseCost * reduce));
+}
+
+function isUnlocked(id){
+  var req = TRAINING_DEFS[id].requires;
+  if (!req) return true;
+  return gameState.training[req.id].level >= req.level;
+}
+
+/* ---------------------------------------------------------
+   单 tick（TICK_SEC = 0.1 秒）满速所需分配
+   主循环：progress += alloc × 每秒单点产出 × dt
+   要在 1 个 tick 内升满 1 级：alloc ≥ cost / (rate × TICK_SEC) = cost × 10 / rate
+   --------------------------------------------------------- */
+var TICK_SEC = TICK_MS / 1000;
+
+/** 每秒「单点已分配」产出的进度：基础修行（含 NGU 修行悟性） */
+function trainSecRate(){
+  return Math.max(0.0001, energyPowerEff() * (1 + nguEffects().trainPct / 100));
+}
+
+/** 每秒单点产出：灵力 NGU（含 NGU 速度） */
+function nguSecRate(){
+  return Math.max(0.0001, energyPowerEff() * (1 + nguSpeedBonus()) * diggerNguMul(false));
+}
+
+/** 每秒单点产出：魔力 NGU（含 NGU 速度） */
+function magicNguSecRate(){
+  return Math.max(0.0001, magicPowerEff() * (1 + nguSpeedBonus()) * diggerNguMul(true));
+}
+
+/** 每秒单点产出：红雾仪式 */
+function ritualSecRate(){
+  return Math.max(0.0001, magicPowerEff());
+}
+
+/** 单 tick 满速所需分配量：need = ceil(cost / (secRate × TICK_SEC)) */
+function tickNeed(cost, secRate){
+  var perTick = Math.max(0.0001, secRate || 0) * TICK_SEC;
+  return Math.max(1, Math.ceil((cost || 0) / perTick));
+}
+
+function calcUsed(){
+  var used = 0;
+  for (var i = 0; i < ALL_IDS.length; i++){
+    used += gameState.training[ALL_IDS[i]].alloc;
+  }
+  if (gameState.ngu){
+    for (var k in gameState.ngu){
+      used += gameState.ngu[k].alloc || 0;
+    }
+  }
+  if (gameState.money) used += gameState.money.speedAlloc || 0;
+  if (gameState.wish) used += gameState.wish.eAlloc || 0;
+  return used;
+}
+
+function nguUnlocked(){
+  return gameState.incursion.bestStageEver >= NGU_UNLOCK_STAGE;
+}
+
+/** 异变轮回是否解锁：桌面按钮 / 移动 HUD / 更多面板共用这一个判定 */
+function rebirthUnlocked(){
+  if (gameState.incursion.rebirthUnlocked) return true;
+  return gameState.incursion.bestStageEver >= REBIRTH_UNLOCK_STAGE;
+}
+
+/** 魔力 NGU 单独解锁（第 50 关），与灵力 NGU 错开节奏 */
+function nguMagicUnlocked(){
+  return gameState.incursion.bestStageEver >= MNGU_UNLOCK_STAGE;
+}
+
+/** NGU 单级所需进度 = floor(baseCost × (level + 1)) */
+function nguCost(id){
+  var def = null;
+  for (var i = 0; i < NGU_DEFS.length; i++){
+    if (NGU_DEFS[i].id === id) def = NGU_DEFS[i];
+  }
+  if (!def || !gameState.ngu[id]) return 1;
+  return Math.floor(def.baseCost * (Math.floor(numOr(gameState.ngu[id].level, 0)) + 1));
+}
+
+/** 全部 NGU 加成（百分比） */
+function nguEffects(){
+  /* 注意：这里必须把「所有会被读到的字段」都初始化成 0，
+     否则未解锁 / 挑战中被提前 return 时字段是 undefined，
+     1 + undefined/100 会算出 NaN（异变轮回预览曾被它算成 ×0.00） */
+  var e = { atkPct:0, advPct:0, luckPct:0, trainPct:0, spawnPct:0, resonatePct:0 };
+  if (challengeBonus().nguDisabled) return e;   // 智商挑战：NGU 全部失效
+  if (!nguUnlocked()) return e;                 // 第 38 关之前 NGU 未开通
+  if (!gameState.ngu) return e;
+  e.atkPct     = nguPctOf('atk');
+  e.advPct     = nguPctOf('adv');
+  e.luckPct    = nguPctOf('luck');
+  e.trainPct   = nguPctOf('train');
+  e.spawnPct   = nguPctOf('spawn');   // 双曲渐近，天然封顶 75%
+  e.resonatePct= nguPctOf('resonate');   // 异变共鸣
+  return e;
+}
+
+/** NGU 速度加成（装备词条 + 魔法森林藏品满级 +25%） */
+function nguSpeedBonus(){
+  if (challengeBonus().nguDisabled) return 0;
+  /* 1 号泰坦满级套的 +25% 只在 equipBonus() 里算一次（setBonus.titan → out.nguSpeedPct），
+     这里若再加一次就会变成 +50%，且与「游戏信息 → 数值明细」显示对不上 */
+  var b = equipBonus().nguSpeedPct || 0;
+  if (gameState.setBonus.misc) b += MISC_SET_NGU;   // 奇物志全满
+  if (gameState.setBonus.misc2) b += 10;            // 永夜奇物志全满
+  b += challengeBonus().nguSpeedPct;
+  b += bloodPerkEffects().nguSpeedPct;   // 红雾科技：血雾反哺 NGU
+  b += wishNguPct();                     // 祈愿增幅 NGU
+  b += (hackMul('h_ngu') - 1) * 100;     // 境界·数值加速
+  return b / 100;
+}
+
+/** 每帧推进 NGU 进度 */
+function nguProgressStep(dt){
+  if (!nguUnlocked()) return;
+  var rate = nguSecRate();
+
+  for (var i = 0; i < NGU_DEFS.length; i++){
+    var id = NGU_DEFS[i].id;
+    var t = gameState.ngu[id];
+    if (!t || t.alloc <= 0) continue;
+
+    t.progress += t.alloc * rate * dt;
+
+    var guard = 0;
+    var cost = nguCost(id);
+    while (Number.isFinite(cost) && cost > 0 && t.progress >= cost && guard++ < 5000){
+      t.progress -= cost;
+      t.level += 1;
+      cost = nguCost(id);   // 升级后单价会变；循环外只取一次是错的
+    }
+  }
+}
+
+/** 怪物刷新时间（受刷怪提速影响，2.0s → 最低 0.4s） */
+function respawnTime(){
+  var e = nguEffects();
+  return Math.max(0.4, 2.0 * (1 - e.spawnPct / 100));
+}
+
+function magicUnlocked(){
+  return gameState.incursion.bestStageEver >= MAGIC_UNLOCK_STAGE;
+}
+
+function calcMagicUsed(){
+  var used = 0;
+  for (var i = 0; i < BLOOD_RITUALS.length; i++){
+    var t = gameState.blood.rituals[BLOOD_RITUALS[i].id];
+    if (t) used += t.alloc || 0;
+  }
+  /* 魔力 NGU 与怀表倍率同样占用闲置魔力 */
+  if (gameState.nguMagic){
+    for (var k in gameState.nguMagic){
+      used += gameState.nguMagic[k].alloc || 0;
+    }
+  }
+  if (gameState.money) used += gameState.money.multAlloc || 0;
+  if (gameState.wish) used += gameState.wish.mAlloc || 0;
+  return used;
+}
+
+/** 闲置魔力 = 当前魔力 - 仪式与魔力 NGU 已分配 - 怀表倍率 */
+function refreshMagicIdle(){
+  gameState.magic.idle = Math.max(0, gameState.magic.current - calcMagicUsed());
+}
+
+/* =========================================================
+   咲夜怀表（Time Machine）与博丽赛钱箱（Money Pit）
+   —— 第 51~75 关《永夜抄篇》
+   ========================================================= */
+var MONEY_UNLOCK_STAGE = 55;
+
+var PIT_UNLOCK_STAGE   = 65;
+
+var PIT_COOLDOWN       = 3600;      // 60 分钟，离线照走，重生不清
+
+var PIT_BASE           = 10000;     // 1e4 起步
+
+var PIT_MAX_TIER       = 9;
+
+function moneyState(){
+  if (!gameState.money || typeof gameState.money !== 'object') gameState.money = {};
+  var m = gameState.money;
+  var numKeys = ['current','speedLv','speedProg','speedAlloc','multLv','multProg','multAlloc',
+                 'pitCd','pitThrows','pitBestTier'];
+  for (var i = 0; i < numKeys.length; i++){
+    var k = numKeys[i];
+    if (typeof m[k] !== 'number' || !isFinite(m[k])) m[k] = 0;
+  }
+  if (typeof m.pitLooted !== 'boolean') m.pitLooted = false;
+  return m;
+}
+
+function moneyUnlocked(){ return gameState.incursion.bestStageEver >= MONEY_UNLOCK_STAGE; }
+
+function pitUnlocked(){ return gameState.incursion.bestStageEver >= PIT_UNLOCK_STAGE; }
+
+function moneySpeedCost(){ return Math.floor(50000 * (moneyState().speedLv + 1)); }
+
+function moneyMultCost(){ return Math.floor(40000 * (moneyState().multLv + 1)); }
+
+/** 每秒单点产出：怀表流速（投灵力，吃灵力效率与 NGU 速度） */
+function moneySpeedSecRate(){ return Math.max(0.0001, energyPowerEff() * (1 + nguSpeedBonus())); }
+
+/** 每秒单点产出：怀表倍率（投魔力，吃魔力效率与 NGU 速度） */
+function moneyMultSecRate(){ return Math.max(0.0001, magicPowerEff() * (1 + nguSpeedBonus())); }
+
+/** 赛钱倍率（装备 / 套装 / 空白存单词条） */
+function equipMoneyMul(){ return 1 + (equipBonus().moneyPct || 0) / 100; }
+
+/** 怀表流速加成（「怀表流速」词条，如慧音的红笔教案） */
+function watchSpeedMul(){ return 1 + (equipBonus().watchPct || 0) / 100; }
+
+/** 每秒赛钱产出 */
+function moneyPerSec(){
+  if (!moneyUnlocked()) return 0;
+  var m = moneyState();
+  if (m.speedLv <= 0) return 0;
+  var best = gameState.incursion.bestStageThisRebirth || 0;
+  var num = Math.max(1, getNumberMult());
+  return m.speedLv * watchSpeedMul() * (1 + 0.25 * m.multLv) *
+         (1 + 0.5 * Math.pow(best, 1.3)) *
+         Math.pow(num, 0.22) * equipMoneyMul() * hackMul('h_money') *
+         misc5Mul(3);   // 毗沙门天的财务庇佑：赛钱 ×3.0
+}
+
+/** 每帧：怀表升级 + 赛钱积累 + 赛钱箱冷却 */
+/* =========================================================
+   娜兹玲寻宝队（Diggers）—— 第 128 关解锁
+   两种等级：max（花赛钱升级上限）、act（运行等级，每秒烧赛钱换永久乘区）
+   ========================================================= */
+function diggersUnlocked(){ return gameState.incursion.bestStageEver >= DIGGER_UNLOCK_STAGE; }
+
+function diggerDef(id){
+  for (var i = 0; i < DIGGER_DEFS.length; i++){ if (DIGGER_DEFS[i].id === id) return DIGGER_DEFS[i]; }
+  return null;
+}
+
+function diggerState(id){
+  if (!gameState.diggers || typeof gameState.diggers !== 'object') gameState.diggers = {};
+  var st = gameState.diggers[id];
+  if (!st || typeof st !== 'object'){ st = gameState.diggers[id] = { max: 0, act: 0 }; }
+  if (typeof st.max !== 'number' || !isFinite(st.max) || st.max < 0) st.max = 0;
+  if (typeof st.act !== 'number' || !isFinite(st.act) || st.act < 0) st.act = 0;
+  if (st.act > st.max) st.act = st.max;
+  return st;
+}
+
+/** 寻宝队整体效率：装备「寻宝队效率」词条 × misc5 套装（×1.5） */
+function misc5Mul(multiplier){
+  return gameState.setBonus.misc5 && !challengeBonus().gearDisabled ? multiplier : 1;
+}
+
+function diggerStrengthMul(){
+  var e = 1 + (equipBonus().diggerPct || 0) / 100;
+  return e * misc5Mul(1.5);
+}
+
+/** 有效运行等级（效率按等级放大） */
+function diggerEffLv(id){ return diggersUnlocked() ? diggerState(id).act * diggerStrengthMul() : 0; }
+
+/* —— 经济基准（对照 128 关首开产速 1e10 ~ 1e11 赛钱/秒 标定） ——
+   DIGGER_GPS_REF：参考产速；DIGGER_UP_MINUTES：第 N 级上限的「分钟产值」成本；
+   DIGGER_DRAIN_REF：Lv.1 运行消耗（≈ 参考产速的 0.5%） */
+var DIGGER_GPS_REF = 1e10;
+var DIGGER_UP_MINUTES = [3, 10, 25, 55, 110, 220, 440, 880, 1760, 3520, 7040];
+var DIGGER_DRAIN_REF = 5e7;
+var DIGGER_SOFT_LV = 5;          // 第 5 级之后收益斜率放缓
+
+/** 单台机器的乘区：前 5 级 ×(1+perLv)，之后每级改按 ×(1+softPerLv) */
+function diggerEffectMul(id){
+  var def = diggerDef(id);
+  if (!def) return 1;
+  var lv = diggerEffLv(id);
+  if (lv <= 0) return 1;
+  if (def.mode === 'lin') return 1 + def.perLv * lv;
+
+  var soft = (typeof def.softPerLv === 'number') ? def.softPerLv : 0.12;
+  var low = Math.min(lv, DIGGER_SOFT_LV);
+  var high = Math.max(0, lv - DIGGER_SOFT_LV);
+  var mul = Math.pow(1 + def.perLv, low) * Math.pow(1 + soft, high);
+  if (!isFinite(mul) || mul > NUM_MAX) return NUM_MAX;
+  return mul;
+}
+
+function diggerExpMul(){ return diggerEffectMul('exp'); }
+function diggerStatsMul(){ return diggerEffectMul('stats'); }
+function diggerAdvMul(){ return diggerEffectMul('adv'); }
+function diggerNguMul(isMagic){
+  return challengeBonus().nguDisabled ? 1 : diggerEffectMul(isMagic ? 'mngu' : 'engu');
+}
+function diggerWishMul(){ return diggerEffectMul('wish'); }
+function diggerBloodMul(){ return diggerEffectMul('blood'); }
+
+/** 普通冒险装备掉率：基础概率乘倍率后，再加固定百分点。 */
+function adventureDropModifiers(eq, ngu){
+  eq = eq || equipBonus();
+  ngu = ngu || nguEffects();
+  var set = (gameState.setBonus.misc ? MISC_SET_DROP : 0) + (gameState.setBonus.misc2 ? 15 : 0);
+  var sakura = gameState.sakura.luckPct || 0;
+  var blood = gameState.blood.dropBonus || 0;
+  var achievement = achBonus().dropPct;
+  var digger = diggerDropPct();
+  var perk = selloutDropMul();
+  var factor = (1 + ngu.luckPct / 100) * (1 + (eq.dropPct + set) / 100) * perk;
+  return { set: set, sakura: sakura, blood: blood, achievement: achievement, digger: digger,
+           perk: perk, factor: factor, points: achievement + sakura + blood + digger };
+}
+
+/** 掉落雷达采用固定百分点。 */
+function diggerDropPct(){
+  var def = diggerDef('drop');
+  var st = diggerState('drop');
+  if (!def || st.act <= 0) return 0;
+  return Math.min(100, def.perLv * 100 * diggerEffLv('drop'));
+}
+
+/** 升级上限的赛钱花费：baseUpgrade × 6^maxLv */
+function diggerUpgradeCost(id){
+  var def = diggerDef(id);
+  if (!def || diggerState(id).max >= DIGGER_MAX_LEVEL) return Infinity;
+  var lv = diggerState(id).max;
+  var mins;
+  if (lv < DIGGER_UP_MINUTES.length) mins = DIGGER_UP_MINUTES[lv];
+  else mins = DIGGER_UP_MINUTES[DIGGER_UP_MINUTES.length - 1] * Math.pow(2, lv - DIGGER_UP_MINUTES.length + 1);
+  return Math.floor(DIGGER_GPS_REF * 60 * mins * (def.upWeight || 1));
+}
+
+/** 单台每秒消耗：baseDrain × 3.4^(actLv-1) */
+function diggerDrainOf(id, lv){
+  var def = diggerDef(id);
+  if (!def || !(lv > 0)) return 0;
+  return DIGGER_DRAIN_REF * (def.drainWeight || 1) * Math.pow(3.4, lv - 1);
+}
+
+/** 当前总消耗 / 秒 */
+function diggerDrainTotal(){
+  var sum = 0;
+  for (var i = 0; i < DIGGER_DEFS.length; i++) sum += diggerDrainOf(DIGGER_DEFS[i].id, diggerState(DIGGER_DEFS[i].id).act);
+  return sum;
+}
+
+/** 同时开工槽位：初始 2 + 经验商店 2 + AP 1 + 奇迹 1，上限 6 */
+function diggerSlotsMax(state){
+  var s = state || gameState;
+  var bought = s.expShop.purchased.diggerSlot || 0;
+  var ap = s.sellout.bought.digger_slot > 0 ? 1 : 0;
+  var wish = s.wish.lv.wish_digger > 0 ? 1 : 0;
+  return Math.min(DIGGER_SLOT_MAX, DIGGER_SLOT_BASE + Math.min(2, bought) + ap + wish);
+}
+
+function diggerActiveCount(){
+  var n = 0;
+  for (var i = 0; i < DIGGER_DEFS.length; i++) if (diggerState(DIGGER_DEFS[i].id).act > 0) n++;
+  return n;
+}
+
+/** 还能往上开的额度：总耗钱不超过每秒赛钱的 95% */
+function diggerBudget(){ return moneyPerSec() * 0.95; }
+
+/** 在某台机器之外的其他机器已占用的消耗 */
+function diggerDrainExcept(id){
+  var sum = 0;
+  for (var i = 0; i < DIGGER_DEFS.length; i++){
+    var oid = DIGGER_DEFS[i].id;
+    if (oid === id) continue;
+    sum += diggerDrainOf(oid, diggerState(oid).act);
+  }
+  return sum;
+}
+
+/** 单台可持续的最高运行等级（不动其他机器） */
+function diggerSustainableLv(id){
+  var budget = diggerBudget() - diggerDrainExcept(id);
+  if (budget <= 0) return 0;
+  var st = diggerState(id);
+  var lv = 0;
+  while (lv < st.max && diggerDrainOf(id, lv + 1) <= budget) lv++;
+  return lv;
+}
+
+function stepMoney(dt){
+  var m = moneyState();
+  if (m.pitCd > 0) m.pitCd = Math.max(0, m.pitCd - dt);
+  if (!moneyUnlocked()) return;
+
+  if (m.speedAlloc > 0){
+    m.speedProg += m.speedAlloc * moneySpeedSecRate() * dt;
+    var g1 = 0;
+    var spCost = moneySpeedCost();
+    while (Number.isFinite(spCost) && spCost > 0 && m.speedProg >= spCost && g1++ < 5000){
+      m.speedProg -= spCost;
+      m.speedLv += 1;
+      spCost = moneySpeedCost();
+    }
+  }
+  if (m.multAlloc > 0){
+    m.multProg += m.multAlloc * moneyMultSecRate() * dt;
+    var g2 = 0;
+    var mtCost = moneyMultCost();
+    while (Number.isFinite(mtCost) && mtCost > 0 && m.multProg >= mtCost && g2++ < 5000){
+      m.multProg -= mtCost;
+      m.multLv += 1;
+      mtCost = moneyMultCost();
+    }
+  }
+
+  var rate = moneyPerSec();
+  if (rate > 0) m.current += rate * dt;
+}
+
+/* ---------- 博丽赛钱箱 ---------- */
+function pitTierOf(amount){
+  if (!(amount >= PIT_BASE)) return 0;
+  var t = 1 + Math.floor(Math.log10(amount / PIT_BASE));
+  return Math.max(1, Math.min(PIT_MAX_TIER, t));
+}
+
+/**
+ * 赛钱箱档位 → 灵力/魔力上限加成
+ * 1~4 档线性（10 / 20 / 30 / 40），5 档起指数放大（150 / 540 / 1890 / 6480 / 21870）
+ * —— 高档位投入的是亿级赛钱，线性 10×tier 在后期完全不够看。
+ */
+function pitCapGain(tier){
+  if (tier <= 4) return 10 * tier;
+  return Math.floor(10 * tier * Math.pow(3, tier - 4));
+}
+
+/**
+ * 赛钱箱档位 → EXP 大礼包
+ * 1~4 档按 (5 + 6×tier) 线性，5 档起乘 2.5^(tier-4)，再吃全局 EXP 加成。
+ */
+function pitExpGain(tier){
+  var base = 5 + tier * 6;
+  if (tier <= 4) return Math.max(1, Math.floor(base * expGainMul()));
+  return Math.max(1, Math.floor(base * Math.pow(2.5, tier - 4) * expGainMul()));
+}
+
+/** 档位奖池：返回 { label, apply } */
+function pitRollLoot(tier){
+  var m = moneyState();
+
+  /* 专属稀有（2%），首次投到 5 档以上保底 */
+  if ((tier >= 5 && !m.pitLooted) || Math.random() < 0.02){
+    m.pitLooted = true;
+    return {
+      label:'专属饰品「八云紫的空白存单」',
+      apply:function(){
+        return addItem({ id:'pit_receipt', level:0, boostPower:0, boostToughness:0 });
+      }
+    };
+  }
+
+  var roll = Math.random() * 100;
+
+  /* 1) 28%：灵力 / 魔力永久基底 */
+  if (roll < 28){
+    var pick = Math.floor(Math.random() * 3);
+    var capGain = pitCapGain(tier);
+    if (pick === 0){
+      return { label:'灵力上限 +' + fmt(capGain), apply:function(){
+        gameState.energy.cap += capGain; refreshIdle(); return true;
+      } };
+    }
+    if (pick === 1){
+      return { label:'魔力上限 +' + fmt(capGain), apply:function(){
+        gameState.magic.cap += capGain; refreshMagicIdle(); return true;
+      } };
+    }
+    var addPow = 0.05 * tier;
+    return { label:'灵力 / 魔力效率 +' + addPow.toFixed(2), apply:function(){
+      gameState.energy.power += addPow;
+      gameState.magic.power += addPow;
+      return true;
+    } };
+  }
+
+  /* 2) 24%：冒险四维 */
+  if (roll < 52){
+    var v = Math.max(1, Math.floor(5 * Math.pow(tier, 1.4)));
+    return { label:'冒险力量 / 韧性 +' + fmt(v), apply:function(){
+      gameState.adventure.base.power += v;
+      gameState.adventure.base.toughness += v;
+      return true;
+    } };
+  }
+
+  /* 3) 22%：EXP 大礼包 */
+  if (roll < 74){
+    var exp = pitExpGain(tier);
+    return { label:'EXP +' + fmt(exp), apply:function(){
+      addExp(exp);
+      return true;
+    } };
+  }
+
+  /* 4) 16%：西行妖种子 / 红雾 */
+  if (roll < 90){
+    if (Math.random() < 0.5){
+      var seed = Math.max(1, Math.floor(15 * Math.pow(tier, 1.3)));
+      return { label:'樱之种子 +' + fmt(seed), apply:function(){
+        gameState.sakura.seeds += seed; return true;
+      } };
+    }
+    var blood = Math.floor(500 * Math.pow(3, tier));
+    return { label:'红雾 +' + fmt(blood), apply:function(){
+      gameState.blood.total += blood;
+      gameState.blood.ever += blood;
+      return true;
+    } };
+  }
+
+  /* 5) 8%：AP */
+  var ap = 5 + tier * 3;
+  return { label:'AP +' + ap, apply:function(){ addAp(ap); return true; } };
+}
+
+function throwPit(){
+  if (!pitUnlocked()){
+    toast('历史击败第 ' + PIT_UNLOCK_STAGE + ' 关后解锁博丽赛钱箱');
+    return;
+  }
+  var m = moneyState();
+  if (m.pitCd > 0){ toast('赛钱箱冷却中：' + mmss(m.pitCd)); return; }
+
+  var amount = Math.floor(m.current);
+  if (amount < PIT_BASE){
+    toast('至少投入 ' + fmt(PIT_BASE) + ' 赛钱（当前 ' + fmt(amount) + '）');
+    return;
+  }
+
+  var tier = pitTierOf(amount);
+  m.current = 0;
+  m.pitCd = pitCdEff();
+  m.pitThrows = (m.pitThrows | 0) + 1;
+  if (tier > m.pitBestTier) m.pitBestTier = tier;
+
+  var loot = pitRollLoot(tier);
+  var ok = loot.apply();
+  if (!ok){
+    /* 背包满导致专属饰品放不进去：折算成 EXP 补偿，不让玩家白投 */
+    var comp = addExp(pitExpGain(tier));
+    loot.label += '（背包已满，折算 ' + fmt(comp) + ' EXP）';
+  }
+
+  pushLog('赛钱箱：投入 ' + fmt(amount) + ' 赛钱（' + tier + ' 档）→ ' + loot.label, 'good');
+  toast('赛钱箱 · ' + tier + ' 档：' + loot.label);
+  invSigCache = '';
+  saveGame(true);
+  updateUI();
+}
+
+/** 怀表行：分配 / 回收 */
+function moneyAllocAmount(dir, pool){
+  if (allocPreset === 'input') return Math.max(1, Math.floor(inputAmount));
+  if (allocPreset === 'max') return Math.max(1, Math.floor(pool));
+  if (allocPreset === 'half') return Math.max(1, Math.floor(pool / 2));
+  if (allocPreset === 'quarter') return Math.max(1, Math.floor(pool / 4));
+  return 1;
+}
+
+function moneyAlloc(kind, dir){
+  if (!moneyUnlocked()){ toast('历史击败第 ' + MONEY_UNLOCK_STAGE + ' 关后解锁咲夜怀表'); return; }
+  var m = moneyState();
+  var isSpeed = (kind === 'speed');
+  var poolField = isSpeed ? 'speedAlloc' : 'multAlloc';
+  var idle = Math.floor(isSpeed ? gameState.energy.idle : gameState.magic.idle);
+
+  if (dir > 0){
+    if (idle < 1){ toast(isSpeed ? '没有闲置灵力可分配' : '没有闲置魔力可分配'); return; }
+    var add = Math.min(Math.max(1, moneyAllocAmount(dir, idle)), idle);
+    m[poolField] += add;
+  } else {
+    if (m[poolField] < 1) return;
+    m[poolField] = Math.max(0, m[poolField] - Math.min(Math.max(1, moneyAllocAmount(dir, m[poolField])), m[poolField]));
+  }
+  if (isSpeed) refreshIdle(); else refreshMagicIdle();
+}
+
+/** 怀表行：拉到单 tick 满速 */
+function moneyCap(kind){
+  if (!moneyUnlocked()){ toast('历史击败第 ' + MONEY_UNLOCK_STAGE + ' 关后解锁咲夜怀表'); return; }
+  var m = moneyState();
+  var isSpeed = (kind === 'speed');
+  var cost = isSpeed ? moneySpeedCost() : moneyMultCost();
+  var rate = isSpeed ? moneySpeedSecRate() : moneyMultSecRate();
+  var need = tickNeed(cost, rate);
+  var cur = isSpeed ? m.speedAlloc : m.multAlloc;
+
+  if (cur > need){
+    var back = cur - need;
+    if (isSpeed){ m.speedAlloc = need; refreshIdle(); }
+    else { m.multAlloc = need; refreshMagicIdle(); }
+    toast('「' + (isSpeed ? '怀表流速' : '怀表倍率') + '」已裁剪多余分配，回收 ' + fmt(back) + ' 点');
+    return;
+  }
+  var idle = Math.floor(isSpeed ? gameState.energy.idle : gameState.magic.idle);
+  if (idle < 1){ toast('闲置资源不足，无法补足 ' + fmt(need - cur) + ' 点'); return; }
+  var give = Math.min(need - cur, idle);
+  if (isSpeed){ m.speedAlloc = cur + give; refreshIdle(); }
+  else { m.multAlloc = cur + give; refreshMagicIdle(); }
+  toast(give > 0
+    ? ('「' + (isSpeed ? '怀表流速' : '怀表倍率') + '」补入 ' + fmt(give) + ' 点')
+    : ('「' + (isSpeed ? '怀表流速' : '怀表倍率') + '」已满速'));
+}
+
+function ritualDef(id){
+  for (var i = 0; i < BLOOD_RITUALS.length; i++){
+    if (BLOOD_RITUALS[i].id === id) return BLOOD_RITUALS[i];
+  }
+  return null;
+}
+
+function ritualUnlocked(id){
+  var def = ritualDef(id);
+  if (!def) return false;
+  /* 不能写 (ever | 0)：32 位截断在累计红雾越过 2^31 后会翻成负数，仪式会被永久锁回去 */
+  return numOr(gameState.blood.ever, 0) >= def.reqBlood;
+}
+
+/** 仪式单次成本 = floor(baseCost × (level + 1)) */
+function ritualCost(id){
+  var def = ritualDef(id);
+  var t = gameState.blood.rituals[id];
+  if (!def || !t) return 1;
+  return Math.floor(def.baseCost * (Math.floor(numOr(t.level, 0)) + 1));
+}
+
+/** 红雾产出加成（白玉楼庭师套 / 便当盒等） */
+function bloodYieldMul(){
+  return bloodYieldRaw() * diggerBloodMul();
+}
+
+function bloodYieldRaw(){
+  /* 装备/套装红雾词条 + 魔力 NGU「红雾浓缩」 */
+  var pct = (equipBonus().bloodPct || 0) + (nguMagicEffects().bloodPct || 0);
+  return 1 + pct / 100;
+}
+
+/** 预估每秒红雾产量 */
+function bloodRate(){
+  if (!magicUnlocked()) return 0;
+  if (challengeBonus().bloodDisabled) return 0;
+  var rate = 0;
+  for (var i = 0; i < BLOOD_RITUALS.length; i++){
+    var def = BLOOD_RITUALS[i];
+    var t = gameState.blood.rituals[def.id];
+    if (!t || t.alloc <= 0 || !ritualUnlocked(def.id)) continue;
+    var cost = ritualCost(def.id);
+    if (cost <= 0) continue;
+    rate += (t.alloc * magicPowerEff() * def.yield * bloodYieldMul()) / cost;
+  }
+  return rate;
+}
+
+/** 魔力恢复与闲置刷新 */
+function stepMagic(dt){
+  if (!magicUnlocked()) return;
+  var m = gameState.magic;
+  m.current = Math.min(magicCapEff(), m.current + m.bars * magicPowerEff() * dt);
+
+  /* 已分配魔力超过当前存量（读档异常 / 上限变化）→ 与灵力一样从后往前裁剪 */
+  var mused = calcMagicUsed();
+  if (mused > m.current){
+    var over = mused - m.current;
+    for (var ri = BLOOD_RITUALS.length - 1; ri >= 0 && over > 0; ri--){
+      var rt = gameState.blood.rituals[BLOOD_RITUALS[ri].id];
+      if (!rt) continue;
+      var take = Math.min(rt.alloc, Math.ceil(over));
+      rt.alloc -= take;
+      over -= take;
+    }
+    for (var mi = NGU_MAGIC_DEFS.length - 1; mi >= 0 && over > 0; mi--){
+      var mt = gameState.nguMagic[NGU_MAGIC_DEFS[mi].id];
+      if (!mt) continue;
+      var mtake = Math.min(mt.alloc, Math.ceil(over));
+      mt.alloc -= mtake;
+      over -= mtake;
+    }
+    if (over > 0 && gameState.money){
+      var mMult = Math.min(gameState.money.multAlloc || 0, Math.ceil(over));
+      gameState.money.multAlloc = Math.max(0, (gameState.money.multAlloc || 0) - mMult);
+      over -= mMult;
+    }
+    if (over > 0 && gameState.wish){
+      var wishM = Math.min(gameState.wish.mAlloc || 0, Math.ceil(over));
+      gameState.wish.mAlloc = Math.max(0, (gameState.wish.mAlloc || 0) - wishM);
+      over -= wishM;
+    }
+  }
+
+  refreshMagicIdle();
+}
+
+/** 红雾仪式推进 */
+function stepBlood(dt){
+  var b = gameState.blood;
+
+  /* 猩红灵丹冷却：和红雾产出无关，挑战里 / 魔力没解锁时也要照常走 */
+  if (b && b.pillCd > 0) b.pillCd = Math.max(0, b.pillCd - dt);
+
+  if (!magicUnlocked()) return;
+  if (challengeBonus().bloodDisabled) return;   // 无红雾挑战：仪式停摆
+  var power = magicPowerEff();
+
+  for (var i = 0; i < BLOOD_RITUALS.length; i++){
+    var def = BLOOD_RITUALS[i];
+    var t = b.rituals[def.id];
+    if (!t || t.alloc <= 0) continue;
+    if (!ritualUnlocked(def.id)){ t.alloc = 0; continue; }
+
+    t.progress += t.alloc * power * dt;
+
+    var guard = 0;
+    var rCost = ritualCost(def.id);
+    while (Number.isFinite(rCost) && rCost > 0 && t.progress >= rCost && guard++ < 5000){
+      t.progress -= rCost;
+      t.level += 1;
+      b.total += def.yield * bloodYieldMul();
+      b.ever  += def.yield * bloodYieldMul();
+      rCost = ritualCost(def.id);
+    }
+  }
+}
+
+/** 闲置灵力 = 当前总量 - 已分配（分配变化后必须调用） */
+function refreshIdle(){
+  gameState.energy.idle = Math.max(0, gameState.energy.current - calcUsed());
+}
+
+/** 异变倍率 Number（四个乘区都不得被 0/负值污染，否则整条攻防链归零） */
+function getNumberMult(){
+  var n = 1;
+  if (gameState.rebirth && isFinite(gameState.rebirth.number)) n *= Math.max(1, gameState.rebirth.number);
+  if (gameState.incursion && isFinite(gameState.incursion.numberMult)) n *= Math.max(1, gameState.incursion.numberMult);
+  if (gameState.blood && isFinite(gameState.blood.numberMult)) n *= Math.max(1, gameState.blood.numberMult);
+  if (gameState.sakura && isFinite(gameState.sakura.voidMult)) n *= Math.max(1, gameState.sakura.voidMult);
+  return Math.min(Number.MAX_VALUE, n);
+}
+
+function getTotals(){
+  var rawAtk = 0;
+  var rawDef = 0;
+  var i;
+
+  for (i = 0; i < ATK_IDS.length; i++){
+    rawAtk += gameState.training[ATK_IDS[i]].level * TRAINING_DEFS[ATK_IDS[i]].perLevel;
+  }
+  for (i = 0; i < DEF_IDS.length; i++){
+    rawDef += gameState.training[DEF_IDS[i]].level * TRAINING_DEFS[DEF_IDS[i]].perLevel;
+  }
+
+  var num = getNumberMult();
+  var ngu = nguEffects();
+  var eq = equipBonus();
+  var cb = challengeBonus();
+  var wishA = wishAtkMul() * hackMul('h_atk');   // 神德加护 × 境界攻防篡改
+  var coreMul = 1;
+  if (gameState.setBonus.misc4) coreMul *= 2.5;   // 地底核能红利：全攻防 ×2.5
+  coreMul *= misc5Mul(2.5);   // 毗沙门天的财务庇佑：全攻防 ×2.5
+  coreMul *= diggerStatsMul();                    // 寻宝队：毗沙门攻防炉
+  var atkMul = (1 + ngu.atkPct / 100) * (1 + (eq.mainAtkPct + cb.mainAtkPct) / 100) * wishA *
+               (1 + wealthAtkPct() / 100) * coreMul;
+  var defMul = (1 + ngu.atkPct / 100) * (1 + (eq.mainDefPct + cb.mainDefPct) / 100) * wishA *
+               (1 + wealthDefPct() / 100) * coreMul;
+  return {
+    rawAtk: rawAtk,
+    rawDef: rawDef,
+    atk: rawAtk > 0 ? Math.min(Number.MAX_VALUE, rawAtk * num * atkMul) : 0,
+    def: rawDef > 0 ? Math.min(Number.MAX_VALUE, rawDef * num * defMul) : 0,
+    number: num,
+    atkMul: atkMul,
+    defMul: defMul
+  };
+}
+
+/** 全局乘区明细（只读展示，不改任何公式） */
+function multRows(totals){
+  var eq = equipBonus();
+  var ngu = nguEffects();
+  var mngu = nguMagicEffects();
+  var ach = achBonus();
+  var cb = challengeBonus();
+  var sb = gameState.setBonus;
+  var drop = adventureDropModifiers(eq, ngu);
+  totals = totals || getTotals();
+  var setNgu = (sb.titan ? 25 : 0) + (sb.misc ? MISC_SET_NGU : 0) + (sb.misc2 ? 10 : 0);
+  var perkNgu = bloodPerkEffects().nguSpeedPct || 0;
+
+  /* 守矢奇迹 / 隙间微调：一律折算成等效百分比，各占一列 */
+  var wAtkPct   = (wishAtkMul() - 1) * 100;
+  var wAdvPct   = (wishAdvMul() - 1) * 100;
+  var wFaithPct = (wishFaithMul() - 1) * 100;
+  var wNguPct   = wishNguPct();
+  var hAtkPct   = (hackMul('h_atk') - 1) * 100;
+  var hAdvPct   = (hackMul('h_adv') - 1) * 100;
+  var hExpPct   = (hackMul('h_exp') - 1) * 100;
+  var hNguPct   = (hackMul('h_ngu') - 1) * 100;
+  var hMoneyPct = (hackMul('h_money') - 1) * 100;
+  var hWishPct  = (hackMul('h_wish') - 1) * 100;
+  var badgeWishPct  = selloutHas('moriya_badge') ? 20 : 0;
+  var suwakoWishPct = sb.suwako ? 25 : 0;      // misc3 的 +20% 已计入装备词条
+  var advSetPct     = (sb.ice ? 20 : 0) + (sb.youmu ? 25 : 0);
+
+  function pct(factor){ return (factor - 1) * 100; }
+  function row(label, parts, factor, note, digger, points){
+    parts[10] = digger || 0;
+    return { label: label, parts: parts, factor: factor, note: note || '', points: points };
+  }
+  var combatSet = pct((sb.misc4 ? 2.5 : 1) * misc5Mul(2.5));
+  var nguParts = cb.nguDisabled ? [] : [eq.nguSpeedPct, setNgu, 0, 0, 0, perkNgu, cb.nguSpeedPct, wNguPct, hNguPct];
+
+  return [
+    row('主线攻击',
+      [eq.mainAtkPct, combatSet, ngu.atkPct, 0, 0, 0, cb.mainAtkPct, wAtkPct, hAtkPct, wealthAtkPct()],
+      totals.atkMul, '基础修行攻击 × Number × 该倍率', pct(diggerStatsMul())),
+
+    row('主线防御',
+      [eq.mainDefPct, combatSet, ngu.atkPct, 0, 0, 0, cb.mainDefPct, wAtkPct, hAtkPct, wealthDefPct()],
+      totals.defMul, '基础修行防御 × Number × 该倍率', pct(diggerStatsMul())),
+
+    row('灵力上限',
+      [eq.capPct, sb.shrine ? 20 : 0, 0, 0, 0, 0, cb.capPct, 0, 0],
+      1 + ((eq.capPct || 0) + (sb.shrine ? 20 : 0) + cb.capPct) / 100,
+      cb.cirnoLock ? '琪露诺挑战中：上限锁死 99' : ''),
+
+    row('魔力上限',
+      [eq.magicCapPct, 0, 0, 0, 0, 0, cb.magicCapPct, 0, 0],
+      1 + ((eq.magicCapPct || 0) + cb.magicCapPct) / 100,
+      cb.cirnoLock ? '琪露诺挑战中：上限锁死 99' : ''),
+
+    row('冒险掉率',
+      [eq.dropPct, drop.set, ngu.luckPct, drop.achievement, drop.sakura, drop.blood, 0, 0, 0, pct(drop.perk)],
+      drop.factor, '普通冒险装备：基础概率 × 倍率 + 固定加点，最高 100%', drop.digger, drop.points),
+
+    row('EXP 获取',
+      [eq.expPct - pct(misc5Mul(1.3)), pct(misc5Mul(1.3)), mngu.expPct, ach.expPct, 0, bloodPerkEffects().expPct, cb.expPct, 0, hExpPct, pct(selloutExpMul())],
+      expGainMul(), '含圈钱小店速成笔记与经验萃取', pct(diggerExpMul())),
+
+    row('灵力 NGU 速度', nguParts.slice(),
+      (1 + nguSpeedBonus()) * diggerNguMul(false), '乘到有效灵力效率上', pct(diggerNguMul(false))),
+
+    row('魔力 NGU 速度', nguParts.slice(),
+      (1 + nguSpeedBonus()) * diggerNguMul(true), '乘到有效魔力效率上', pct(diggerNguMul(true))),
+
+    row('冒险力量 / 韧性',
+      [0, advSetPct, ngu.advPct, 0, 0, 0, 0, wAdvPct, hAdvPct],
+      (1 + (ngu.advPct || 0) / 100) * (sb.ice ? 1.2 : 1) * (sb.youmu ? 1.25 : 1) *
+        wishAdvMul() * hackMul('h_adv') * diggerAdvMul(),
+      '冰之妖精与幽幽子套装分别相乘', pct(diggerAdvMul())),
+
+    row('冒险生命回复',
+      [eq.hpRegenPct, 0, 0, 0, 0, 0, 0, 0, 0],
+      1 + (eq.hpRegenPct || 0) / 100,
+      '自然回复与「灵力回复」技能共享'),
+
+    row('西行妖种子',
+      [eq.sakuraSeedPct, 0, 0, 0, 0, 0, 0, 0, 0],
+      1 + (eq.sakuraSeedPct || 0) / 100,
+      '食用附赠与转种子都吃这条'),
+
+    row('赛钱产出',
+      [eq.moneyPct, pct(misc5Mul(3)), 0, 0, 0, 0, 0, 0, hMoneyPct],
+      equipMoneyMul() * hackMul('h_money') * misc5Mul(3),
+      '永夜蓬莱藏品的 +50% 已计入装备列；怀表流速与倍率另算'),
+
+    row('信仰效率',
+      [eq.faithPowerPct, 0, 0, 0, 0, 0, 0, wFaithPct, 0],
+      (1 + (eq.faithPowerPct || 0) / 100) * wishFaithMul(),
+      '信仰每秒恢复 = 效率 × 恢复；奇物志与土著套已计入装备列，赞助徽章只加上限与恢复'),
+
+    row('奇迹研发速度',
+      [eq.wishPct, suwakoWishPct + (sb.misc4 ? 50 : 0), 0, 0, 0, 0, 0, 0, hWishPct, badgeWishPct],
+      wishSpeedMul(),
+      '三池同时投入额外 ×1.5；风神奇物志的 +20% 已计入装备列', pct(diggerWishMul())),
+
+    row('隙间微调速度',
+      [eq.hackPct, sb.misc4 && !cb.cirnoLock ? 50 : 0],
+      hackSpeedMul(),
+      '微调每秒进度 = 信仰效率 × 本条（土著套 +25% 已计入装备列）', cb.cirnoLock ? 0 : pct(diggerWishMul())),
+
+    row('红雾仪式产出', [eq.bloodPct, 0, mngu.bloodPct],
+      cb.bloodDisabled ? 0 : bloodYieldMul(), '仅作用于红雾仪式', cb.bloodDisabled ? 0 : pct(diggerBloodMul())),
+
+    row('寻宝队效率', [eq.diggerPct, pct(misc5Mul(1.5))],
+      diggerStrengthMul(), '运行等级 × 本倍率为有效运行等级'),
+  ];
+}

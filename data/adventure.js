@@ -1,0 +1,463 @@
+/* =========================================================
+   幻想乡 NGU —— 静态配置数据（模块化拆分版）
+   由原 data.js 原样拆分，内容与拆分前逐字节一致，仅按主题分文件。
+   全部挂载在 window.GAME_DATA 上，供后续 js/*.js 读取。
+   ========================================================= */
+/* ==== data/adventure.js · 地图 / 装备 / 灵石 / 泰坦 ==== */
+(function(){
+  'use strict';
+  window.GAME_DATA = window.GAME_DATA || {};
+
+  /* ---- BOOST_TIERS ---- */
+  var BOOST_TIERS = [
+    null,
+    { tier:1, base:1,  name:'Ⅰ级灵石', desc:'后山捡来的劣质鹅卵石，上面勉强沾了一点灵气。拿它往装备上拍居然真的能加属性，科学已经解释不了幻想乡了。' },
+    { tier:2, base:3,  name:'Ⅱ级灵石', desc:'雾之湖底捞出来的冻石头，冰冰凉凉的，拿来给装备“物理抛光”效果拔群。' },
+    { tier:3, base:10, name:'Ⅲ级灵石', desc:'从红魔馆墙角抠下来的魔力结晶。趁咲夜发现墙少了一块之前，赶紧把它塞进你的装备里销毁证据。' },
+    { tier:4, base:30, name:'Ⅳ级灵石', desc:'白玉楼庭院里吸收了千年樱气的灵石——妖梦刚扫干净的鹅卵石路就是被你抠秃的。' },
+    { tier:5, base:100, name:'Ⅴ级灵石', desc:'永远亭药房里溢出来的月光结晶，摸上去像一块冻住的月亮。永琳说这是废料，但废料在她那儿向来是另一个词。' },
+    { tier:6, base:300, name:'Ⅵ级灵石', desc:'御柱祭坛底下挖出来的神代矿石，据说压过一整座山。拿它往装备上一拍，你会听见远处有神明在抱怨。' },
+    { tier:7, base:1000, name:'Ⅶ级灵石', desc:'灼热地狱迹冷却后留下的核聚变残渣，摸上去还是烫的。八云紫说这是“新能源副产品”，你只想确认它会不会炸。' },
+    { tier:8, base:3000, name:'Ⅷ级灵石', desc:'从魔界法界裂缝里捡回来的星尘结晶，摸上去像一块冻住的星空。法界的物理常数在这里不太管事，反正拍上去就是能加属性。' }
+  ];
+
+var TITANS = [
+    {
+      id:'marisa', zone:4, name:'雾雨魔理沙', title:'普通的魔法使',
+      hp:12000, power:950, toughness:600,
+      cooldown:15 * 60,
+      skillEvery:4, skillMult:1.6, skillHeal:0,
+      skillLog:'「魔理沙轰出了一发极限火花！你的发际线后退了 1 厘米。」',
+      autoKills:5, autoPower:1500, autoTough:900,
+      expBase:25, expStep:2, expCap:25,
+      dropRate:0.25, setKey:'titan',
+      awayText:'魔理沙骑着扫帚溜回魔法森林整理赃物了'
+    },
+    {
+      id:'yuyuko', zone:6, name:'西行寺幽幽子', title:'幽冥楼阁的亡灵少女',
+      hp:85000, power:3800, toughness:2600,
+      cooldown:20 * 60,
+      skillEvery:4, skillMult:1.8, skillHeal:0.05,
+      skillLog:'「幽幽子顺手吃掉了你的便当，并吹出了一片反魂蝶！」',
+      autoKills:5, autoPower:5500, autoTough:3800,
+      expBase:60, expStep:4, expCap:60,
+      dropRate:0.25, setKey:'meikai',
+      awayText:'幽幽子端着茶回白玉楼吃点心去了'
+    },
+    {
+      /* 3 号泰坦：共用 1 个槽位与冷却，按 kills 交替现身（偶数辉夜 / 奇数妹红） */
+      id:'eternity', zone:9, name:'蓬莱山辉夜 / 藤原妹红', title:'永夜的双子宿敌',
+      hp:2600000, power:38000, toughness:32000,
+      cooldown:30 * 60,
+      skillEvery:4, skillMult:1.8, skillHeal:0.08,
+      skillLog:'「永夜返·蓬莱玉枝」——五色弹幕与玉枝一起砸下。',
+      autoKills:6, autoPower:68000, autoTough:48000,
+      expBase:140, expStep:8, expCap:120,
+      dropRate:0.25, setKey:'eternity', ap:15,
+      forms:[
+        {
+          key:'kaguya', name:'蓬莱山辉夜', kind:'持久回复型',
+          hp:2600000, power:38000, toughness:32000,
+          skillEvery:4, skillMult:1.8, skillHeal:0.08,
+          skillLog:'「永夜返·蓬莱玉枝！」辉夜抬手，五色弹幕与一颗蓬松的玉枝同时砸下。',
+          dropIds:['eternity_weapon', 'eternity_body']
+        },
+        {
+          key:'mokou', name:'藤原妹红', kind:'狂暴爆发型',
+          hp:2200000, power:46000, toughness:24000,
+          skillEvery:3, skillMult:2.2, skillHeal:0,
+          skillLog:'「凯风快晴·不死鸟爆炎！」妹红整个人烧了起来，连空气都在掉血。',
+          dropIds:['eternity_head', 'eternity_trinket']
+        }
+      ],
+      awayText:'双子宿敌暂时停手，回永远亭吵最后一锅药去了'
+    },
+    {
+      id:'suwako', zone:12, name:'泄矢诹访子', title:'土着神 · 御柱祭坛的主人',
+      hp:90000000, power:680000, toughness:520000,
+      cooldown:40 * 60,
+      skillEvery:4, skillMult:1.9, skillHeal:0.05,
+      skillLog:'「土著神·手长足长大人！」诹访子抬手，祭坛的地面整个翻了起来。',
+      autoKills:5, autoPower:1100000, autoTough:850000,
+      expBase:260, expStep:15, expCap:240,
+      dropRate:0.25, setKey:'suwako', ap:20,
+      awayText:'诹访子抱着青蛙帽回祭坛底下睡觉去了'
+    },
+    {
+      id:'koishi', zone:15, name:'古明地恋', title:'无意识的蔷薇少女',
+      hp:1.5e17, power:5e16, toughness:3e16,
+      cooldown:60 * 60,
+      skillEvery:4, skillMult:2.1, skillHeal:0.04,
+      skillLog:'「蔷薇弹幕·无意识的妄想！」恋恋哼着歌甩出满屏花雨，你根本不知道它从哪个方向来。',
+      autoKills:5, autoPower:8e16, autoTough:6e16,
+      expBase:340, expStep:18, expCap:320,
+      dropRate:0.25, setKey:'koishi', ap:25,
+      awayText:'恋恋哼着不成调的歌，飘回熔炉室的看台上去了'
+    },
+    {
+      id:'nue', zone:18, name:'封兽鵺', title:'正体不明的未确认妖怪',
+      hp:3e21, power:1e21, toughness:6e20,
+      cooldown:75 * 60,
+      skillEvery:4, skillMult:2.2, skillHeal:0.04,
+      skillLog:'「正体不明·紫色的噩梦！」鵺的弹幕忽然变成了一团看不懂的马赛克。',
+      autoKills:5, autoPower:1.6e21, autoTough:1.2e21,
+      expBase:420, expStep:22, expCap:400,
+      dropRate:0.25, setKey:'nue', ap:30,
+      awayText:'鵺钻进法界的裂缝里，顺手把你的 UI 也扭曲了一下'
+    }
+  ];
+
+  /* ---- EQUIP_SLOTS ---- */
+  var EQUIP_SLOTS = [
+    { id:'head',    name:'头部' },
+    { id:'body',    name:'防具' },
+    { id:'weapon',  name:'武器' },
+    { id:'trinket', name:'饰品' }
+  ];
+
+
+  /* ---- EQUIP_SETS ---- */
+  var EQUIP_SETS = {
+    shrine: {
+      name:'神社新手套', zone:1,
+      items:[
+        { id:'shrine_weapon',  name:'破旧御币',   short:'御币',   slot:'weapon',  base:{ power:12, toughness:6 },  gb:{ mainAtkPct:3.0 },  desc:'博丽神社祖传退治工具，木柄上全是咬痕——不是妖怪咬的，是月底没钱买米时灵梦自己啃的。你把 101 根这种破木棍硬生生粘在一起，它居然真的变强了。' },
+        { id:'shrine_body',    name:'巫女服',     short:'巫女服', slot:'body',    base:{ power:8,  toughness:12 }, gb:{ mainDefPct:3.0 },  desc:'经典红白腋巫女装。虽然布料薄得挡不住任何物理攻击，但按东方世界的潜规则，露得越离谱防御力反而越高。' },
+        { id:'shrine_head',    name:'褪色蝴蝶结', short:'蝴蝶结', slot:'head',    base:{ power:7,  toughness:9 },  gb:{ powerPct:4.0 },    desc:'幻想乡公认的博丽灵梦本体，底下的巫女只是负责帮它走路的支架。洗了八百遍已经掉色了，但只要戴着它，你就能理直气壮地收保护费。' },
+        { id:'shrine_trinket', name:'空赛钱箱',   short:'赛钱箱', slot:'trinket', base:{ power:6,  toughness:10 }, gb:{ capPct:4.0 },     desc:'里面连一枚一円硬币都没有，摇起来只有悲伤的回声。至于为什么揣着个空箱子能加灵力上限——大概是因为贫穷激发了人类最原始的怨念吧。' }
+      ]
+    },
+    ice: {
+      name:'冰精套', zone:2,
+      items:[
+        { id:'ice_weapon',  name:'冰柱短剑',   short:'冰柱剑', slot:'weapon',  base:{ power:50, toughness:28 }, gb:{ mainAtkPct:6.0 }, desc:'琪露诺费劲心思冻出来的“神兵利器”，握在手里冻得直哆嗦。唯一的问题是如果你挂机太久，它可能会直接化在你背包里。' },
+        { id:'ice_body',    name:'蓝白连衣裙', short:'连衣裙', slot:'body',    base:{ power:32, toughness:46 }, gb:{ mainDefPct:6.0 }, desc:'雾之湖爆款童装，穿上去莫名有种“老娘天下第一”的蜜汁自信。顺带一提，穿上后你的算术能力不会下降，因为本来也没多高。' },
+        { id:'ice_head',    name:'冰晶发带',   short:'冰发带', slot:'head',    base:{ power:36, toughness:34 }, gb:{ powerPct:7.0 },   desc:'戴在头上能让大脑保持绝对零度，非常适合一边盯着进度条发呆、一边思考“我到底为什么在玩这个游戏”的贤者时间。' },
+        { id:'ice_trinket', name:'⑨号勋章',    short:'⑨勋章',  slot:'trinket', base:{ power:30, toughness:40 }, gb:{ capPct:7.0, barsPct:6.0 }, desc:'幻想乡最高荣誉（自称）的象征。背面刻着一行歪歪扭扭的小字：“如果 1 + 1 = ⑨，那我叠 100 级是不是就等于 ⑨⑨⑨？”' }
+      ]
+    },
+    red: {
+      name:'红魔套', zone:3,
+      items:[
+        { id:'red_weapon',  name:'银质飞刀', short:'飞刀',   slot:'weapon',  base:{ power:200, toughness:120 }, gb:{ mainAtkPct:12.0 }, desc:'咲夜在时停时随手甩出来的批量消耗品。刀身上刻着一行警告：“禁止讨论女仆长的胸部尺寸，否则下一把插在你眉心。”' },
+        { id:'red_body',    name:'女仆围裙', short:'围裙',   slot:'body',    base:{ power:130, toughness:190 }, gb:{ mainDefPct:12.0 }, desc:'红魔馆标准制服，防尘、防红茶渍、防大小姐突发奇想甩出来的弹幕。穿上后你会产生一种想把背包里所有装备按颜色排整齐的强迫症。' },
+        { id:'red_head',    name:'蝙蝠发饰', short:'蝙蝠饰', slot:'head',    base:{ power:150, toughness:160 }, gb:{ magicCapPct:12.0, magicPowerPct:10.0 }, desc:'蕾米莉亚同款威严增幅器。虽然戴上后身高并不会增加，但能让你在被 Boss 一巴掌拍死时，至少死得很有贵族气派。' },
+        { id:'red_trinket', name:'红魔怀表', short:'怀表',   slot:'trinket', base:{ power:140, toughness:170 }, gb:{ capPct:12.0, dropPct:6.0 }, desc:'咲夜的怀表高仿品，并不能真正暂停时间——但它能让你在切出去摸鱼两小时后，回来假装自己一直在认真推图。' }
+      ]
+    },
+    titan: {
+      name:'魔法森林藏品', zone:4,
+      items:[
+        { id:'titan_furnace', name:'迷你八卦炉', short:'八卦炉', slot:'trinket', base:{ power:180, toughness:180 }, gb:{ capPct:8.0, nguSpeedPct:6.0 }, desc:'香霖堂出品的便携核反应堆。魔理沙拿它放极限火花，灵梦拿它烤地瓜，而你拿它塞进饰品栏只为了多涨点灵力上限——暴殄天物。' },
+        { id:'titan_hat',     name:'黑白魔女帽', short:'魔女帽', slot:'head',    base:{ power:220, toughness:260 }, gb:{ bossAtkPct:10.0, bossDefPct:10.0, dropPct:6.0 }, desc:'掀开帽檐一看，里面塞着三本红魔馆的魔导书、两块偷来的蛋糕，以及一张写着“反正死了会还的”的免责声明。' },
+        { id:'titan_card',    name:'永久借书证', short:'借书证', slot:'trinket', base:{ power:150, toughness:150 }, gb:{ expPct:8.0 }, desc:'魔理沙亲手伪造的红魔馆大图书馆通行证，归还日期那一栏用粗黑笔写着：“等这个挂机游戏关服那天”。' }
+      ]
+    },
+    youmu: {
+      name:'白玉楼庭师套', zone:5,
+      items:[
+        { id:'youmu_weapon',  name:'楼观剑',       short:'楼观剑', slot:'weapon',  base:{ power:520, toughness:260 }, gb:{ mainAtkPct:20.0, nguSpeedPct:6.0 }, desc:'长到根本塞不进任何正常刀鞘的妖刀。据说一剑能斩断十只幽灵的迷惘，但遗憾的是，它斩不断你为了凑齐 100 级而反复刷图的执念。' },
+        { id:'youmu_body',    name:'半灵羽织',     short:'羽织',   slot:'body',    base:{ power:240, toughness:560 }, gb:{ mainDefPct:20.0, magicCapPct:18.0 }, desc:'穿在身上自带天然制冷效果，背后还会跟着一团软乎乎的白色棉花糖。唯一的缺点是半夜照镜子时容易把自己吓出心脏病。' },
+        { id:'youmu_head',    name:'白玉发带',     short:'发带',   slot:'head',    base:{ power:360, toughness:420 }, gb:{ powerPct:18.0, magicPowerPct:15.0 }, desc:'妖梦同款黑色发带。戴上它之后，你的大脑会自动开启“十人份团子备菜模式”，顺便让手速和灵力效率莫名提升了一大截。' },
+        { id:'youmu_trinket', name:'幽灵提灯',     short:'提灯',   slot:'trinket', base:{ power:320, toughness:380 }, gb:{ capPct:20.0, dropPct:10.0 }, desc:'里面关着一只迷路的胆小幽灵，只要怪物掉装备它就会激动得一闪一闪。别问把幽灵当手电筒用算不算虐待，问就是冥界合法劳务派遣。' }
+      ]
+    },
+    meikai: {
+      name:'冥界秘宝', zone:6,
+      items:[
+        { id:'meikai_branch', name:'西行妖的樱枝',     short:'樱枝',   slot:'trinket', base:{ power:650, toughness:650 }, gb:{ nguSpeedPct:12.0, capPct:15.0 }, desc:'冥界最危险的妖怪樱树折下来的一小枝。据说插进西行妖脚下的土里，能催熟一整个季节的樱花——冥界的果实系统就是这么被种出来的，白玉楼对此概不负责。' },
+        { id:'meikai_scarf',  name:'亡灵三角巾',       short:'三角巾', slot:'head',    base:{ power:780, toughness:860 }, gb:{ bossAtkPct:18.0, bossDefPct:18.0, magicCapPct:16.0 }, desc:'幽幽子同款冥界高定配饰。戴上后虽然不会变成亡灵，但胃口会指数级暴涨，总觉得屏幕里的数字看着像一排排红豆团子。' },
+        { id:'meikai_bento',  name:'空空如也的便当盒', short:'便当盒', slot:'trinket', base:{ power:580, toughness:620 }, gb:{ expPct:12.0, bloodPct:15.0 }, desc:'妖梦辛辛苦苦做了三小时的豪华十层便当，现在里面干净得像刚出厂一样。幽幽子擦擦嘴表示：“嗯，餐前小点心还不错，正餐什么时候上？”' }
+      ]
+    },
+
+    /* ---- 幻想乡奇物志：8 件功能特化散件 ----
+       不属于任何地区套装，zone 决定它混进哪张图的掉落池；
+       八件全部 Lv.100 时按「套装图鉴」规则永久激活（掉率 +20% / NGU 速度 +15% / 一次性 300 EXP） */
+    misc: {
+      name:'幻想乡奇物志', zone:0,
+      items:[
+        { id:'misc_bowl',      name:'灵梦的空泡面碗',     short:'泡面碗', slot:'head',    zone:1, base:{ power:3,   toughness:4   }, gb:{ capPct:9.0, barsPct:8.0 }, desc:'戴在头上既不防弹幕也不体面，但碗底残留的那股穷酸味能让灵力恢复速度飙升。' },
+        { id:'misc_fuzzball',  name:'后山大毛玉的实心毛球', short:'毛球',   slot:'trinket', zone:1, base:{ power:16,  toughness:18  }, gb:{},                     desc:'硬得像一块实心铅球，除了拿来砸人之外毫无用处。' },
+        { id:'misc_frog',      name:'琪露诺的冻青蛙',     short:'冻青蛙', slot:'trinket', zone:2, base:{ power:12,  toughness:12  }, gb:{ dropPct:14.0, expPct:5.0 }, desc:'冰块里的青蛙正用怨恨的眼神盯着每一个宝箱，据说能把怪物口袋里的装备都瞪出来。' },
+        { id:'misc_bandaid',   name:'大妖精的创可贴',     short:'创可贴', slot:'body',    zone:2, base:{ power:15,  toughness:65  }, gb:{ hpRegenPct:25.0 },    desc:'专门给被琪露诺冻伤的笨蛋准备的，贴满全身就能在雾之湖站着挨打不掉血。' },
+        { id:'misc_inhaler',   name:'帕秋莉的哮喘吸入器', short:'吸入器', slot:'trinket', zone:3, base:{ power:60,  toughness:60  }, gb:{ magicCapPct:22.0, magicPowerPct:18.0, bloodPct:20.0 }, desc:'吸一口魔力暴涨，吸两口开始写魔导书，吸三口就会像帕秋莉一样拒绝下床。' },
+        { id:'misc_watch',     name:'咲夜的怀表（真品）', short:'真怀表', slot:'trinket', zone:3, base:{ power:75,  toughness:75  }, gb:{ capPct:20.0, nguSpeedPct:15.0 }, desc:'趁女仆长没注意顺出来的真货。虽然按不下暂停键，但挂 NGU 时表针转得比平时快了一大截。' },
+        { id:'misc_whetstone', name:'妖梦的祖传磨刀石',   short:'磨刀石', slot:'weapon',  zone:5, base:{ power:880, toughness:320 }, gb:{},                     desc:'把楼观剑磨到能劈开空气的秘密武器——缺点是重得像块墓碑，揣着它根本没空刷掉率。' },
+        { id:'misc_ladle',     name:'白玉楼的捞团子漏勺', short:'漏勺',   slot:'trinket', zone:5, base:{ power:180, toughness:200 }, gb:{ dropPct:22.0, sakuraSeedPct:20.0 }, desc:'幽幽子用来从汤锅里捞团子的神器，现在被你拿来捞装备和樱花种子，居然意外地好用。' }
+      ]
+    },
+
+    /* ---- 迷途竹林 / 永远亭 / 永夜蓬莱（第 51~75 关） ---- */
+    zhu: {
+      name:'竹林夜行套', zone:7,
+      items:[
+        { id:'zhu_weapon',  name:'夜雀竹枪',   short:'竹枪',   slot:'weapon',  base:{ power:900,  toughness:420 }, gb:{ mainAtkPct:22.0, moneyPct:10.0 }, desc:'从竹林里随手砍下来的一根竹子，被米斯蒂娅削尖了当枪使。她说这玩意能捅穿存单的防伪水印——虽然听起来完全不相关。' },
+        { id:'zhu_body',    name:'夜雀羽织',   short:'夜羽织', slot:'body',    base:{ power:320,  toughness:900 }, gb:{ mainDefPct:20.0, capPct:15.0 }, desc:'黑色羽毛织成的外衣，穿上去会本能地压低声音。缺点是会让队友听不见你报点，优点是敌人也听不见。' },
+        { id:'zhu_head',    name:'竹叶斗笠',   short:'竹斗笠', slot:'head',    base:{ power:420,  toughness:520 }, gb:{ powerPct:14.0, moneyPct:8.0 }, desc:'慧音亲手编的，据说戴上就能在竹林里不迷路。实测还是会迷路，但至少迷得比较有仪式感。' },
+        { id:'zhu_trinket', name:'烤鳗鱼钎子', short:'鳗鱼钎', slot:'trinket', base:{ power:380,  toughness:460 }, gb:{ capPct:18.0, moneyPct:12.0 }, desc:'米斯蒂娅摊位上最值钱的东西。舔一口还能尝到酱汁味，据说过一段时间就会自己生钱——那不叫生钱，那叫发霉。' }
+      ]
+    },
+    eien: {
+      name:'永远亭月兔套', zone:8,
+      items:[
+        { id:'eien_weapon',  name:'月兔长枪',   short:'月兔枪', slot:'weapon',  base:{ power:2600, toughness:1200 }, gb:{ mainAtkPct:18.0, bossAtkPct:12.0 }, desc:'铃仙的正规军配枪，枪身上刻着编号。她借给你的时候特意强调：“记得还，不然要扣我工资。”' },
+        { id:'eien_body',    name:'月面制服',   short:'月制服', slot:'body',    base:{ power:1100, toughness:2800 }, gb:{ mainDefPct:18.0, magicCapPct:20.0 }, desc:'永远亭统一发放的制服，防弹、防咒、防月兔同事甩锅。下摆还留着上一任主人的名字，已经洗不掉了。' },
+        { id:'eien_head',    name:'兔耳发箍',   short:'兔耳箍', slot:'head',    base:{ power:1500, toughness:1600 }, gb:{ magicPowerPct:16.0, moneyPct:10.0 }, desc:'戴上之后听觉会变得极其灵敏，能听见赛钱掉进箱子的声音——哪怕箱子在另一个存档里。' },
+        { id:'eien_trinket', name:'月之碎片',   short:'月碎片', slot:'trinket', base:{ power:1300, toughness:1400 }, gb:{ magicCapPct:18.0, bossDefPct:12.0 }, desc:'一块从月亮表面掉下来的碎片，会自己缓慢转动。永琳说这是“科研废弃物”，意思是“可以拿去卖”。' }
+      ]
+    },
+    eternity: {
+      name:'永夜蓬莱藏品', zone:9,
+      items:[
+        { id:'eternity_weapon',  name:'蓬莱玉枝',     short:'玉枝',   slot:'weapon',  base:{ power:6000, toughness:3000 }, gb:{ nguSpeedPct:10.0, moneyPct:12.0 }, desc:'辉夜手里的那根玉枝，据说插在土里会开出永不凋谢的花。拿它当武器略显不敬，但效果确实好。' },
+        { id:'eternity_body',    name:'佛御石之钵',   short:'石钵',   slot:'body',    base:{ power:4200, toughness:6000 }, gb:{ hpRegenPct:25.0, moneyPct:10.0 }, desc:'辉夜带来的五件宝物之一。本来是拿来盛水的，现在被你当护甲穿在身上——它沉得像一段永远过不完的夜。' },
+        { id:'eternity_head',    name:'火鼠的皮裘',   short:'火裘',   slot:'head',    base:{ power:5600, toughness:4800 }, gb:{ expPct:14.0, nguSpeedPct:8.0 }, desc:'妹红同款，烧不掉也洗不干净。穿久了会梦见自己在灰烬里一遍遍站起来。' },
+        { id:'eternity_trinket', name:'不死鸟尾羽',   short:'尾羽',   slot:'trinket', base:{ power:4800, toughness:5200 }, gb:{ expPct:12.0, moneyPct:15.0 }, desc:'从妹红的火焰里掉出来的一根羽毛，永远是温的。揣着它挂机，你会觉得时间过得快了一点。' }
+      ]
+    },
+    misc2: {
+      name:'永夜奇物志', zone:0,
+      items:[
+        { id:'misc2_eel',    name:'夜雀烤鳗鱼串',     short:'鳗鱼串', slot:'trinket', zone:7, base:{ power:220, toughness:300 }, gb:{ hpRegenPct:30.0, mainAtkPct:8.0 }, desc:'米斯蒂娅的招牌。据说吃下去能回血，但代价是你会一直听见鸟叫。' },
+        { id:'misc2_lesson', name:'慧音的红笔教案',   short:'红教案', slot:'head',    zone:7, base:{ power:260, toughness:340 }, gb:{ expPct:12.0, watchPct:10.0 }, desc:'写满批注的历史教案，红笔字迹会自己蠕动。盯着看久了，你会突然明白时间是怎么流过去的。' },
+        { id:'misc2_foot',   name:'因幡帝的幸运兔脚', short:'兔脚',   slot:'trinket', zone:7, base:{ power:240, toughness:280 }, gb:{ dropPct:12.0, moneyPct:10.0 }, desc:'帝坚称这是“正版开光道具”。你不太敢问原来的主人去哪了。' },
+        { id:'misc2_elixir', name:'永琳的试做型蓬莱药', short:'蓬莱药', slot:'body',  zone:8, base:{ power:300, toughness:420 }, gb:{ mainDefPct:10.0, bloodPct:12.0 }, desc:'标签上写着“临床前”，副作用写在背面，背面被撕掉了。' }
+      ]
+    },
+    pit: {
+      name:'赛钱箱秘宝', zone:0,
+      items:[
+        { id:'pit_receipt', name:'八云紫的空白存单', short:'空白存单', slot:'trinket', zone:0,
+          base:{ power:800, toughness:800 },
+          gb:{ moneyPct:20.0, dropPct:10.0 },
+          desc:'从博丽赛钱箱最深处捞出来的一张存单，户名一栏是空的、金额一栏也是空的。八云紫说这叫“留白”，你怀疑这叫“根本没存”。' }
+      ]
+    },
+
+    /* ---- 八云紫的收藏：圈钱小店 AP 专属（不参与任何地图掉落） ----
+       只靠 AP 兑换，升满 Lv.100 后永久激活「红雾产出 +30%」 */
+    sellout: {
+      name:'八云紫的收藏', zone:0,
+      items:[
+        { id:'sellout_heart', name:'红色之心', short:'红心', slot:'trinket', zone:0,
+          base:{ power:300, toughness:300 },
+          gb:{ capPct:25.0, powerPct:15.0, magicCapPct:25.0, magicPowerPct:15.0 },
+          desc:'八云紫从隙间里随手摸出来的一颗还在跳动的红心，摸上去微微发烫。据说这是某个平行世界里，你为了买下整个幻想乡而抵押掉的那颗——现在它归你了，附带一点点利息。' }
+      ]
+    },
+    kappa: {
+      name:'河童重工套', zone:10,
+      items:[
+        { id:'kappa_weapon', name:'水力锻锤',   short:'水锻锤', slot:'weapon',  base:{ power:26000, toughness:12000 }, gb:{ mainAtkPct:20.0, faithCapPct:12.0 }, desc:'荷取用整条溪流驱动的锻造锤，锤头还在滴水。她说这叫“清洁能源”，你只觉得手麻。' },
+        { id:'kappa_body',   name:'防水工装',   short:'工装',   slot:'body',    base:{ power:11000, toughness:28000 }, gb:{ mainDefPct:18.0, faithPowerPct:12.0 }, desc:'河童工坊的制式工作服，防水、防油、防同事甩锅。口袋多得能塞下三台仪器和一份午饭。' },
+        { id:'kappa_head',   name:'多镜头护目镜', short:'护目镜', slot:'head',  base:{ power:14000, toughness:16000 }, gb:{ nguSpeedPct:12.0, faithCapPct:10.0 }, desc:'六个镜片分别对应六个工种，戴上之后你会同时想拧螺丝、写报告和摸鱼。' },
+        { id:'kappa_trinket',name:'信仰流量计', short:'流量计', slot:'trinket', base:{ power:13000, toughness:15000 }, gb:{ moneyPct:15.0, faithPowerPct:10.0 }, desc:'荷取用来计量香火流量的仪器，指针滴溜溜地转。她说信仰能换算成钱，钱也能换算成信仰。' }
+      ]
+    },
+    moriya: {
+      name:'守矢风祝套', zone:11,
+      items:[
+        { id:'moriya_weapon', name:'御柱长枪',   short:'御柱枪', slot:'weapon',  base:{ power:180000, toughness:90000 }, gb:{ mainAtkPct:20.0, faithCapPct:14.0 }, desc:'从御柱上削下来的一截，重得像半座山。早苗说这叫“便携式神德”。' },
+        { id:'moriya_body',   name:'风祝巫女服', short:'风祝服', slot:'body',    base:{ power:80000, toughness:200000 }, gb:{ mainDefPct:18.0, faithBarsPct:14.0 }, desc:'守矢神社的正式制服，裙摆缝着防风的注连绳。穿上之后你会莫名其妙地想发传单。' },
+        { id:'moriya_head',   name:'星屑发饰',   short:'星发饰', slot:'head',    base:{ power:120000, toughness:140000 }, gb:{ mainAtkPct:16.0, wishPct:12.0, faithCapPct:10.0 }, desc:'早苗用一颗小星星捏成的发饰，晚上会自己发光。她说这是神迹，你怀疑是电池。' },
+        { id:'moriya_trinket',name:'香火钱箱',   short:'香火箱', slot:'trinket', base:{ power:110000, toughness:130000 }, gb:{ faithPowerPct:14.0, hpRegenPct:20.0 }, desc:'守矢神社的香火箱，比你那只塞满空气的赛钱箱沉多了。摇一摇能听见信仰的声音。' }
+      ]
+    },
+    suwako: {
+      name:'土著神秘宝', zone:12,
+      items:[
+        { id:'suwako_ring', name:'洩矢的铁轮',   short:'铁轮',   slot:'weapon',  base:{ power:600000, toughness:300000 }, gb:{ mainAtkPct:25.0, bossAtkPct:18.0, faithPowerPct:16.0, hackPct:12.0 }, desc:'祭坛底下那枚古老的铁轮，边缘磨得发亮。诹访子说这东西比神明还老，你信。' },
+        { id:'suwako_hat',  name:'青蛙神帽',     short:'蛙帽',   slot:'head',    base:{ power:520000, toughness:560000 }, gb:{ mainDefPct:25.0, bossDefPct:18.0, wishPct:14.0, faithCapPct:15.0 }, desc:'诹访子头上那顶帽子的复制品，戴上之后会莫名其妙地想蹲在田埂上。' },
+        { id:'suwako_core', name:'土着之核',     short:'土核',   slot:'trinket', base:{ power:480000, toughness:620000 }, gb:{ expPct:18.0, nguSpeedPct:15.0, faithPowerPct:15.0, wishPct:10.0 }, desc:'一小块从祭坛地基里挖出的土核，摸上去是温的，像还留着地脉的心跳。' }
+      ]
+    },
+    jigoku: {
+      name:'旧地狱街道套', zone:13,
+      items:[
+        { id:'tome_bucket', name:'琪斯美的吊桶', short:'吊桶', slot:'trinket', base:{ power: 5e12, toughness: 8e12 }, gb:{ mainDefPct:22.0, hpRegenPct:18.0, faithCapPct:10.0 }, desc:'琪斯美整天住在里面的那口木桶。抱着它你能隐约闻到温泉硫磺味，防御力高得离谱——毕竟木头箍得够紧。' },
+        { id:'web_armor', name:'山女的蛛丝战衣', short:'蛛丝衣', slot:'body', base:{ power: 3e12, toughness: 1.2e13 }, gb:{ mainDefPct:24.0, dropPct:10.0, hpRegenPct:15.0 }, desc:'黑谷山女亲手织的防具，穿上之后衣服会自己修补破洞。缺点是走到哪儿都会不小心粘住路过的妖精。' }
+      ]
+    },
+    chireiden: {
+      name:'地灵殿套', zone:14,
+      items:[
+        { id:'orin_cart', name:'阿燐的猫车', short:'猫车', slot:'trinket', base:{ power: 2e14, toughness: 1.5e14 }, gb:{ watchPct:15.0, hpRegenPct:20.0, moneyPct:18.0 }, desc:'阿燐用来拉怨灵的手推车，轮子被她自己点过火。坐在上面时间会跑得快一点，钱包也鼓得快一点。' },
+        { id:'satori_third_eye', name:'觉的第三只眼', short:'第三眼', slot:'head', base:{ power: 1.6e14, toughness: 1.2e14 }, gb:{ nguSpeedPct:18.0, hackPct:12.0, expPct:12.0 }, desc:'觉戴在胸前的第三只眼（复刻版）。戴上它你会莫名其妙地知道对面妖怪在想什么，多半是“这巫女怎么又来了”。' }
+      ]
+    },
+    myouren: {
+      name:'命莲寺套', zone:16,
+      items:[
+        { id:'nazrin_rod', name:'娜兹玲的寻宝探测棒', short:'探测棒', slot:'weapon', base:{ power: 1.2e18, toughness: 4e17 }, gb:{ mainAtkPct:28.0, moneyPct:16.0, diggerPct:12.0 }, desc:'两根铁丝拧成的探测棒，遇到宝塔会疯狂打转。娜兹玲说这宝贝能闻到赛钱的味道，你信。' },
+        { id:'kogasa_umbrella', name:'小伞的惊吓破伞', short:'惊吓伞', slot:'trinket', base:{ power: 6e17, toughness: 9e17 }, gb:{ mainDefPct:26.0, hpRegenPct:22.0, dropPct:14.0 }, desc:'一把破得很有性格的紫色唐伞。撑开时偶尔会自己跳起来吓你一下，掉率就是这么上去的。' }
+      ]
+    },
+    senjin: {
+      name:'圣辇船套', zone:17,
+      items:[
+        { id:'murasa_anchor', name:'村纱的沉船铁锚', short:'沉船锚', slot:'weapon', base:{ power: 2.4e19, toughness: 8e18 }, gb:{ mainAtkPct:32.0, bossAtkPct:20.0, mainDefPct:10.0 }, desc:'能拖着整艘船沉进海底的铁锚。现在它用来拖着你往上爬。' },
+        { id:'palanquin_rudder', name:'圣辇船黄金船舵', short:'金船舵', slot:'trinket', base:{ power: 1.2e19, toughness: 1.6e19 }, gb:{ diggerPct:18.0, wishPct:16.0, hackPct:14.0 }, desc:'纯金打造的船舵，转起来会发出很好听的钱声。船长说这是全船最值钱的零件。' }
+      ]
+    },
+    misc5: {
+      name:'星莲船收集套装', zone:0,
+      items:[
+        { id:'ichirin_ring', name:'一轮与云山的铁拳护符', short:'铁拳符', slot:'trinket', zone:16, base:{ power: 8e17, toughness: 5e17 }, gb:{ mainAtkPct:20.0, capPct:16.0, magicCapPct:16.0 }, desc:'云山撸起袖子时掉下来的一小撮云絮，被一轮系成了护符。捏一捏能听见老拳挥出的风声。' },
+        { id:'myouren_robe', name:'命莲寺青色法衣', short:'青色法衣', slot:'body', zone:16, base:{ power: 5e17, toughness: 1.4e18 }, gb:{ mainDefPct:24.0, faithCapPct:18.0, nguSpeedPct:14.0 }, desc:'命莲寺僧侣的标准法衣。穿上之后你会不由自主地想盘腿坐下来念经。' },
+        { id:'shou_pagoda', name:'寅丸星的聚宝塔', short:'聚宝塔', slot:'trinket', zone:17, base:{ power: 1.6e19, toughness: 1.2e19 }, gb:{ moneyPct:24.0, dropPct:16.0, expPct:16.0 }, desc:'毗沙门天的宝塔复刻品，塔尖永远在发光。它确实会聚宝，只是聚来的都是别人家的。' },
+        { id:'byakuren_scroll', name:'超人僧侣的魔导经卷', short:'魔导经卷', slot:'body', zone:17, base:{ power: 2e19, toughness: 3e19 }, gb:{ mainAtkPct:22.0, mainDefPct:22.0, magicPowerPct:18.0, faithBarsPct:18.0 }, desc:'圣白莲亲手抄的卷轴，字迹工整得像印刷体。上面写满了“身体强化”的咒文，看着看着就想撸铁。' }
+      ]
+    },
+    nue: {
+      name:'正体不明套', zone:18,
+      items:[
+        { id:'nue_wings', name:'正体不明的恶魔羽翼', short:'不明羽翼', slot:'body', base:{ power: 6e20, toughness: 9e20 }, gb:{ mainAtkPct:34.0, mainDefPct:34.0, hackPct:20.0 }, desc:'三对红蓝相间的怪异翅膀。装上之后你的屏幕边缘会时不时扭曲一下，习惯就好。' },
+        { id:'ufo_core', name:'红蓝绿三色飞碟核心', short:'飞碟核心', slot:'trinket', base:{ power: 4e20, toughness: 4e20 }, gb:{ capPct:22.0, magicCapPct:22.0, faithCapPct:22.0, diggerPct:22.0 }, desc:'凑不齐三个同色的遗憾，被压缩成了一颗还在嗡嗡转的核心。拿去喂寻宝队正好。' },
+        { id:'trident_of_nue', name:'封兽鵺的暗黑三叉戟', short:'暗黑三叉戟', slot:'weapon', base:{ power: 1.2e21, toughness: 3e20 }, gb:{ mainAtkPct:40.0, bossAtkPct:26.0, nguSpeedPct:22.0 }, desc:'鵺随手捏出来的三叉戟，到底存在不存在没人说得清——但你的攻击力确实涨了。' },
+        { id:'heian_hairpin', name:'平安京的幻惑发饰', short:'幻惑发饰', slot:'head', base:{ power: 5e20, toughness: 5e20 }, gb:{ dropPct:20.0, expPct:20.0, powerPct:10.0, barsPct:10.0 }, desc:'刻着平安京纹样的发饰，戴上后会有种“这局我已经赢过很多次了”的错觉。' }
+      ]
+    },
+    misc4: {
+      name:'地灵殿收集套装', zone:0,
+      items:[
+        { id:'jealous_eye', name:'帕露西的绿眼挂坠', short:'绿眼坠', slot:'trinket', zone:13, base:{ power: 4e12, toughness: 2e12 }, gb:{ mainAtkPct:15.0, wishPct:12.0 }, desc:'桥姬嫉妒心的结晶，挂坠里的绿眼会一直盯着比你更强的东西看。你决定不告诉它那是镜子。' },
+        { id:'ibuki_gourd_ex', name:'勇仪的星熊杯', short:'星熊杯', slot:'weapon', zone:13, base:{ power: 1e13, toughness: 4e12 }, gb:{ mainAtkPct:18.0, capPct:12.0, bossAtkPct:10.0 }, desc:'勇仪那只能装下一整坛酒的巨大酒碟。抡起来当武器时，她强调过“一滴都不能洒”。' },
+        { id:'hell_raven_cape', name:'八咫乌的聚变斗篷', short:'聚变氅', slot:'body', zone:14, base:{ power: 1.2e14, toughness: 2e14 }, gb:{ mainAtkPct:16.0, mainDefPct:16.0, capPct:14.0, magicCapPct:14.0, faithCapPct:14.0 }, desc:'阿空身上那对漆黑羽翼的织法复刻品。穿上后背后微微发烫，像随身带了一座小型反应堆。' },
+        { id:'nuclear_rod', name:'阿空的核控制棒', short:'控制棒', slot:'weapon', zone:14, base:{ power: 3e14, toughness: 1e14 }, gb:{ mainAtkPct:26.0, bossAtkPct:20.0, hackPct:14.0 }, desc:'阿空右臂上那根控制棒。她再三强调过使用前要读说明书，而那本说明书已经被她当燃料烧了。' }
+      ]
+    },
+    koishi: {
+      name:'无意识套', zone:15,
+      items:[
+        { id:'koishi_hat', name:'恋恋的黑色礼帽', short:'黑礼帽', slot:'head', base:{ power: 6e15, toughness: 4e15 }, gb:{ dropPct:18.0, wishPct:16.0, expPct:15.0 }, desc:'恋恋头上那顶礼帽，帽檐下藏着一整套没人看得懂的弹幕美学。' },
+        { id:'subconscious_heart', name:'封闭的本我之心', short:'本我心', slot:'trinket', base:{ power: 8e15, toughness: 6e15 }, gb:{ mainAtkPct:30.0, mainDefPct:30.0, hackPct:20.0, nguSpeedPct:20.0 }, desc:'一颗不再对外界敞开的心。装备它的瞬间，你会短暂地忘记自己正在挂机。' },
+        { id:'rose_ribbon', name:'蔷薇弹幕礼服', short:'蔷薇礼服', slot:'body', base:{ power: 5e15, toughness: 1.2e16 }, gb:{ mainDefPct:32.0, expPct:20.0, hpRegenPct:25.0 }, desc:'缀满蔷薇的礼服，花瓣会在你挨打时替你挡一下。恋恋说这是“随手做的”，你不太敢问花了多久。' },
+        { id:'super_ego_blade', name:'无意识的哲学之刃', short:'哲学刃', slot:'weapon', base:{ power: 2.4e16, toughness: 5e15 }, gb:{ mainAtkPct:36.0, capPct:20.0, magicCapPct:20.0, faithCapPct:20.0 }, desc:'握在手里会怀疑“这把剑到底存不存在”。它确实存在，因为你的攻击力涨了。' }
+      ]
+    },
+    misc3: {
+      name:'风神奇物志', zone:0,
+      items:[
+        { id:'misc3_sweet', name:'秋姐妹的烤红薯',   short:'烤红薯', slot:'trinket', zone:10, base:{ power:52000, toughness:60000 }, gb:{ hpRegenPct:28.0, mainAtkPct:8.0 }, desc:'秋姐妹路边摊的招牌，捧在手里能从指尖暖到面板数值。' },
+        { id:'misc3_doll',  name:'键山雏的厄运人偶', short:'厄运偶', slot:'head',    zone:10, base:{ power:60000, toughness:58000 }, gb:{ dropPct:12.0, hackPct:10.0 }, desc:'会自己转动的小人偶，据说能把你的霉运换成掉率。到底换没换，你不太敢验证。' },
+        { id:'misc3_optics',name:'荷取的光学迷彩服', short:'迷彩服', slot:'body',    zone:10, base:{ power:48000, toughness:76000 }, gb:{ faithCapPct:15.0, nguSpeedPct:10.0 }, desc:'穿上之后你会和背景融为一体，包括和背景里的显卡风扇融为一体。' },
+        { id:'misc3_film',  name:'文文的相机胶卷',   short:'胶卷',   slot:'trinket', zone:11, base:{ power:90000, toughness:88000 }, gb:{ expPct:14.0, moneyPct:12.0 }, desc:'一卷还没冲洗的胶卷，透过光能看见你被打飞的那张照片。' }
+      ]
+    }
+  };
+
+  /* ---- ITEM_MAP ---- */
+  var ITEM_MAP = {};
+  (function(){
+    for (var key in EQUIP_SETS){
+      var set = EQUIP_SETS[key];
+      set.key = key;
+      for (var i = 0; i < set.items.length; i++){
+        var it = set.items[i];
+        it.setKey = key;
+        ITEM_MAP[it.id] = it;
+      }
+    }
+  })();
+
+
+  /* ---- ZONES ---- */
+  var ZONES = [
+    { id:0, name:'博丽神社境内', sub:'安全区 · 每秒恢复 10% 生命', safe:true, monsters:[], setKey:null, dropRate:0, unlockStage:0 },
+    { id:1, name:'博丽神社后山', sub:'毛玉与迷路妖精的聚集地', safe:false,
+      hp:[45, 85], power:[9, 15], tough:[4, 8],
+      monsters:['毛玉', '野妖精', '迷路幽灵', '后山大毛玉'],
+      setKey:'shrine', dropRate:0.08, unlockStage:0, stoneTier:1 },
+    { id:2, name:'雾之湖', sub:'结冰的湖面，脚下要小心', safe:false,
+      hp:[240, 420], power:[45, 75], tough:[25, 45],
+      monsters:['冰晶妖精', '冻青蛙', '湖畔妖精', '琪露诺'],
+      setKey:'ice', dropRate:0.06, unlockStage:15, stoneTier:2 },
+    { id:3, name:'红魔馆大厅', sub:'永远鲜红的洋馆内部', safe:false,
+      hp:[1300, 2200], power:[220, 360], tough:[140, 220],
+      monsters:['妖精女仆', '哥布林管家', '魔导书偶', '打盹的红美铃'],
+      setKey:'red', dropRate:0.05, unlockStage:25, stoneTier:3 },
+    { id:4, name:'魔法森林 · 泰坦', sub:'雾雨魔理沙的借物现场', safe:false, titan:true,
+      hp:[12000, 12000], power:[950, 950], tough:[600, 600],
+      monsters:['雾雨魔理沙'],
+      setKey:'titan', dropRate:0.25, unlockStage:32, stoneTier:3 },
+    { id:5, name:'冥界·白玉楼阶梯', sub:'长到看不见尽头的石阶', safe:false,
+      hp:[14000, 24000], power:[1100, 1600], tough:[750, 1100],
+      monsters:['迷路幽灵群', '樱花怨灵', '人偶巡逻兵', '暴走妖梦'],
+      setKey:'youmu', dropRate:0.04, unlockStage:45, stoneTier:4 },
+    { id:6, name:'白玉楼正殿 · 泰坦', sub:'西行寺幽幽子的茶会', safe:false, titan:true,
+      hp:[85000, 85000], power:[3800, 3800], tough:[2600, 2600],
+      monsters:['西行寺幽幽子'],
+      setKey:'meikai', dropRate:0.25, unlockStage:50, stoneTier:4 },
+    { id:7, name:'迷途竹林', sub:'永远走不出去的竹林小路', safe:false,
+      hp:[110000, 180000], power:[4500, 6800], tough:[3100, 4600],
+      monsters:['迷途竹妖', '夜雀幼鸟', '竹林兔群', '夜雀摊的常客'],
+      setKey:'zhu', dropRate:0.035, unlockStage:58, stoneTier:5 },
+    { id:8, name:'永远亭', sub:'月之都风格的诊疗所', safe:false,
+      hp:[650000, 1050000], power:[18000, 26000], tough:[12000, 17500],
+      monsters:['月兔见习兵', '药房自动人偶', '偷药的妖精', '永远亭的门卫'],
+      setKey:'eien', dropRate:0.03, unlockStage:68, stoneTier:5 },
+    { id:9, name:'永远亭奥殿 · 泰坦', sub:'双子宿敌的庭院', safe:false, titan:true,
+      hp:[2600000, 2600000], power:[38000, 38000], tough:[32000, 32000],
+      monsters:['蓬莱山辉夜 / 藤原妹红'],
+      setKey:'eternity', dropRate:0.25, unlockStage:75, stoneTier:5 },
+    { id:10, name:'妖怪之山', sub:'河童与天狗的工业山道', safe:false,
+      hp:[3500000, 5800000], power:[60000, 88000], tough:[42000, 62000],
+      monsters:['山道河童', '白狼哨兵', '红叶小妖', '扛着管线的河童'],
+      setKey:'kappa', dropRate:0.03, unlockStage:82, stoneTier:5 },
+    { id:11, name:'守矢神社境内', sub:'信仰与香火汇聚之地', safe:false,
+      hp:[18000000, 28000000], power:[220000, 320000], tough:[150000, 220000],
+      monsters:['守矢巫女', '御柱守卫', '信仰妖精', '大社的看门人'],
+      setKey:'moriya', dropRate:0.028, unlockStage:90, stoneTier:6 },
+    { id:12, name:'御柱祭坛 · 泰坦', sub:'土着神的古老祭坛', safe:false, titan:true,
+      hp:[90000000, 90000000], power:[680000, 680000], tough:[520000, 520000],
+      monsters:['泄矢诹访子'],
+      setKey:'suwako', dropRate:0.25, unlockStage:95, stoneTier:6 },
+    { id:13, name:'旧地狱街道', sub:'灯火通明又吵闹无比的地下街市', safe:false,
+      hp:[6e13, 1.2e14], power:[1.5e13, 4e13], tough:[1e13, 2e13],
+      monsters:['桶装琪斯美', '织网山女', '嫉妒桥姬', '醉酒鬼族'],
+      setKey:'jigoku', dropRate:0.026, unlockStage:108, stoneTier:6 },
+    { id:14, name:'地灵殿', sub:'读心妖怪的洋馆与地下室', safe:false,
+      hp:[3e15, 6e15], power:[8e14, 2e15], tough:[5e14, 1e15],
+      monsters:['地灵殿宠物', '读心觉', '猫车阿燐', '地底怨灵'],
+      setKey:'chireiden', dropRate:0.024, unlockStage:116, stoneTier:6 },
+    { id:15, name:'灼热地狱迹 · 泰坦', sub:'地底核聚变炉心的最深处', safe:false, titan:true,
+      hp:[1.5e17, 1.5e17], power:[5e16, 5e16], tough:[3e16, 3e16],
+      monsters:['古明地恋'],
+      setKey:'koishi', dropRate:0.25, unlockStage:125, stoneTier:7 },
+    { id:16, name:'命莲寺境内', sub:'刚开张就被踢门的寺庙前院', safe:false,
+      hp:[6e18, 1.2e19], power:[2e17, 4e18], tough:[1.2e17, 2.4e18],
+      monsters:['修行僧', '惊吓唐伞', '云山铁拳', '鼠群工兵'],
+      setKey:'myouren', dropRate:0.022, unlockStage:132, stoneTier:7 },
+    { id:17, name:'圣辇船甲板', sub:'飞在云海之上的木质巨舰', safe:false,
+      hp:[4.5e20, 9e20], power:[1.5e19, 3e20], tough:[1e19, 2e20],
+      monsters:['幽灵水手', '念缚灵', '船舵守卫', '引擎室巡查'],
+      setKey:'senjin', dropRate:0.02, unlockStage:140, stoneTier:7 },
+    { id:18, name:'魔界 · 法界 · 泰坦', sub:'封印松动后的法界最深处', safe:false, titan:true,
+      hp:[3e21, 3e21], power:[1e21, 1e21], tough:[6e20, 6e20],
+      monsters:['封兽鵺'],
+      setKey:'nue', dropRate:0.25, unlockStage:150, stoneTier:8 }
+  ];
+
+
+  /* ---- ADV_SKILLS ---- */
+  var ADV_SKILLS = [
+    { id:'basic',  name:'普通攻击', mult:1.0, cd:1.2,  kind:'dmg',    desc:'1.0x 伤害' },
+    { id:'strong', name:'强力弹幕', mult:1.8, cd:3.5,  kind:'dmg',    desc:'1.8x 伤害' },
+    { id:'pierce', name:'破防穿刺', mult:1.4, cd:5.0,  kind:'dmg',    pierce:0.8, desc:'1.4x · 无视 80% 韧性' },
+    { id:'charge', name:'蓄力',     mult:0,   cd:7.0,  kind:'charge', desc:'下次攻击 ×2' },
+    { id:'guard',  name:'结界格挡', mult:0,   cd:6.0,  kind:'guard',  desc:'3 秒减伤 50%' },
+    { id:'heal',   name:'灵力回复', mult:0,   cd:8.0,  kind:'heal',   desc:'回复 15% 生命' },
+    { id:'final',  name:'终极符卡', mult:3.2, cd:14.0, kind:'dmg',    unlockStage:15, desc:'3.2x 爆发' }
+  ];
+
+
+  /* —— 导出 —— */
+  window.GAME_DATA.BOOST_TIERS = BOOST_TIERS;
+  window.GAME_DATA.TITANS = TITANS;
+  window.GAME_DATA.EQUIP_SLOTS = EQUIP_SLOTS;
+  window.GAME_DATA.EQUIP_SETS = EQUIP_SETS;
+  window.GAME_DATA.ITEM_MAP = ITEM_MAP;
+  window.GAME_DATA.ZONES = ZONES;
+  window.GAME_DATA.ADV_SKILLS = ADV_SKILLS;
+})();
