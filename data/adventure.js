@@ -18,7 +18,8 @@
     { tier:5, base:100, name:'Ⅴ级灵石', desc:'永远亭药房里溢出来的月光结晶，摸上去像一块冻住的月亮。永琳说这是废料，但废料在她那儿向来是另一个词。' },
     { tier:6, base:300, name:'Ⅵ级灵石', desc:'御柱祭坛底下挖出来的神代矿石，据说压过一整座山。拿它往装备上一拍，你会听见远处有神明在抱怨。' },
     { tier:7, base:1000, name:'Ⅶ级灵石', desc:'灼热地狱迹冷却后留下的核聚变残渣，摸上去还是烫的。八云紫说这是“新能源副产品”，你只想确认它会不会炸。' },
-    { tier:8, base:3000, name:'Ⅷ级灵石', desc:'从魔界法界裂缝里捡回来的星尘结晶，摸上去像一块冻住的星空。法界的物理常数在这里不太管事，反正拍上去就是能加属性。' }
+    { tier:8, base:3000, name:'Ⅷ级灵石', desc:'从魔界法界裂缝里捡回来的星尘结晶，摸上去像一块冻住的星空。法界的物理常数在这里不太管事，反正拍上去就是能加属性。' },
+    { tier:9, base:10000, name:'Ⅸ级灵石', desc:'大祀庙地基里挖出来的十七条宪法碎石，每一块都刻着“以肝为贵”。灵梦拿它砸装备时，隐约听见有人在念条文。' }
   ];
 
 var TITANS = [
@@ -104,6 +105,17 @@ var TITANS = [
       expBase:420, expStep:22, expCap:400,
       dropRate:0.25, setKey:'nue', ap:30,
       awayText:'鵺钻进法界的裂缝里，顺手把你的 UI 也扭曲了一下'
+    },
+    {
+      id:'mamizou', zone:21, name:'二岩猯藏', title:'佐渡的化狸 · 十变十化',
+      hp:1.5e27, power:5e26, toughness:3e26,
+      cooldown:85 * 60,
+      skillEvery:4, skillMult:2.3, skillHeal:0.04,
+      skillLog:'「变化·分福茶釜！」猯藏吐出一口烟，你手里的装备好像变成了茶壶。',
+      autoKills:5, autoPower:8e26, autoTough:6e26,
+      expBase:520, expStep:26, expCap:480,
+      dropRate:0.25, setKey:'tanuki', ap:35,
+      awayText:'猯藏叼着烟斗回佐渡喝茶去了'
     }
   ];
 
@@ -286,6 +298,38 @@ var TITANS = [
         { id:'satori_third_eye', name:'觉的第三只眼', short:'第三眼', slot:'head', base:{ power: 1.6e14, toughness: 1.2e14 }, gb:{ nguSpeedPct:18.0, hackPct:12.0, expPct:12.0 }, desc:'觉戴在胸前的第三只眼（复刻版）。戴上它你会莫名其妙地知道对面妖怪在想什么，多半是“这巫女怎么又来了”。' }
       ]
     },
+    graveyard: {
+      name:'命莲寺墓地套', zone:19,
+      items:[
+        { id:'kyouko_broom', name:'响子的早课扫把', short:'早课扫把', slot:'weapon', base:{ power: 2.4e22, toughness: 8e21 }, gb:{ mainAtkPct:30.0, bossAtkPct:20.0, macPct:12.0 }, desc:'幽谷响子每天用来扫墓地的那把扫把，喊一声“早上好”它还会跟着共振一下。' },
+        { id:'yoshika_talisman', name:'芳香的防呆符咒', short:'防呆符', slot:'head', base:{ power: 1.2e22, toughness: 2.6e22 }, gb:{ mainDefPct:32.0, hpRegenPct:24.0, capPct:14.0 }, desc:'贴在芳香脑门上的那张黄纸，被青娥用红笔加了“防暴毙护甲 +5000%”。管用，就是看着有点寒酸。' }
+      ]
+    },
+    mausoleum: {
+      name:'梦殿大祀庙套', zone:20,
+      items:[
+        { id:'tojiko_thunder', name:'屠自古的雷云足环', short:'雷云足环', slot:'trinket', base:{ power: 6e23, toughness: 3e23 }, gb:{ mainAtkPct:28.0, mainDefPct:28.0, nguSpeedPct:18.0, faithCapPct:16.0 }, desc:'苏我屠自古脚下那圈幽灵雷云凝成的足环，戴久了头发会自己竖起来。' },
+        { id:'futo_plate', name:'布都的防碎陶盘甲', short:'陶盘甲', slot:'body', base:{ power: 3e23, toughness: 8e23 }, gb:{ mainDefPct:36.0, hpRegenPct:20.0, diggerPct:16.0 }, desc:'物部布都那十个宝贝陶盘熔铸成的护甲。她自己穿的时候总担心会摔碎。' }
+      ]
+    },
+    misc6: {
+      name:'神灵庙收集套装', zone:0,
+      items:[
+        { id:'seiga_hairpin', name:'青娥的穿墙发簪', short:'穿墙簪', slot:'trinket', zone:19, base:{ power: 3e22, toughness: 2e22 }, gb:{ hackPct:18.0, wishPct:16.0, capPct:14.0 }, desc:'霍青娥用来穿墙的那根发簪。别在头发上时，你会觉得自己随时能穿出浏览器窗口。' },
+        { id:'graveyard_lantern', name:'墓地引魂灯笼', short:'引魂灯', slot:'trinket', zone:19, base:{ power: 2e22, toughness: 3e22 }, gb:{ macPct:18.0, dropPct:14.0, magicCapPct:14.0 }, desc:'挂在墓地里引路的老灯笼，火苗是青色的。小神灵似乎挺喜欢往这儿凑。' },
+        { id:'miko_earmuffs', name:'神子的十耳听写器', short:'十耳听写', slot:'head', zone:20, base:{ power: 5e23, toughness: 5e23 }, gb:{ powerPct:12.0, barsPct:12.0, wishPct:18.0, expPct:18.0 }, desc:'丰聪耳神子的耳罩，戴上能同时听十个人说话——包括你自己心里的碎碎念。' },
+        { id:'seven_star_sword', name:'七星剑', short:'七星剑', slot:'weapon', zone:20, base:{ power: 2e24, toughness: 4e23 }, gb:{ mainAtkPct:38.0, mainDefPct:18.0, hackPct:16.0 }, desc:'神子腰间那柄刻着北斗七星的宝剑。挥出去时七颗星会依次亮起，像在报数。' }
+      ]
+    },
+    tanuki: {
+      name:'狸猫变化套', zone:21,
+      items:[
+        { id:'mamizou_leaf', name:'变身用的大橡树叶', short:'变身叶', slot:'trinket', base:{ power: 8e24, toughness: 6e24 }, gb:{ macPct:24.0, capPct:18.0, magicCapPct:18.0, faithCapPct:18.0, dropPct:16.0 }, desc:'二岩猯藏用来变身的大橡树叶。捏在手里时，你偶尔会想把自己变成一只茶壶。' },
+        { id:'tanuki_pipe', name:'猯藏的烟斗', short:'狸猫烟斗', slot:'weapon', base:{ power: 2.4e25, toughness: 6e24 }, gb:{ mainAtkPct:42.0, bossAtkPct:24.0, hackPct:20.0 }, desc:'老狸猫叼了几百年的烟斗，烟圈会自己变成小狸猫绕着你转圈。' },
+        { id:'chagama_armor', name:'分福茶釜战甲', short:'茶釜战甲', slot:'body', base:{ power: 1e25, toughness: 2.4e25 }, gb:{ mainDefPct:44.0, moneyPct:26.0, capPct:20.0 }, desc:'把传说里的分福茶釜直接熔成护甲。敲一下会“嗡”地响，据说那是福气的声音。' },
+        { id:'sado_glasses', name:'佐渡老狸猫的圆框眼镜', short:'狸猫眼镜', slot:'head', base:{ power: 1.2e25, toughness: 1e25 }, gb:{ expPct:24.0, nguSpeedPct:22.0, wishPct:20.0 }, desc:'猯藏那副圆框眼镜。戴上之后看数值特别清楚，看欠条尤其清楚。' }
+      ]
+    },
     myouren: {
       name:'命莲寺套', zone:16,
       items:[
@@ -436,7 +480,19 @@ var TITANS = [
     { id:18, name:'魔界 · 法界 · 泰坦', sub:'封印松动后的法界最深处', safe:false, titan:true,
       hp:[3e21, 3e21], power:[1e21, 1e21], tough:[6e20, 6e20],
       monsters:['封兽鵺'],
-      setKey:'nue', dropRate:0.25, unlockStage:150, stoneTier:8 }
+      setKey:'nue', dropRate:0.25, unlockStage:150, stoneTier:8 },
+    { id:19, name:'命莲寺墓地', sub:'钟声与回声交错的墓碑群', safe:false,
+      hp:[3e23, 6e23], power:[1e22, 2e23], tough:[6e21, 1.2e23],
+      monsters:['山彦回声', '僵尸芳香', '穿墙仙符', '游荡小神灵'],
+      setKey:'graveyard', dropRate:0.02, unlockStage:157, stoneTier:8 },
+    { id:20, name:'梦殿大祀庙', sub:'地下千年的金碧殿堂', safe:false,
+      hp:[2.4e25, 5e25], power:[8e23, 1.5e25], tough:[5e23, 1e25],
+      monsters:['雷云亡灵', '飞盘道士', '石狮机关', '十七条条文'],
+      setKey:'mausoleum', dropRate:0.018, unlockStage:166, stoneTier:8 },
+    { id:21, name:'狸猫之森 · 泰坦', sub:'佐渡老狸猫的地盘', safe:false, titan:true,
+      hp:[1.5e27, 1.5e27], power:[5e26, 5e26], tough:[3e26, 3e26],
+      monsters:['二岩猯藏'],
+      setKey:'tanuki', dropRate:0.25, unlockStage:175, stoneTier:9 }
   ];
 
 

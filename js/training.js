@@ -23,10 +23,11 @@ function buildBossTables(){
       if (s === 76){ hp *= 8;   atk *= 6;   }   // 风神录爬山跨章盾
       if (s === 101){ hp *= 20; atk *= 12;  }   // 地灵殿里世界跳档（原 50/30）
       if (s === 126){ hp *= 24; atk *= 14;  }   // 星莲船飞天跳档（原 60/35）
-      if ((s > 101 && s <= 105) || (s > 126 && s <= 130)){ hp *= spread; atk *= spread; }
+      if (s === 151){ hp *= 25; atk *= 15;  }   // 神灵庙地下跳档（×2.5 平摊到 152~155）
+      if ((s > 101 && s <= 105) || (s > 126 && s <= 130) || (s > 151 && s <= 155)){ hp *= spread; atk *= spread; }
       /* 77~100 由 2.02 / 1.95 放缓到 1.96 / 1.90，压缩风神录段约一半血量增幅 */
-      var hpStep  = s <= 50 ? 1.85 : s <= 75 ? 1.92 : s <= 100 ? 1.96 : s <= 125 ? 2.15 : 2.25;
-      var atkStep = s <= 50 ? 1.80 : s <= 75 ? 1.86 : s <= 100 ? 1.90 : s <= 125 ? 2.08 : 2.16;
+      var hpStep  = s <= 50 ? 1.85 : s <= 75 ? 1.92 : s <= 100 ? 1.96 : s <= 125 ? 2.15 : s <= 150 ? 2.25 : 2.28;
+      var atkStep = s <= 50 ? 1.80 : s <= 75 ? 1.86 : s <= 100 ? 1.90 : s <= 125 ? 2.08 : s <= 150 ? 2.16 : 2.18;
       hp  *= hpStep;
       atk *= atkStep;
     }
@@ -306,9 +307,25 @@ function awardBossKill(stage){
       pushLog('圣辇船甲板已开放（17 号冒险地图 · 圣辇船套）', 'good');
       toast('圣辇船甲板已开放');
     }
-    if (inc.bestStageEver >= BOSS_COUNT && prevBest < BOSS_COUNT){
-      pushLog('《星莲船篇》通关：全 ' + BOSS_COUNT + ' 关贯通——宝船落地了，账本翻到了下一座大祀庙', 'good');
+    if (inc.bestStageEver >= 153 && prevBest < 153){
+      pushLog('小神灵挂件已解锁：把欲望小神灵塞进槽位，重生时固化永久倍率', 'good');
+      toast('小神灵挂件已解锁');
+    }
+    if (inc.bestStageEver >= 157 && prevBest < 157){
+      pushLog('命莲寺墓地已开放（19 号冒险地图 · 墓地套）', 'good');
+      toast('命莲寺墓地已开放');
+    }
+    if (inc.bestStageEver >= 166 && prevBest < 166){
+      pushLog('梦殿大祀庙已开放（20 号冒险地图 · 大祀庙套）', 'good');
+      toast('梦殿大祀庙已开放');
+    }
+    if (inc.bestStageEver >= 150 && prevBest < 150){
+      pushLog('《星莲船篇》通关：前 150 关贯通——宝船落地了，账本翻到了下一座大祀庙', 'good');
       toast('星莲船篇通关');
+    }
+    if (inc.bestStageEver >= BOSS_COUNT && prevBest < BOSS_COUNT){
+      pushLog('《神灵庙篇》通关：全 ' + BOSS_COUNT + ' 关贯通——十七条宪法念完了，天上多了一座倒挂的城', 'good');
+      toast('神灵庙篇通关');
     }
 
     /* —— 资源解锁提示（跨关卡通用，按 bestStageEver 首次越过时触发一次） —— */
@@ -501,6 +518,15 @@ function upgradedCount(){
   return n;
 }
 
+function macSolidToast(res){
+  if (!res || res.skipped) return;
+  if (res.gained > 0){
+    toast('小神灵固化 +' + res.gained + ' 永久等级');
+  } else if (res.minutes < MACGUFFIN_SOLIDIFY_MIN_MINUTES){
+    toast('本轮不足 30 分钟：小神灵未固化（本轮等级已清零）');
+  }
+}
+
 function doRebirth(){
   if (challengeActiveChallenge()){ toast('挑战进行中，请先完成或放弃挑战'); return; }
   var inc = gameState.incursion;
@@ -516,6 +542,13 @@ function doRebirth(){
   if (mult <= 1.0001){
     toast('增长倍数不足，先推进更多关卡或延长本轮时间');
     return;
+  }
+
+  /* 小神灵挂件：本轮 ≥30 分钟才固化，否则本轮等级清零（防秒重刷） */
+  var macSolid = null;
+  if (typeof macguffinSolidify === 'function'){
+    var minutes = Math.max(0, reb.elapsed) / 60;
+    macSolid = macguffinSolidify(minutes);
   }
 
   reb.number = newNumber;
@@ -593,6 +626,7 @@ function doRebirth(){
   updateUI();
   saveGame(true);
   toast('轮回完成，Number 增长 ×' + fmtMult(mult));
+  macSolidToast(macSolid);
 }
 
 /* ---------- 经验商店：单价 / 限购 ---------- */
@@ -1537,7 +1571,11 @@ function updateIncursionInfo(){
       { n:128, label:'娜兹玲寻宝队' },
       { n:132, label:'命莲寺地图' },
       { n:140, label:'圣辇船甲板地图' },
-      { n:150, label:'星莲船篇通关 · 6 号泰坦' }
+      { n:150, label:'星莲船篇通关 · 6 号泰坦' },
+      { n:153, label:'小神灵挂件' },
+      { n:157, label:'命莲寺墓地地图' },
+      { n:166, label:'梦殿大祀庙地图' },
+      { n:175, label:'神灵庙篇通关 · 7 号泰坦' }
     ];
     var html = '';
     for (var i = 0; i < items.length; i++){

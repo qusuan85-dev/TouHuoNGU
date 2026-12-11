@@ -142,6 +142,33 @@
       upWeight:1.1,  drainWeight:1.3, desc:'每级 ×1.30 红雾仪式产出（第 5 级之后 ×1.12）' }
   ];
 
+  /* ---- MACGUFFIN_DEFS：小神灵挂件（第 153 关解锁，对应 NGU Idle 的 MacGuffins） ----
+     本轮等级 cur 只在「装备进槽位」时参与计算；永久等级 perm 重生固化后一直生效。
+     倍率：mul = 1 + ((cur + perm) × rate)^0.75（幂次平滑，防后期爆炸） */
+  var MACGUFFIN_SLOT_BASE = 2;
+  var MACGUFFIN_SLOT_MAX  = 6;
+  var MACGUFFIN_SOLIDIFY_MIN_MINUTES = 30;   // 本轮时长不足 30 分钟不固化
+  var MACGUFFIN_SOLIDIFY_RATE = 0.5;         // 固化比例 50%（misc6 毕业 +10%）
+
+  var MACGUFFIN_DEFS = [
+    { id:'red',     name:'赤欲小神灵', short:'赤', color:'#C0392B', eff:'atk',    rate:0.06,
+      desc:'基础攻击与防御倍率' },
+    { id:'blue',    name:'青欲小神灵', short:'青', color:'#2E86DE', eff:'energy', rate:0.05,
+      desc:'灵力上限与回复速度' },
+    { id:'green',   name:'翠欲小神灵', short:'翠', color:'#27AE60', eff:'magic',  rate:0.05,
+      desc:'魔力上限与回复速度' },
+    { id:'purple',  name:'紫欲小神灵', short:'紫', color:'#8E5BC4', eff:'faith',  rate:0.05,
+      desc:'信仰上限与回复速度' },
+    { id:'gold',    name:'金欲小神灵', short:'金', color:'#C9A227', eff:'money',  rate:0.05,
+      desc:'赛钱产出与寻宝队效率' },
+    { id:'white',   name:'白欲小神灵', short:'白', color:'#8E8E8E', eff:'adv',    rate:0.05,
+      desc:'冒险攻防与生命上限' },
+    { id:'orange',  name:'橙欲小神灵', short:'橙', color:'#E67E22', eff:'speed',  rate:0.04,
+      desc:'NGU、守矢奇迹与隙间微调速度' },
+    { id:'rainbow', name:'虹欲小神灵', short:'虹', color:'#D97894', eff:'luck',   rate:0.05,
+      desc:'EXP 获取与掉落率' }
+  ];
+
   var WISH_DEFS = [
     { id:'auto_sakura', name:'冥界自动园丁', maxLv:1, baseCost:2.0e6, tag:'西行妖',
       desc:'西行妖果实长到满阶时自动收获（可在西行妖页切换「自动食用 / 自动转种子」）' },
@@ -172,7 +199,9 @@
     { id:'wish_automerge', name:'隙间自动合装', maxLv:1, baseCost:1.5e7, tag:'背包',
       desc:'背包内同名未满装备自动向下合并，彻底防爆仓' },
     { id:'wish_digger',  unlockStage:128, name:'寻宝队工头契约', maxLv:1, baseCost:2.4e7, tag:'寻宝',
-      desc:'娜兹玲寻宝队同时开工槽位 +1（三路合计最多 6 槽）' }
+      desc:'娜兹玲寻宝队同时开工槽位 +1（三路合计最多 6 槽）' },
+    { id:'wish_macguffin', unlockStage:153, name:'小神灵供奉台', name:'小神灵供奉台', maxLv:1, baseCost:3.6e7, tag:'挂件',
+      desc:'小神灵挂件槽位 +1（三路合计最多 6 槽）' }
   ];
 
 
@@ -203,6 +232,11 @@
   window.GAME_DATA.SAKURA_FRUITS = SAKURA_FRUITS;
   window.GAME_DATA.BLOOD_RITUALS = BLOOD_RITUALS;
   window.GAME_DATA.BLOOD_PERKS = BLOOD_PERKS;
+  window.GAME_DATA.MACGUFFIN_DEFS = MACGUFFIN_DEFS;
+  window.GAME_DATA.MACGUFFIN_SLOT_BASE = MACGUFFIN_SLOT_BASE;
+  window.GAME_DATA.MACGUFFIN_SLOT_MAX = MACGUFFIN_SLOT_MAX;
+  window.GAME_DATA.MACGUFFIN_SOLIDIFY_MIN_MINUTES = MACGUFFIN_SOLIDIFY_MIN_MINUTES;
+  window.GAME_DATA.MACGUFFIN_SOLIDIFY_RATE = MACGUFFIN_SOLIDIFY_RATE;
   window.GAME_DATA.DIGGER_DEFS = DIGGER_DEFS;
   window.GAME_DATA.DIGGER_SLOT_BASE = DIGGER_SLOT_BASE;
   window.GAME_DATA.DIGGER_SLOT_MAX = DIGGER_SLOT_MAX;

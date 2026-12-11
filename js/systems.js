@@ -1879,6 +1879,142 @@ function stepDiggers(dt){
 function faithUnlocked(){ return gameState.incursion.bestStageEver >= FAITH_UNLOCK_STAGE; }
 
 /** 信仰上限：基础 × (1 + 装备上限%) × 赞助徽章 ×1.3；琪露诺挑战中锁死 99 */
+/** 小神灵挂件（MacGuffins）：掉落、成长与重生固化 */
+function macguffinDropChance(zoneId){
+  if (!macguffinsUnlocked()) return 0;
+  var base = (zoneId >= 19) ? 0.08 : 0.04;          // 新图与泰坦更容易掉
+  return Math.min(0.5, base * (1 + (equipBonus().macPct || 0) / 100));
+}
+
+function macguffinRollDrop(zoneId){
+  if (!macguffinsUnlocked()) return null;
+  if (Math.random() >= macguffinDropChance(zoneId)) return null;
+  var idx = Math.floor(Math.random() * MACGUFFIN_DEFS.length);
+  var def = MACGUFFIN_DEFS[idx];
+  macState(def.id).cur += 1;
+  return def;
+}
+
+/** 每 15 次击杀，已装备的小神灵各 +1 本轮等级 */
+function macguffinKillTick(){
+  if (!macguffinsUnlocked()) return;
+  var mg = gameState.macguffins;
+  mg.kills = (mg.kills | 0) + 1;
+  if (mg.kills < 15) return;
+  mg.kills = 0;
+  var slots = macSlots();
+  for (var i = 0; i < slots.length; i++) macState(slots[i]).cur += 1;
+}
+
+/** 重生固化：本轮 ≥30 分钟时，已装备的小神灵按 50%（misc6 +10%）把本轮等级并入永久 */
+function macguffinSolidify(minutes){
+  if (!macguffinsUnlocked()) return { gained: 0, skipped: true };
+  /* 不到 30 分钟：本轮等级直接清零，不产生永久等级（专治秒重生刷等级） */
+  if (minutes < MACGUFFIN_SOLIDIFY_MIN_MINUTES){
+    var slotsShort = macSlots();
+    for (var si = 0; si < slotsShort.length; si++) macState(slotsShort[si]).cur = 0;
+    return { gained: 0, skipped: false, minutes: minutes, tooShort: true };
+  }
+  var rate = macSolidifyRate();
+  var slots = macSlots();
+  var total = 0;
+  for (var i = 0; i < slots.length; i++){
+    var st = macState(slots[i]);
+    var gain = Math.floor(st.cur * rate);
+    if (gain > 0){ st.perm += gain; total += gain; }
+    st.cur = 0;
+  }
+  return { gained: total, skipped: false, minutes: minutes };
+}
+
+/* ---------- 小神灵挂件：界面 ---------- */
+var MG_REFS = {};
+
+function buildMacguffinUI(){
+  var host = E('mg-list');
+  if (!host) return;
+  host.innerHTML = '';
+  MG_REFS = {};
+
+  for (var i = 0; i < MACGUFFIN_DEFS.length; i++){
+    var def = MACGUFFIN_DEFS[i];
+    var row = document.createElement('div');
+    row.className = 'mg-row';
+    row.dataset.mg = def.id;
+    row.innerHTML =
+      '<span class="mg-dot" style="background:' + def.color + '"></span>' +
+      '<div class="mg-info">' +
+        '<div class="mg-name">' + def.name + '<i class="mg-tag">' + def.short + '</i></div>' +
+        '<div class="mg-desc">' + def.desc + '</div>' +
+      '</div>' +
+      '<div class="mg-nums">' +
+        '<span>本轮 <b data-f="cur">0</b></span>' +
+        '<span>永久 <b data-f="perm">0</b></span>' +
+        '<span class="mg-mul">×<b data-f="mul">1.00</b></span>' +
+      '</div>' +
+      '<button class="btn btn-mini mg-btn" data-mg-act="toggle">装备</button>';
+    host.appendChild(row);
+    MG_REFS[def.id] = {
+      row: row,
+      cur: row.querySelector('[data-f="cur"]'),
+      perm: row.querySelector('[data-f="perm"]'),
+      mul: row.querySelector('[data-f="mul"]'),
+      btn: row.querySelector('[data-mg-act="toggle"]')
+    };
+  }
+}
+
+function updateMacguffinView(){
+  var list = E('mg-list');
+  if (!list) return;
+
+  var slots = macSlots();
+  var curSum = 0, permSum = 0;
+  for (var i = 0; i < MACGUFFIN_DEFS.length; i++){
+    curSum += macState(MACGUFFIN_DEFS[i].id).cur;
+    permSum += macState(MACGUFFIN_DEFS[i].id).perm;
+  }
+  setText(E('mg-slots'), slots.length + ' / ' + macguffinSlotsMax());
+  setText(E('mg-cur'), String(curSum));
+  setText(E('mg-perm'), String(permSum));
+  setText(E('mg-rate'), Math.round(macSolidifyRate() * 100) + '%');
+  setText(E('mg-time'), mmss(gameState.rebirth.elapsed));
+
+  var unlocked = macguffinsUnlocked();
+  for (var k = 0; k < MACGUFFIN_DEFS.length; k++){
+    var def = MACGUFFIN_DEFS[k];
+    var refs = MG_REFS[def.id];
+    if (!refs) continue;
+    var st = macState(def.id);
+    var on = macEquipped(def.id);
+    setText(refs.cur, String(st.cur));
+    setText(refs.perm, String(st.perm));
+    setText(refs.mul, macMul(def.id).toFixed(2));
+    refs.row.classList.toggle('on', on);
+    refs.row.classList.toggle('locked', !unlocked);
+    setText(refs.btn, on ? '卸下' : '装备');
+    refs.btn.disabled = !unlocked || (!on && slots.length >= macguffinSlotsMax());
+  }
+}
+
+/** 装备 / 卸下 */
+function macToggle(id){
+  if (!macguffinsUnlocked()){ toast('历史击败第 ' + MACGUFFIN_UNLOCK_STAGE + ' 关后解锁小神灵挂件'); return; }
+  var slots = macSlots();
+  var idx = slots.indexOf(id);
+  if (idx >= 0){
+    slots.splice(idx, 1);
+    toast('已卸下「' + macDef(id).name + '」（永久等级仍然生效）');
+  } else {
+    if (slots.length >= macguffinSlotsMax()){ toast('挂件槽已满（' + macguffinSlotsMax() + ' 个）'); return; }
+    slots.push(id);
+    toast('已装备「' + macDef(id).name + '」');
+  }
+  saveGame(true);
+  updateMacguffinView();
+  updateUI();
+}
+
 function faithCapEff(){
   var f = gameState.faith;
   if (challengeBonus().cirnoLock) return 99;   // ⑨⑨！
@@ -2025,7 +2161,7 @@ function wishSpeedMul(){
   if (gameState.setBonus.suwako) pct += 25;
   if (selloutHas('moriya_badge')) pct += 20;
   pct += (hackMul('h_wish') - 1) * 100;
-  return (1 + pct / 100) * (gameState.setBonus.misc4 ? 1.5 : 1) * diggerWishMul();
+  return (1 + pct / 100) * (gameState.setBonus.misc4 ? 1.5 : 1) * diggerWishMul() * macMul('orange');
 }
 
 /** 每秒分给每条激活奇迹的进度（先算总速率，再按激活数均分） */
@@ -2226,7 +2362,7 @@ function stepHacks(dt){
 /* 便捷：信仰投放速率（1 点信仰每秒产出的进度） */
 function hackSpeedMul(){
   var m = 1 + (equipBonus().hackPct || 0) / 100;
-  return m * (gameState.setBonus.misc4 ? 1.5 : 1) * diggerWishMul();   // 地底核能红利 × 寻宝队奇迹加速器
+  return m * (gameState.setBonus.misc4 ? 1.5 : 1) * diggerWishMul() * macMul('orange');   // 地底核能红利 × 寻宝队 × 小神灵橙欲
 }
 
 /** 隙间微调每秒单点进度：信仰效率 × 微调速度词条/套装 */

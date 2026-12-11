@@ -155,6 +155,7 @@ function isNavLocked(id){
   if (id === 'wish') return !faithUnlocked();
   if (id === 'money') return gameState.incursion.bestStageEver < MONEY_UNLOCK_STAGE;
   if (id === 'diggers') return !diggersUnlocked();
+  if (id === 'macguffins') return !macguffinsUnlocked();
   if (id === 'rebirth') return !rebirthUnlocked();
   return false;
 }
@@ -461,6 +462,7 @@ function updateUI(){
   else if (view === 'sellout') updateSelloutView();
   else if (view === 'money') updateMoneyView();
   else if (view === 'diggers') updateDiggerView();
+  else if (view === 'macguffins') updateMacguffinView();
   else if (view === 'wish') updateWishView();
   else if (view === 'info') updateInfoView();
 
@@ -757,6 +759,7 @@ function showView(name){
   if (name === 'sellout') updateSelloutView();
   if (name === 'money') updateMoneyView();
   if (name === 'diggers') updateDiggerView();
+  if (name === 'macguffins') updateMacguffinView();
   if (name === 'wish') updateWishView();
   if (name === 'rebirth'){ buildChallengeUI(); updateRebirthView(); updateChallengeUI(); }
   updateNavDots();
@@ -1452,6 +1455,13 @@ function bindEvents(){
     pushAdvLog('自动退治 4 号泰坦：' + (autoKillBox4.checked ? '开启' : '关闭'), '');
   });
 
+  var autoKillBox7 = E('adv-autokill7');
+  if (autoKillBox7) autoKillBox7.addEventListener('change', function(){
+    if (!TITANS[6]) return;
+    titanState(TITANS[6]).autoKill = !!autoKillBox7.checked;
+    pushAdvLog('自动退治 7 号泰坦：' + (autoKillBox7.checked ? '开启' : '关闭'), '');
+  });
+
   var autoKillBox6 = E('adv-autokill6');
   if (autoKillBox6) autoKillBox6.addEventListener('change', function(){
     if (!TITANS[5]) return;
@@ -1465,6 +1475,15 @@ function bindEvents(){
     titanState(TITANS[4]).autoKill = !!autoKillBox5.checked;
     pushAdvLog('自动退治 5 号泰坦：' + (autoKillBox5.checked ? '开启' : '关闭'), '');
   });
+  /* —— 小神灵挂件 —— */
+  var mgList = E('mg-list');
+  if (mgList) mgList.addEventListener('click', function(ev){
+    var btn = ev.target.closest('button[data-mg-act]');
+    if (!btn) return;
+    var row = btn.closest('.mg-row');
+    if (row) macToggle(row.dataset.mg);
+  });
+
   /* —— 新手欢迎卡 —— */
   var wClose = E('btn-welcome-close');
   if (wClose) wClose.addEventListener('click', closeWelcome);
@@ -1928,6 +1947,7 @@ var M_MORE_ITEMS = [
   { id:'sakura',    label:'西行妖' },
   { id:'money',     label:'怀表与赛钱' },
   { id:'diggers',   label:'寻宝队' },
+  { id:'macguffins', label:'小神灵' },
   { id:'wish',      label:'信仰与奇迹' },
   { id:'expShop',   label:'经验商店' },
   { id:'sellout',   label:'AP 商店' },
@@ -2294,6 +2314,7 @@ function init(){
   if (faithBarEl) faithBarEl.setAttribute('data-tip', 'faith');
   buildMobileUI();
   buildDiggerUI();
+  buildMacguffinUI();
   buildHelpButtons();
   refreshTutorial();
   markShopMult();

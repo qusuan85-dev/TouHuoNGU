@@ -94,7 +94,7 @@ function equipBonus(){
       mainAtkPct:0, mainDefPct:0,
       capPct:0, powerPct:0, barsPct:0,
       magicCapPct:0, magicPowerPct:0,
-      bossAtkPct:0, bossDefPct:0, dropPct:0, diggerPct:0,
+      bossAtkPct:0, bossDefPct:0, dropPct:0, diggerPct:0, macPct:0, macPct:0,
       nguSpeedPct:0, expPct:0, bloodPct:0,
       hpRegenPct:0, sakuraSeedPct:0, moneyPct:0, watchPct:0,
       faithCapPct:0, faithPowerPct:0, faithBarsPct:0, wishPct:0, hackPct:0
@@ -135,6 +135,7 @@ function equipBonus(){
     out.bossDefPct    += (g.bossDefPct || 0) * k;
     out.dropPct       += (g.dropPct || 0) * k;
   out.diggerPct     += (g.diggerPct || 0) * k;
+  out.macPct        += (g.macPct || 0) * k;
     out.nguSpeedPct   += (g.nguSpeedPct || 0) * k;
     out.expPct        += (g.expPct || 0) * k;
     out.bloodPct      += (g.bloodPct || 0) * k;
@@ -202,6 +203,23 @@ function equipBonus(){
     out.nguSpeedPct += 30;
     out.dropPct += 20;
   }
+  if (gameState.setBonus.graveyard){                     // 命莲寺墓地套：小神灵掉落 +12% / 回血 +20%
+    out.macPct += 12;
+    out.hpRegenPct += 20;
+  }
+  if (gameState.setBonus.mausoleum){                     // 梦殿大祀庙套：NGU +15% / 信仰 +15%
+    out.nguSpeedPct += 15;
+    out.faithBarsPct += 15;
+  }
+  if (gameState.setBonus.misc6){                         // 神灵庙收集套装：EXP +35%（攻防乘区在 getTotals）
+    out.expPct += 35;
+  }
+  if (gameState.setBonus.tanuki){                        // 狸猫变化套：Boss 攻防 +50% / 微调 +25% / EXP +20%
+    out.bossAtkPct += 50;
+    out.bossDefPct += 50;
+    out.hackPct += 25;
+    out.expPct += 20;
+  }
   if (gameState.setBonus.nue){                           // 正体不明套：Boss 攻防 +45% / 微调 +25% / 掉率 +20%
     out.bossAtkPct += 45;
     out.bossDefPct += 45;
@@ -222,7 +240,8 @@ function advHpRegenMul(){
 function expGainMul(){
   var mul = (1 + (((equipBonus().expPct || 0) + nguMagicEffects().expPct + achBonus().expPct +
     challengeBonus().expPct + bloodPerkEffects().expPct) / 100)) * selloutExpMul() * hackMul('h_exp')
-    * diggerExpMul();     // 寻宝队：鼠鼠经验探测器
+    * diggerExpMul()      // 寻宝队：鼠鼠经验探测器
+    * macMul('rainbow');  // 小神灵：虹欲（EXP）
   /* 微调 / 寻宝的指数项可能顶到 double 上限：收口到 NUM_MAX，避免奖励算出 Infinity */
   if (!isFinite(mul) || mul > NUM_MAX) return NUM_MAX;
   return mul > 0 ? mul : 1;
@@ -235,7 +254,7 @@ function adventureStats(){
   var nguMul = 1 + nguEffects().advPct / 100;
 
   var wMul = wishAdvMul() * hackMul('h_adv');   // 御柱体魄 × 境界肉体调律
-  var dgMul = diggerAdvMul();                    // 寻宝队：幽灵船冒险锚
+  var dgMul = diggerAdvMul() * macMul('white');   // 寻宝队冒险锚 × 小神灵白欲
   var power = Math.floor((b.power + eq.power) * m * nguMul * wMul * dgMul);
   var tough = Math.floor((b.toughness + eq.toughness) * m * nguMul * wMul * dgMul);
 
@@ -537,7 +556,7 @@ function zoneDropPool(z){
   }
 
   /* 散件池：幻想乡奇物志(misc) + 永夜奇物志(misc2) 都按 zone 混入 */
-  var miscSets = ['misc', 'misc2', 'misc3', 'misc4', 'misc5'];
+  var miscSets = ['misc', 'misc2', 'misc3', 'misc4', 'misc5', 'misc6'];
   for (var s = 0; s < miscSets.length; s++){
     var miscSet = EQUIP_SETS[miscSets[s]];
     if (!miscSet) continue;
@@ -570,6 +589,13 @@ function onMonsterKilled(){
   /* 区域头目（每图最后一只）判定：装备掉落享受 1.5 倍基础掉率 */
   var isBossMob = z.monsters.length > 0 && z.monsters[z.monsters.length - 1] === m.name;
   var baseDrop = (z.dropRate || 0) * (isBossMob ? BOSS_DROP_MULT : 1);
+
+  /* 小神灵：先结算击杀成长，再判掉落 */
+  if (typeof macguffinKillTick === 'function') macguffinKillTick();
+  if (typeof macguffinRollDrop === 'function'){
+    var macDrop = macguffinRollDrop(z.id);
+    if (macDrop) pushAdvLog('【小神灵】拾到一枚「' + macDrop.name + '」（+1 本轮等级）', 'good');
+  }
 
   var drop = adventureDropModifiers();
   var rate = Math.min(1, baseDrop * drop.factor + drop.points / 100);
@@ -1461,7 +1487,7 @@ function applyFruitReward(def, t){
 
 /* ---------- 左栏泰坦状态 ---------- */
 function updateTitanStatus(){
-  var labels = { marisa:'1号·魔理沙', yuyuko:'2号·幽幽子', eternity:'3号·辉夜/妹红', suwako:'4号·诹访子', koishi:'5号·恋恋', nue:'6号·鵺' };
+  var labels = { marisa:'1号·魔理沙', yuyuko:'2号·幽幽子', eternity:'3号·辉夜/妹红', suwako:'4号·诹访子', koishi:'5号·恋恋', nue:'6号·鵺', mamizou:'7号·猯藏' };
   var readyText = {
     marisa: '魔理沙：上门借东西了！',
     yuyuko: '幽幽子：茶会开始了！',
@@ -1702,6 +1728,15 @@ function updateAdventureView(){
     wrap6.hidden = !(zoneUnlocked(t6.zone) && titanAutoUnlocked(t6));
     var box6 = E('adv-autokill6');
     if (box6 && box6.checked !== !!titanState(t6).autoKill) box6.checked = !!titanState(t6).autoKill;
+  }
+
+  /* 7 号泰坦（二岩猯藏） */
+  var wrap7 = E('auto-kill-wrap7');
+  if (wrap7 && TITANS[6]){
+    var t7 = TITANS[6];
+    wrap7.hidden = !(zoneUnlocked(t7.zone) && titanAutoUnlocked(t7));
+    var box7 = E('adv-autokill7');
+    if (box7 && box7.checked !== !!titanState(t7).autoKill) box7.checked = !!titanState(t7).autoKill;
   }
 
   /* 技能冷却条 */

@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#121114" />
 <title>幻想乡 NGU · 灵力修行</title>
 <!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
-  <link rel="stylesheet" href="css/base.css?v=0.11.0">
-  <link rel="stylesheet" href="css/panels.css?v=0.11.0">
-  <link rel="stylesheet" href="css/mobile.css?v=0.11.0">
+  <link rel="stylesheet" href="css/base.css?v=0.12.0">
+  <link rel="stylesheet" href="css/panels.css?v=0.12.0">
+  <link rel="stylesheet" href="css/mobile.css?v=0.12.0">
 </head>
 <body>
 <div class="app">
@@ -94,6 +94,7 @@
         <div class="titan-status" id="titan-status-4">4号·诹访子 · 未解锁</div>
         <div class="titan-status" id="titan-status-5">5号·恋恋 · 未解锁</div>
         <div class="titan-status" id="titan-status-6">6号·鵺 · 未解锁</div>
+        <div class="titan-status" id="titan-status-7">7号·猯藏 · 未解锁</div>
     </div>
 
     <!-- 西行妖 -->
@@ -119,7 +120,7 @@
         <button class="btn btn-info-gear" id="btn-open-info-gear" title="游戏信息 → 设置与存档">⚙</button>
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
-      <div class="ver">v0.11.0 · 幻想乡 NGU</div>
+      <div class="ver">v0.12.0 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -211,7 +212,7 @@
       <section class="view" id="view-incursion" hidden>
         <div class="block-title">
           <span>异变推图</span>
-          <span class="block-sum" id="inc-stage">第 1 / 150 关</span>
+          <span class="block-sum" id="inc-stage">第 1 / 175 关</span>
         </div>
         <p class="panel-sub">Boss 每 0.5 秒回一次血；打不过就先挂修行攒属性，或者等异变倍率涨高后重生再来。</p>
 
@@ -410,6 +411,7 @@
         <label class="chk" id="auto-kill-wrap4" hidden><input type="checkbox" id="adv-autokill4"> 自动退治诹访子</label>
         <label class="chk" id="auto-kill-wrap5" hidden><input type="checkbox" id="adv-autokill5"> 自动退治恋恋</label>
         <label class="chk" id="auto-kill-wrap6" hidden><input type="checkbox" id="adv-autokill6"> 自动退治鵺</label>
+        <label class="chk" id="auto-kill-wrap7" hidden><input type="checkbox" id="adv-autokill7"> 自动退治猯藏</label>
             </div>
 
             <div class="skill-grid" id="skill-grid"></div>
@@ -448,6 +450,30 @@
           运行等级每 +1 级，每秒消耗 <b>×3.4</b>；升级上限的花费是 <b>基础价 × 6^已升次数</b>。
           赛钱不足时自动停工。轮回或进入挑战时停工，机器升级上限和开工槽位会保留。
           开工槽初始 2 个：经验商店 +2、八云紫的圈钱小店 +1、守矢奇迹「寻宝队工头契约」+1，最多 6 槽。
+        </div>
+      </section>
+
+      <!-- ---------------- 小神灵挂件（第 153 关解锁） ---------------- -->
+      <section class="view" id="view-macguffins" hidden>
+        <div class="block-title">
+          <span>小神灵挂件</span>
+          <span class="block-sum">槽位 <b id="mg-slots">0 / 2</b></span>
+        </div>
+        <p class="panel-sub">装进槽位的小神灵才会把「本轮等级」算进倍率；本轮满 30 分钟再重生，才会把本轮等级按 50% 固化进永久（不够 30 分钟本轮等级清零）。</p>
+
+        <div class="mg-top">
+          <div class="mg-stat"><span>本轮总等级</span><b id="mg-cur">0</b></div>
+          <div class="mg-stat"><span>永久总等级</span><b id="mg-perm">0</b></div>
+          <div class="mg-stat"><span>固化比例</span><b id="mg-rate">50%</b></div>
+          <div class="mg-stat"><span>本轮时长</span><b id="mg-time">00:00</b></div>
+        </div>
+
+        <div class="mg-list" id="mg-list"></div>
+
+        <div class="ngu-note">
+          8 色小神灵各管一项乘区：赤=攻防、青=灵力、翠=魔力、紫=信仰、金=赛钱与寻宝队、白=冒险、橙=各种速度、虹=EXP 与掉率。
+          倍率算法是 <b>1 + ((本轮 + 永久) × 系数)^0.75</b>，所以越高收益越平缓，不会炸。
+          槽位初始 2 个：经验商店 +2、八云紫的圈钱小店 +1、守矢奇迹 +1，最多 6 槽。
         </div>
       </section>
 
@@ -533,7 +559,7 @@
           <div class="card">
             <h2 class="card-title">本轮进度</h2>
             <div class="kv"><span>本轮持续时间</span><b id="r-time">00:00</b></div>
-            <div class="kv"><span>本轮最高击败</span><b id="r-best">0 / 150</b></div>
+            <div class="kv"><span>本轮最高击败</span><b id="r-best">0 / 175</b></div>
             <div class="kv"><span>累计轮回次数</span><b id="r-count">0</b></div>
             <div class="kv"><span>当前 Number</span><b id="r-num">×1.00</b></div>
           </div>
@@ -754,7 +780,7 @@
 
             <!-- 成就 -->
             <div class="info-page" id="info-page-ach" hidden>
-              <div class="info-sub">成就进度 <b id="ach-count2">0 / 29</b> · <b id="ach-bonus2">+0.0% EXP · +0.0% 掉率</b></div>
+              <div class="info-sub">成就进度 <b id="ach-count2">0 / 30</b> · <b id="ach-bonus2">+0.0% EXP · +0.0% 掉率</b></div>
               <div id="ach-list-panel">
                 <div class="ngu-note">每解锁 1 个成就，永久提供 <b>EXP 获取 +1.5%</b> 与 <b>冒险掉率 +1.0%</b>——重生绝不重置，读档时会自动补发已达成的成就。</div>
                 <div class="ach-grid" id="ach-grid"></div>
@@ -789,7 +815,7 @@
 
                 <div class="card">
                   <h2 class="card-title">游戏信息</h2>
-                  <div class="kv"><span>版本</span><b>v0.11.0 新手引导升级</b></div>
+                  <div class="kv"><span>版本</span><b>v0.12.0 神灵庙篇</b></div>
                   <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
                   <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
                   <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
@@ -1081,18 +1107,18 @@
 </div>
 
 <!-- 静态配置数据（挂载到 window.GAME_DATA） -->
-  <script src="data/core.js?v=0.11.0"></script>
-  <script src="data/stages.js?v=0.11.0"></script>
-  <script src="data/adventure.js?v=0.11.0"></script>
-  <script src="data/systems.js?v=0.11.0"></script>
+  <script src="data/core.js?v=0.12.0"></script>
+  <script src="data/stages.js?v=0.12.0"></script>
+  <script src="data/adventure.js?v=0.12.0"></script>
+  <script src="data/systems.js?v=0.12.0"></script>
 
   <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
-  <script src="js/state.js?v=0.11.0"></script>
-  <script src="js/formulas.js?v=0.11.0"></script>
-  <script src="js/training.js?v=0.11.0"></script>
-  <script src="js/adventure.js?v=0.11.0"></script>
-  <script src="js/systems.js?v=0.11.0"></script>
-  <script src="js/info_shop.js?v=0.11.0"></script>
-  <script src="js/main.js?v=0.11.0"></script>
+  <script src="js/state.js?v=0.12.0"></script>
+  <script src="js/formulas.js?v=0.12.0"></script>
+  <script src="js/training.js?v=0.12.0"></script>
+  <script src="js/adventure.js?v=0.12.0"></script>
+  <script src="js/systems.js?v=0.12.0"></script>
+  <script src="js/info_shop.js?v=0.12.0"></script>
+  <script src="js/main.js?v=0.12.0"></script>
 </body>
 </html>

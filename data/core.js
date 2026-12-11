@@ -87,7 +87,9 @@
     { id:'stage125',  name:'地灵殿终章',   cond:'击败第 125 关「灵乌路空·地狱极乐融解」',
       flavor:'地底太阳熄了，账本上又多了一行：宝船，去向不明。' },
     { id:'stage150',  name:'星莲船终章',   cond:'击败第 150 关「圣白莲 & 封兽鵺·星莲船终极法界」',
-      flavor:'宝船落地了，账本翻到下一行：一座刚出土的古董大祀庙。' }
+      flavor:'宝船落地了，账本翻到下一行：一座刚出土的古董大祀庙。' },
+    { id:'stage175',  name:'神灵庙终章',   cond:'击败第 175 关「丰聪耳神子 & 二岩猯藏·大祀庙终极变身阵」',
+      flavor:'十七条宪法念完了，账本上写着：下一站，一座倒挂的城。' }
   ];
 
   /* 每个成就的永久加成 */
@@ -174,6 +176,15 @@
       }
     },
     {
+      /* 小神灵挂件槽 2 → 4：限购 2 次，8000 / 40000 EXP（第 153 关后出现） */
+      id:'macSlot', group:'misc', name:'小神灵挂件槽', unit:1, unitLabel:'槽', cost:8000, unlockStage:153,
+      maxBought:2, stepCosts:[8000, 40000],
+      costOf:function(bought){ return bought <= 0 ? 8000 : 40000; },
+      fmt:function(v){ return String(v); },
+      get:function(){ return (gameState.expShop.purchased.macSlot | 0); },
+      apply:function(){ /* purchased 由商店累加，槽位在 macguffinSlotsMax() 里汇总 */ }
+    },
+    {
       /* 寻宝队开工槽 2 → 4：限购 2 次，4000 / 20000 EXP（第 128 关后出现） */
       id:'diggerSlot', group:'misc', name:'寻宝队开工槽', unit:1, unitLabel:'槽', cost:4000, unlockStage:128,
       maxBought:2, stepCosts:[4000, 20000],
@@ -242,6 +253,11 @@
       id:'notes', name:'帕秋莉的速成笔记', cost:300, limit:1, tag:'EXP',
       desc:'全局 EXP 获取永久 ×1.5（乘算，压在现有所有 EXP 加成之上）',
       flavor:'帕秋莉：抄一百遍就会了。至于抄的时候会不会喘，那是另一回事。'
+    },
+    {
+      id:'macguffin_slot', unlockStage:153, name:'小神灵供奉香炉', cost:280, limit:1, tag:'挂件',
+      desc:'小神灵挂件槽位 +1（三路合计最多 6 槽）',
+      flavor:'神子：欲望本身并不肮脏，肯为它点一炷香就行。'
     },
     {
       id:'digger_slot', unlockStage:128, name:'娜兹玲的工头执照', cost:260, limit:1, tag:'寻宝',
@@ -381,6 +397,11 @@
     achievements: { t: '成就与统计 · 怎么玩', b: [
       '成就不只是好看：每解锁 1 个，永久 EXP +1.5% 且冒险掉率 +1.0%，重生不清零。',
       '「全局统计」里有一张全乘区总览表：疑惑「攻击/EXP 怎么突然暴涨」或「还缺哪块乘区」时来这里一眼看穿。'
+    ] },
+    macguffins: { t: '小神灵挂件 · 怎么玩', b: [
+      '8 种颜色的小神灵各管一项加成：赤=攻防、青=灵力、翠=魔力、紫=信仰、金=赛钱与寻宝队、白=冒险、橙=各种速度、虹=EXP 与掉率。',
+      '只有装进槽位的才会把「本轮等级」算进倍率；没装进去的只吃永久等级。槽位初始 2 个：经验商店 +2、圈钱小店 +1、守矢奇迹 +1，最多 6 槽。',
+      '本轮时长 ≥ 30 分钟再重生，已装备的小神灵会把本轮等级按 50% 固化进永久（misc6 毕业再 +10%）；不到 30 分钟不固化，专治秒重生刷等级。'
     ] },
     diggers: { t: '娜兹玲寻宝队 · 怎么玩', b: [
       '每台寻宝机有两种等级：先用赛钱「升级上限」，再把「运行等级」开起来；运行等级才是真正吃钱换属性的那一档。',

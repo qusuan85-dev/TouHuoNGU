@@ -33,12 +33,12 @@ function trainSecRate(){
 
 /** 每秒单点产出：灵力 NGU（含 NGU 速度） */
 function nguSecRate(){
-  return Math.max(0.0001, energyPowerEff() * (1 + nguSpeedBonus()) * diggerNguMul(false));
+  return Math.max(0.0001, energyPowerEff() * (1 + nguSpeedBonus()) * diggerNguMul(false) * macMul('orange'));
 }
 
 /** 每秒单点产出：魔力 NGU（含 NGU 速度） */
 function magicNguSecRate(){
-  return Math.max(0.0001, magicPowerEff() * (1 + nguSpeedBonus()) * diggerNguMul(true));
+  return Math.max(0.0001, magicPowerEff() * (1 + nguSpeedBonus()) * diggerNguMul(true) * macMul('orange'));
 }
 
 /** 每秒单点产出：红雾仪式 */
@@ -236,7 +236,8 @@ function moneyPerSec(){
   return m.speedLv * watchSpeedMul() * (1 + 0.25 * m.multLv) *
          (1 + 0.5 * Math.pow(best, 1.3)) *
          Math.pow(num, 0.22) * equipMoneyMul() * hackMul('h_money') *
-         misc5Mul(3);   // 毗沙门天的财务庇佑：赛钱 ×3.0
+         misc5Mul(3) *   // 毗沙门天的财务庇佑：赛钱 ×3.0
+         macMul('gold'); // 小神灵：金欲（赛钱 + 寻宝队）
 }
 
 /** 每帧：怀表升级 + 赛钱积累 + 赛钱箱冷却 */
@@ -268,7 +269,7 @@ function misc5Mul(multiplier){
 
 function diggerStrengthMul(){
   var e = 1 + (equipBonus().diggerPct || 0) / 100;
-  return e * misc5Mul(1.5);
+  return e * misc5Mul(1.5) * macMul('gold');   // 小神灵：金欲同时加成寻宝队效率
 }
 
 /** 有效运行等级（效率按等级放大） */
@@ -316,10 +317,11 @@ function adventureDropModifiers(eq, ngu){
   var blood = gameState.blood.dropBonus || 0;
   var achievement = achBonus().dropPct;
   var digger = diggerDropPct();
+  var mac = Math.max(0, (macMul('rainbow') - 1) * 100);   // 小神灵：虹欲（掉率）
   var perk = selloutDropMul();
   var factor = (1 + ngu.luckPct / 100) * (1 + (eq.dropPct + set) / 100) * perk;
-  return { set: set, sakura: sakura, blood: blood, achievement: achievement, digger: digger,
-           perk: perk, factor: factor, points: achievement + sakura + blood + digger };
+  return { set: set, sakura: sakura, blood: blood, achievement: achievement, digger: digger, mac: mac,
+           perk: perk, factor: factor, points: achievement + sakura + blood + digger + mac };
 }
 
 /** 掉落雷达采用固定百分点。 */
@@ -392,6 +394,66 @@ function diggerSustainableLv(id){
   var lv = 0;
   while (lv < st.max && diggerDrainOf(id, lv + 1) <= budget) lv++;
   return lv;
+}
+
+/* =========================================================
+   小神灵挂件（MacGuffins）—— 第 153 关解锁
+   mul = 1 + ((cur + perm) × rate)^0.75；cur 只在装备进槽位时参与
+   ========================================================= */
+function macguffinsUnlocked(){ return gameState.incursion.bestStageEver >= MACGUFFIN_UNLOCK_STAGE; }
+
+function macDef(id){
+  for (var i = 0; i < MACGUFFIN_DEFS.length; i++){ if (MACGUFFIN_DEFS[i].id === id) return MACGUFFIN_DEFS[i]; }
+  return null;
+}
+
+function macState(id){
+  if (!gameState.macguffins || typeof gameState.macguffins !== 'object') gameState.macguffins = { slots: [] };
+  var st = gameState.macguffins[id];
+  if (!st || typeof st !== 'object'){ st = gameState.macguffins[id] = { cur: 0, perm: 0 }; }
+  if (typeof st.cur !== 'number' || !isFinite(st.cur) || st.cur < 0) st.cur = 0;
+  if (typeof st.perm !== 'number' || !isFinite(st.perm) || st.perm < 0) st.perm = 0;
+  st.cur = Math.floor(st.cur);
+  st.perm = Math.floor(st.perm);
+  return st;
+}
+
+function macSlots(){
+  if (!gameState.macguffins || !Array.isArray(gameState.macguffins.slots)) return [];
+  return gameState.macguffins.slots;
+}
+
+function macEquipped(id){ return macSlots().indexOf(id) >= 0; }
+
+/** 槽位：初始 2 + 经验商店 2 + AP 1 + 奇迹 1，上限 6 */
+function macguffinSlotsMax(){
+  var n = MACGUFFIN_SLOT_BASE;
+  var bought = (gameState.expShop && gameState.expShop.purchased && gameState.expShop.purchased.macSlot) | 0;
+  n += Math.max(0, Math.min(2, bought));
+  if (typeof selloutHas === 'function' && selloutHas('macguffin_slot')) n += 1;
+  if (typeof wishLv === 'function' && wishLv('wish_macguffin') > 0) n += 1;
+  return Math.min(MACGUFFIN_SLOT_MAX, n);
+}
+
+/** 参与计算的等级：永久恒生效，本轮只有装备进槽位才算 */
+function macLv(id){
+  var st = macState(id);
+  return st.perm + (macEquipped(id) ? st.cur : 0);
+}
+
+function macMul(id){
+  var d = macDef(id);
+  if (!d) return 1;
+  var lv = macLv(id);
+  if (lv <= 0) return 1;
+  var m = 1 + Math.pow(lv * d.rate, 0.75);
+  if (!isFinite(m) || m > NUM_MAX) return NUM_MAX;
+  return m;
+}
+
+/** 固化比例：50%，misc6 全满 +10% */
+function macSolidifyRate(){
+  return MACGUFFIN_SOLIDIFY_RATE + (gameState.setBonus && gameState.setBonus.misc6 ? 0.10 : 0);
 }
 
 function stepMoney(dt){
@@ -774,6 +836,7 @@ function getTotals(){
   if (gameState.setBonus.misc4) coreMul *= 2.5;   // 地底核能红利：全攻防 ×2.5
   coreMul *= misc5Mul(2.5);   // 毗沙门天的财务庇佑：全攻防 ×2.5
   coreMul *= diggerStatsMul();                    // 寻宝队：毗沙门攻防炉
+  coreMul *= macMul('red');                       // 小神灵：赤欲（攻防）
   var atkMul = (1 + ngu.atkPct / 100) * (1 + (eq.mainAtkPct + cb.mainAtkPct) / 100) * wishA *
                (1 + wealthAtkPct() / 100) * coreMul;
   var defMul = (1 + ngu.atkPct / 100) * (1 + (eq.mainDefPct + cb.mainDefPct) / 100) * wishA *

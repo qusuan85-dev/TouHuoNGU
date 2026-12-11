@@ -807,3 +807,13 @@
   .tw-lead, .tw-foot{ font-size:10.5px; }
   .tut-welcome-card .modal-actions .btn{ min-height:38px; }
 }
+
+
+@media (max-width: 860px){
+  .mg-top{ gap:8px; }
+  .mg-row{ flex-wrap:wrap; row-gap:4px; }
+  .mg-info{ flex:1 1 100%; order:1; }
+  .mg-dot{ order:0; }
+  .mg-nums{ order:2; flex:1 1 auto; gap:8px; }
+  .mg-btn{ order:3; min-height:34px; }
+}
