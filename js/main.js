@@ -2023,7 +2023,7 @@ function challengeReady(){
 function openMore(ev){
   var box = E('m-more'), mask = E('m-more-mask');
   if (!box) return;
-  rememberOverlayOpener((ev && ev.currentTarget) || E('m-tab-more'));
+  rememberOverlayOpener((ev && ev.currentTarget) || document.querySelector('[data-mtab="more"]'));
   syncMoreGrid();
   box.hidden = false;
   if (mask) mask.hidden = false;

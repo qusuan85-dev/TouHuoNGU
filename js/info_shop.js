@@ -788,7 +788,11 @@ var TIP_SET_BONUS = {
   myouren:'全满激活：寻宝队效率 +15% · 赛钱产出 +10% · 一次性 1,100 EXP',
   senjin: '全满激活：寻宝队效率 +20% · 奇迹速度 +15% · 一次性 1,300 EXP',
   misc5:  '全满激活「毗沙门天的财务庇佑」：赛钱 ×3.0 · 寻宝队 ×1.5 · 全攻防 ×2.5 · EXP +30% · 一次性 2,000 EXP',
-  nue:    '全满激活：Boss 攻防 +45% · 隙间微调 +25% · 掉落率 +20% · 一次性 2,200 EXP'
+  nue:    '全满激活：Boss 攻防 +45% · 隙间微调 +25% · 掉落率 +20% · 一次性 2,200 EXP',
+  graveyard:'全满激活：小神灵掉落 +12% · 冒险生命回复 +20% · 一次性 1,100 EXP',
+  mausoleum:'全满激活：NGU 速度 +15% · 信仰恢复 +15% · 一次性 1,400 EXP',
+  misc6:  '全满激活「十七条宪法的数值红利」：全攻防 ×3.0 · 固化比例 +10% · 奇迹与微调 ×1.5 · EXP +35% · 一次性 2,200 EXP',
+  tanuki: '全满激活：Boss 攻防 +50% · 隙间微调 +25% · EXP +20% · 一次性 2,400 EXP'
 };
 
 function tipLine(label, value){
@@ -1476,7 +1480,8 @@ var ACH_CHECKS = {
   rebirth10: function(){ return (gameState.rebirth.count | 0) >= 10; },
   atk100m: function(){ return getTotals().atk >= 100000000; },
   stage125: function(){ return (gameState.incursion.bestStageEver | 0) >= 125; },
-  stage150: function(){ return (gameState.incursion.bestStageEver | 0) >= 150; }
+  stage150: function(){ return (gameState.incursion.bestStageEver | 0) >= 150; },
+  stage175: function(){ return (gameState.incursion.bestStageEver | 0) >= 175; }
 };
 
 /** 检查所有成就；silent=true 时不弹提示（读旧档补发用） */
@@ -1623,6 +1628,8 @@ function statsRowDefs(){
     { k:'wish',    label:'守矢奇迹总等级',     val:function(){ return String(wishLevelSum()); } },
     { k:'hack',    label:'隙间微调总等级',     val:function(){ return String(hackLevelSum()); } },
     { k:'seeds',   label:'樱之种子存量',       val:function(){ return fmt(gameState.sakura.seeds); } },
+    { k:'macCur',  label:'小神灵本轮总等级',   val:function(){ var n = 0; for (var i = 0; i < MACGUFFIN_DEFS.length; i++) n += macState(MACGUFFIN_DEFS[i].id).cur; return String(n); } },
+    { k:'macPerm', label:'小神灵永久总等级',   val:function(){ var n = 0; for (var i = 0; i < MACGUFFIN_DEFS.length; i++) n += macState(MACGUFFIN_DEFS[i].id).perm; return String(n); } },
     { k:'digger',  label:'寻宝队运行总等级', val:function(){ var s = 0; for (var i = 0; i < DIGGER_DEFS.length; i++) s += diggerState(DIGGER_DEFS[i].id).act; return String(s); } },
     { k:'ach',     label:'已解锁成就',         val:function(){ return achCount() + ' / ' + ACHIEVEMENTS.length; } }
   ];
@@ -2210,7 +2217,7 @@ var INFO_PAGES = ['author', 'ach', 'stats', 'settings', 'guide', 'log', 'detail'
 
 var infoPage = 'author';
 
-var INFO_DETAIL_SRC = ['装备', '套装', 'NGU', '成就', '西行妖', '红雾', '挑战', '奇迹', '微调', '特殊', '寻宝队'];
+var INFO_DETAIL_SRC = ['装备', '套装', 'NGU', '成就', '西行妖', '红雾', '挑战', '奇迹', '微调', '特殊', '寻宝队', '小神灵'];
 
 var infoRefs = { detailRefs:[], quip:'' };
 

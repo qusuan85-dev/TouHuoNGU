@@ -273,7 +273,7 @@
   .ach-grid{ grid-template-columns:1fr; }
   .stat-grid{ grid-template-columns:1fr; }
   .mt-row{
-    grid-template-columns:68px repeat(11, minmax(0,1fr)) 44px;
+    grid-template-columns:68px repeat(12, minmax(0,1fr)) 44px;
     font-size:9px;
     min-width:515px;
   }

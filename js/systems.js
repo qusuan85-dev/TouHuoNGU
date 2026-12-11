@@ -1909,22 +1909,37 @@ function macguffinKillTick(){
 /** 重生固化：本轮 ≥30 分钟时，已装备的小神灵按 50%（misc6 +10%）把本轮等级并入永久 */
 function macguffinSolidify(minutes){
   if (!macguffinsUnlocked()) return { gained: 0, skipped: true };
-  /* 不到 30 分钟：本轮等级直接清零，不产生永久等级（专治秒重生刷等级） */
-  if (minutes < MACGUFFIN_SOLIDIFY_MIN_MINUTES){
-    var slotsShort = macSlots();
-    for (var si = 0; si < slotsShort.length; si++) macState(slotsShort[si]).cur = 0;
-    return { gained: 0, skipped: false, minutes: minutes, tooShort: true };
-  }
-  var rate = macSolidifyRate();
+
+  /* 先按装备槽算出整笔收益并做有限性校验，确认没问题再落盘 */
   var slots = macSlots();
+  var rate = macSolidifyRate();
+  var plan = [];
   var total = 0;
+  var canSolidify = minutes >= MACGUFFIN_SOLIDIFY_MIN_MINUTES;
   for (var i = 0; i < slots.length; i++){
     var st = macState(slots[i]);
-    var gain = Math.floor(st.cur * rate);
-    if (gain > 0){ st.perm += gain; total += gain; }
-    st.cur = 0;
+    var gain = canSolidify ? Math.floor(st.cur * rate) : 0;
+    if (!isFinite(gain) || gain < 0) gain = 0;
+    var nextPerm = st.perm + gain;
+    if (!isFinite(nextPerm) || nextPerm > MACGUFFIN_MAX_LEVEL){
+      nextPerm = MACGUFFIN_MAX_LEVEL;
+      gain = Math.max(0, nextPerm - st.perm);
+    }
+    plan.push({ st: st, perm: nextPerm, gain: gain });
+    total += gain;
   }
-  return { gained: total, skipped: false, minutes: minutes };
+  if (!isFinite(total)) total = 0;
+
+  for (var j = 0; j < plan.length; j++){
+    plan[j].st.perm = plan[j].perm;
+    plan[j].st.cur = 0;
+  }
+
+  /* 所有颜色的「本轮等级」一律清零（槽外的也不跨轮保留） */
+  for (var k = 0; k < MACGUFFIN_DEFS.length; k++) macState(MACGUFFIN_DEFS[k].id).cur = 0;
+  gameState.macguffins.kills = 0;
+
+  return { gained: total, skipped: false, minutes: minutes, tooShort: !canSolidify };
 }
 
 /* ---------- 小神灵挂件：界面 ---------- */
@@ -2000,6 +2015,8 @@ function updateMacguffinView(){
 /** 装备 / 卸下 */
 function macToggle(id){
   if (!macguffinsUnlocked()){ toast('历史击败第 ' + MACGUFFIN_UNLOCK_STAGE + ' 关后解锁小神灵挂件'); return; }
+  var def = macDef(id);
+  if (!def) return;                      // 未知 id：先校验定义，别先改状态
   var slots = macSlots();
   var idx = slots.indexOf(id);
   if (idx >= 0){
@@ -2020,7 +2037,7 @@ function faithCapEff(){
   if (challengeBonus().cirnoLock) return 99;   // ⑨⑨！
   var mul = 1 + (equipBonus().faithCapPct || 0) / 100;
   if (selloutHas('moriya_badge')) mul *= 1.3;
-  return f.cap * mul;
+  return f.cap * mul * macMul('purple');   // 小神灵：紫欲（信仰上限）
 }
 
 /** 信仰效率：基础 × (1 + 装备效率%) × 香火鼎盛 */
@@ -2034,7 +2051,7 @@ function faithBarsEff(){
   var f = gameState.faith;
   var mul = (1 + (equipBonus().faithBarsPct || 0) / 100) * wishFaithMul();
   if (selloutHas('moriya_badge')) mul *= 1.3;
-  return f.bars * mul;
+  return f.bars * mul * macMul('purple');   // 小神灵：紫欲（信仰恢复）
 }
 
 function wishFaithMul(){ return 1 + wishLv('wish_faith') * 0.25; }
@@ -2161,7 +2178,11 @@ function wishSpeedMul(){
   if (gameState.setBonus.suwako) pct += 25;
   if (selloutHas('moriya_badge')) pct += 20;
   pct += (hackMul('h_wish') - 1) * 100;
-  return (1 + pct / 100) * (gameState.setBonus.misc4 ? 1.5 : 1) * diggerWishMul() * macMul('orange');
+  /* 挑战口径与 nguSpeedBonus 对齐：⑨ 挑战屏蔽橙欲，无装挑战屏蔽图鉴乘区 */
+  var cbW = challengeBonus();
+  var macW = cbW.cirnoLock ? 1 : macMul('orange');
+  var misc4W = (cbW.gearDisabled || !gameState.setBonus.misc4) ? 1 : 1.5;
+  return (1 + pct / 100) * misc4W * diggerWishMul() * macW;
 }
 
 /** 每秒分给每条激活奇迹的进度（先算总速率，再按激活数均分） */

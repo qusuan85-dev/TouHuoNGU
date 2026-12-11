@@ -539,7 +539,7 @@
 
 .mt-row{
   display:grid;
-  grid-template-columns:92px repeat(11, minmax(0,1fr)) 54px;
+  grid-template-columns:92px repeat(12, minmax(0,1fr)) 54px;
   gap:2px;
   align-items:baseline;
   font-size:10.5px;

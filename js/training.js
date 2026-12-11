@@ -1539,7 +1539,13 @@ function updateIncursionInfo(){
   setText(E('info-kill'), inc.killsEver[stage] ? '已领取' : '+' + fmt(firstExp) + ' EXP');
   setText(E('info-kill2'), inc.killsThisRebirth[stage] ? '已领取' : '+' + fmt(rebExp) + ' EXP');
 
-  var sig = (inc.bestStageEver | 0);
+  /* 里程碑还要看 4 号泰坦首杀与奇迹总等级，所以 sig 一并带上 */
+  var msTitan4 = 0;
+  if (TITANS[3] && gameState.adventure && gameState.adventure.titans && gameState.adventure.titans[TITANS[3].id]){
+    msTitan4 = gameState.adventure.titans[TITANS[3].id].kills | 0;
+  }
+  var msWishSum = (typeof wishLevelSum === 'function') ? wishLevelSum() : 0;
+  var sig = (inc.bestStageEver | 0) + '|' + Math.min(1, msTitan4) + '|' + (msWishSum >= 3 ? 1 : 0);
   var host = E('info-milestones');
   if (host && host.__sig !== sig){
     host.__sig = sig;
@@ -1563,9 +1569,9 @@ function updateIncursionInfo(){
       { n:95,  label:'4 号泰坦 · 泄矢诹访子' },
       { n:100, label:'风神录篇通关' },
       { n:102, label:'信仰 · 紫条' },
-      { n:104, label:'守矢奇迹' },
+      { n:104, label:'守矢奇迹', need:function(){ return msTitan4 >= 1; }, needText:'还需击败 1 次 4 号泰坦' },
       { n:108, label:'旧地狱街道地图' },
-      { n:115, label:'隙间微调' },
+      { n:115, label:'隙间微调', need:function(){ return msWishSum >= 3; }, needText:'还需奇迹总等级 ≥ 3' },
       { n:116, label:'地灵殿地图' },
       { n:125, label:'地灵殿篇通关 · 5 号泰坦' },
       { n:128, label:'娜兹玲寻宝队' },
@@ -1579,11 +1585,14 @@ function updateIncursionInfo(){
     ];
     var html = '';
     for (var i = 0; i < items.length; i++){
-      var on = inc.bestStageEver >= items[i].n;
+      var stageOk = inc.bestStageEver >= items[i].n;
+      var extraOk = items[i].need ? !!items[i].need() : true;
+      var on = stageOk && extraOk;
       var tag = items[i].preview ? ('（' + items[i].preview + '）') : '';
+      var lack = (!on && stageOk && !extraOk && items[i].needText) ? ('（' + items[i].needText + '）') : '';
       html += '<div class="ms-row' + (on ? ' on' : '') + (items[i].preview ? ' preview' : '') + '">' +
                 '<span class="ms-dot"></span>' +
-                '<span>第 ' + items[i].n + ' 关' + tag + ' → ' + items[i].label + '</span>' +
+                '<span>第 ' + items[i].n + ' 关' + tag + ' → ' + items[i].label + lack + '</span>' +
               '</div>';
     }
     host.innerHTML = html;

@@ -127,7 +127,7 @@
     { id:'exp',   name:'鼠鼠经验探测器', short:'经验', tag:'EXP',     mode:'lin', perLv:0.15,
       upWeight:0.9,  drainWeight:0.8, desc:'每级 +15% EXP 获取（乘区叠加）' },
     { id:'drop',  name:'飞碟掉落雷达',   short:'掉落', tag:'掉率',    mode:'pct', perLv:0.20,
-      upWeight:1.0,  drainWeight:1.0, desc:'每级使普通冒险装备掉率增加 20 个百分点，最高 100%' },
+      upWeight:1.0,  drainWeight:1.0, desc:'每级让装备掉率 ×1.2（相对基础掉率乘算，与其它加成叠乘）' },
     { id:'stats', name:'毗沙门攻防炉',   short:'攻防', tag:'主线',    mode:'mul', perLv:0.35, softPerLv:0.12,
       upWeight:1.25, drainWeight:1.5, desc:'每级 ×1.35 基础攻击与防御（第 5 级之后每级 ×1.12）' },
     { id:'adv',   name:'幽灵船冒险锚',   short:'冒险', tag:'冒险',    mode:'mul', perLv:0.28, softPerLv:0.12,
@@ -149,6 +149,7 @@
   var MACGUFFIN_SLOT_MAX  = 6;
   var MACGUFFIN_SOLIDIFY_MIN_MINUTES = 30;   // 本轮时长不足 30 分钟不固化
   var MACGUFFIN_SOLIDIFY_RATE = 0.5;         // 固化比例 50%（misc6 毕业 +10%）
+  var MACGUFFIN_MAX_LEVEL = 1e6;             // 本轮/永久等级的硬上限（防固化溢出到 Infinity）
 
   var MACGUFFIN_DEFS = [
     { id:'red',     name:'赤欲小神灵', short:'赤', color:'#C0392B', eff:'atk',    rate:0.06,
@@ -237,6 +238,7 @@
   window.GAME_DATA.MACGUFFIN_SLOT_MAX = MACGUFFIN_SLOT_MAX;
   window.GAME_DATA.MACGUFFIN_SOLIDIFY_MIN_MINUTES = MACGUFFIN_SOLIDIFY_MIN_MINUTES;
   window.GAME_DATA.MACGUFFIN_SOLIDIFY_RATE = MACGUFFIN_SOLIDIFY_RATE;
+  window.GAME_DATA.MACGUFFIN_MAX_LEVEL = MACGUFFIN_MAX_LEVEL;
   window.GAME_DATA.DIGGER_DEFS = DIGGER_DEFS;
   window.GAME_DATA.DIGGER_SLOT_BASE = DIGGER_SLOT_BASE;
   window.GAME_DATA.DIGGER_SLOT_MAX = DIGGER_SLOT_MAX;

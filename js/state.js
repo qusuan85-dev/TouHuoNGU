@@ -48,6 +48,7 @@ var MACGUFFIN_SLOT_BASE = GAME_DATA.MACGUFFIN_SLOT_BASE;
 var MACGUFFIN_SLOT_MAX  = GAME_DATA.MACGUFFIN_SLOT_MAX;
 var MACGUFFIN_SOLIDIFY_MIN_MINUTES = GAME_DATA.MACGUFFIN_SOLIDIFY_MIN_MINUTES;
 var MACGUFFIN_SOLIDIFY_RATE = GAME_DATA.MACGUFFIN_SOLIDIFY_RATE;
+var MACGUFFIN_MAX_LEVEL = GAME_DATA.MACGUFFIN_MAX_LEVEL;
 var DIGGER_DEFS      = GAME_DATA.DIGGER_DEFS;
 var DIGGER_SLOT_BASE = GAME_DATA.DIGGER_SLOT_BASE;
 var DIGGER_SLOT_MAX  = GAME_DATA.DIGGER_SLOT_MAX;
@@ -505,6 +506,7 @@ function defaultState(){
     /* —— 小神灵挂件（第 153 关解锁）：slots 存已装备 id，cur/perm 两种等级 —— */
     macguffins: {
       slots: [],
+      kills: 0,          // 击杀成长余数（每 15 杀 +1 本轮等级）
       red:     { cur: 0, perm: 0 },
       blue:    { cur: 0, perm: 0 },
       green:   { cur: 0, perm: 0 },
@@ -1219,20 +1221,23 @@ function sanitize(raw){
 
   /* —— 小神灵挂件：8 项补零，槽位只保留合法 id 且不超上限 —— */
   if (!raw.macguffins || typeof raw.macguffins !== 'object') raw.macguffins = {};
-  s.macguffins = { slots: [] };
+  s.macguffins = { slots: [], kills: Math.max(0, Math.floor(numOr(raw.macguffins.kills, 0)) % 15) };
+  var macIds = {};
   for (var mgi = 0; mgi < MACGUFFIN_DEFS.length; mgi++){
     var mgid = MACGUFFIN_DEFS[mgi].id;
+    macIds[mgid] = true;
     var msrc = raw.macguffins[mgid] || {};
     s.macguffins[mgid] = {
-      cur: Math.max(0, Math.floor(numOr(msrc.cur, 0))),
-      perm: Math.max(0, Math.floor(numOr(msrc.perm, 0)))
+      cur: Math.max(0, Math.min(MACGUFFIN_MAX_LEVEL, Math.floor(numOr(msrc.cur, 0)))),
+      perm: Math.max(0, Math.min(MACGUFFIN_MAX_LEVEL, Math.floor(numOr(msrc.perm, 0))))
     };
   }
   if (Array.isArray(raw.macguffins.slots)){
-    for (var msi = 0; msi < raw.macguffins.slots.length && s.macguffins.slots.length < MACGUFFIN_SLOT_MAX; msi++){
+    /* 白名单 + 按存档实际解锁的槽数截断（未到 153 关只剩初始槽） */
+    var slotCap = macguffinSlotsMax(s);
+    for (var msi = 0; msi < raw.macguffins.slots.length && s.macguffins.slots.length < slotCap; msi++){
       var mid = raw.macguffins.slots[msi];
-      if (typeof mid !== 'string' || mid === 'slots') continue;
-      if (!s.macguffins[mid]) continue;
+      if (typeof mid !== 'string' || !Object.prototype.hasOwnProperty.call(macIds, mid)) continue;
       if (s.macguffins.slots.indexOf(mid) >= 0) continue;
       s.macguffins.slots.push(mid);
     }
@@ -1589,7 +1594,7 @@ function simulateOffline(seconds){
 
   var powEff = energyPowerEff();
   var capEff = energyCapEff();
-  var trainMul = 1 + nguEffects().trainPct / 100;
+  var trainMul = 1 + nguEffects().trainPct / 100;   // 每步会重算（NGU 升级后系数会变）
   var e = gameState.energy;
 
   for (var elapsed = 0; elapsed < sec;){
@@ -1603,7 +1608,8 @@ function simulateOffline(seconds){
     /* 灵力恢复 */
     e.current = Math.min(capEff, e.current + energyBarsEff() * powEff * dt);
 
-    /* 基础修行 */
+    /* 基础修行：系数每步重算（NGU 升级会改变它） */
+    trainMul = 1 + nguEffects().trainPct / 100;
     for (i = 0; i < ALL_IDS.length; i++){
       var tid = ALL_IDS[i];
       var tr = gameState.training[tid];
@@ -1615,6 +1621,8 @@ function simulateOffline(seconds){
     stepDiggers(dt);
     nguProgressStep(dt);
     nguMagicProgressStep(dt);
+    /* 达标转流：在线每 tick 会做，离线大步长也必须跟上，否则会一直堆在原条目 */
+    if (typeof stepNguTargets === 'function') stepNguTargets();
     stepBlood(dt);
     stepFaith(dt);
     stepWishes(dt);

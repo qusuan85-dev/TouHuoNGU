@@ -33,12 +33,14 @@ function trainSecRate(){
 
 /** 每秒单点产出：灵力 NGU（含 NGU 速度） */
 function nguSecRate(){
-  return Math.max(0.0001, energyPowerEff() * (1 + nguSpeedBonus()) * diggerNguMul(false) * macMul('orange'));
+  return Math.max(0.0001, energyPowerEff() * (1 + nguSpeedBonus()) * diggerNguMul(false) *
+         (challengeBonus().cirnoLock ? 1 : macMul('orange')));   // ⑨ 挑战：橙欲一并屏蔽
 }
 
 /** 每秒单点产出：魔力 NGU（含 NGU 速度） */
 function magicNguSecRate(){
-  return Math.max(0.0001, magicPowerEff() * (1 + nguSpeedBonus()) * diggerNguMul(true) * macMul('orange'));
+  return Math.max(0.0001, magicPowerEff() * (1 + nguSpeedBonus()) * diggerNguMul(true) *
+         (challengeBonus().cirnoLock ? 1 : macMul('orange')));   // ⑨ 挑战：橙欲一并屏蔽
 }
 
 /** 每秒单点产出：红雾仪式 */
@@ -456,13 +458,15 @@ function macguffinSlotsMax(){
 /** 参与计算的等级：永久恒生效，本轮只有装备进槽位才算 */
 function macLv(id){
   var st = macState(id);
-  return st.perm + (macEquipped(id) ? st.cur : 0);
+  var lv = st.perm + (macEquipped(id) ? st.cur : 0);
+  return Math.min(MACGUFFIN_MAX_LEVEL, lv);
 }
 
 function macMul(id){
   var d = macDef(id);
   if (!d) return 1;
-  var lv = macLv(id);
+  if (!macguffinsUnlocked()) return 1;   // 未到 153 关：挂件不生效
+  var lv = Math.min(MACGUFFIN_MAX_LEVEL, macLv(id));
   if (lv <= 0) return 1;
   var m = 1 + Math.pow(lv * d.rate, 0.75);
   if (!isFinite(m) || m > NUM_MAX) return NUM_MAX;
@@ -851,7 +855,8 @@ function getTotals(){
   var cb = challengeBonus();
   var wishA = wishAtkMul() * hackMul('h_atk');   // 神德加护 × 境界攻防篡改
   var coreMul = 1;
-  if (gameState.setBonus.misc4) coreMul *= 2.5;   // 地底核能红利：全攻防 ×2.5
+  if (gameState.setBonus.misc4 && !cb.gearDisabled) coreMul *= 2.5;   // 地底核能红利：全攻防 ×2.5（无装挑战屏蔽）
+  if (gameState.setBonus.misc6 && !cb.gearDisabled) coreMul *= 3.0;   // 十七条宪法的数值红利：全攻防 ×3.0
   coreMul *= misc5Mul(2.5);   // 毗沙门天的财务庇佑：全攻防 ×2.5
   coreMul *= diggerStatsMul();                    // 寻宝队：毗沙门攻防炉
   coreMul *= macMul('red');                       // 小神灵：赤欲（攻防）
@@ -899,8 +904,9 @@ function multRows(totals){
   var advSetPct     = (sb.ice ? 20 : 0) + (sb.youmu ? 25 : 0);
 
   function pct(factor){ return (factor - 1) * 100; }
-  function row(label, parts, factor, note, digger, points){
+  function row(label, parts, factor, note, digger, points, mac){
     parts[10] = digger || 0;
+    parts[11] = mac || 0;
     return { label: label, parts: parts, factor: factor, note: note || '', points: points };
   }
   var combatSet = pct((sb.misc4 ? 2.5 : 1) * misc5Mul(2.5));
@@ -909,45 +915,50 @@ function multRows(totals){
   return [
     row('主线攻击',
       [eq.mainAtkPct, combatSet, ngu.atkPct, 0, 0, 0, cb.mainAtkPct, wAtkPct, hAtkPct, wealthAtkPct()],
-      totals.atkMul, '基础修行攻击 × Number × 该倍率', pct(diggerStatsMul())),
+      totals.atkMul, '基础修行攻击 × Number × 该倍率', pct(diggerStatsMul()), undefined, pct(macMul('red'))),
 
     row('主线防御',
       [eq.mainDefPct, combatSet, ngu.atkPct, 0, 0, 0, cb.mainDefPct, wAtkPct, hAtkPct, wealthDefPct()],
-      totals.defMul, '基础修行防御 × Number × 该倍率', pct(diggerStatsMul())),
+      totals.defMul, '基础修行防御 × Number × 该倍率', pct(diggerStatsMul()), undefined, pct(macMul('red'))),
 
     row('灵力上限',
       [eq.capPct, sb.shrine ? 20 : 0, 0, 0, 0, 0, cb.capPct, 0, 0],
       1 + ((eq.capPct || 0) + (sb.shrine ? 20 : 0) + cb.capPct) / 100,
-      cb.cirnoLock ? '琪露诺挑战中：上限锁死 99' : ''),
+      cb.cirnoLock ? '琪露诺挑战中：上限锁死 99' : '', undefined, undefined,
+      cb.cirnoLock ? 0 : pct(macMul('blue'))),
 
     row('魔力上限',
       [eq.magicCapPct, 0, 0, 0, 0, 0, cb.magicCapPct, 0, 0],
       1 + ((eq.magicCapPct || 0) + cb.magicCapPct) / 100,
-      cb.cirnoLock ? '琪露诺挑战中：上限锁死 99' : ''),
+      cb.cirnoLock ? '琪露诺挑战中：上限锁死 99' : '', undefined, undefined,
+      cb.cirnoLock ? 0 : pct(macMul('green'))),
 
     (function(){
       var r = row('冒险掉率',
         [eq.dropPct, drop.set, ngu.luckPct, drop.achievement, drop.sakura, drop.blood, 0, 0, 0, pct(drop.perk)],
-        drop.total, '基础掉率 × 全部倍率（含成就/雷达等折算），最高 100%', drop.digger, drop.points);
+        drop.total, '基础掉率 × 全部倍率（含成就/雷达等折算），最高 100%', drop.digger, drop.points,
+        pct(macMul('rainbow')));
       r.pointsMul = true;   // 最终列直接显示总倍率，不再追加「+N 点」
       return r;
     })(),
 
     row('EXP 获取',
       [eq.expPct - pct(misc5Mul(1.3)), pct(misc5Mul(1.3)), mngu.expPct, ach.expPct, 0, bloodPerkEffects().expPct, cb.expPct, 0, hExpPct, pct(selloutExpMul())],
-      expGainMul(), '含圈钱小店速成笔记与经验萃取', pct(diggerExpMul())),
+      expGainMul(), '含圈钱小店速成笔记与经验萃取', pct(diggerExpMul()), undefined, pct(macMul('rainbow'))),
 
-    row('灵力 NGU 速度', nguParts.slice(),
-      (1 + nguSpeedBonus()) * diggerNguMul(false), '乘到有效灵力效率上', pct(diggerNguMul(false))),
+    row('灵力 NGU 速度', (function(){ var q = nguParts.slice(); if (sb.titan) q[0] = (q[0] || 0) - 25; return q; })(),
+      (1 + nguSpeedBonus()) * diggerNguMul(false), '泰坦套 +25% 只计入套装列', pct(diggerNguMul(false)),
+      undefined, cb.cirnoLock ? 0 : pct(macMul('orange'))),
 
-    row('魔力 NGU 速度', nguParts.slice(),
-      (1 + nguSpeedBonus()) * diggerNguMul(true), '乘到有效魔力效率上', pct(diggerNguMul(true))),
+    row('魔力 NGU 速度', (function(){ var q = nguParts.slice(); if (sb.titan) q[0] = (q[0] || 0) - 25; return q; })(),
+      (1 + nguSpeedBonus()) * diggerNguMul(true), '泰坦套 +25% 只计入套装列', pct(diggerNguMul(true)),
+      undefined, cb.cirnoLock ? 0 : pct(macMul('orange'))),
 
     row('冒险力量 / 韧性',
       [0, advSetPct, ngu.advPct, 0, 0, 0, 0, wAdvPct, hAdvPct],
       (1 + (ngu.advPct || 0) / 100) * (sb.ice ? 1.2 : 1) * (sb.youmu ? 1.25 : 1) *
         wishAdvMul() * hackMul('h_adv') * diggerAdvMul(),
-      '冰之妖精与幽幽子套装分别相乘', pct(diggerAdvMul())),
+      '冰之妖精与幽幽子套装分别相乘', pct(diggerAdvMul()), undefined, pct(macMul('white'))),
 
     row('冒险生命回复',
       [eq.hpRegenPct, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -962,27 +973,30 @@ function multRows(totals){
     row('赛钱产出',
       [eq.moneyPct, pct(misc5Mul(3)), 0, 0, 0, 0, 0, 0, hMoneyPct],
       equipMoneyMul() * hackMul('h_money') * misc5Mul(3),
-      '永夜蓬莱藏品的 +50% 已计入装备列；怀表流速与倍率另算'),
+      '永夜蓬莱藏品的 +50% 已计入装备列；怀表流速与倍率另算', undefined, undefined, pct(macMul('gold'))),
 
     row('信仰效率',
       [eq.faithPowerPct, 0, 0, 0, 0, 0, 0, wFaithPct, 0],
       (1 + (eq.faithPowerPct || 0) / 100) * wishFaithMul(),
-      '信仰每秒恢复 = 效率 × 恢复；奇物志与土著套已计入装备列，赞助徽章只加上限与恢复'),
+      '信仰每秒恢复 = 效率 × 恢复；奇物志与土著套已计入装备列，赞助徽章只加上限与恢复',
+      undefined, undefined, cb.cirnoLock ? 0 : pct(macMul('purple'))),
 
     row('奇迹研发速度',
       [eq.wishPct, suwakoWishPct + (sb.misc4 ? 50 : 0), 0, 0, 0, 0, 0, 0, hWishPct, badgeWishPct],
       wishSpeedMul(),
-      '三池同时投入额外 ×1.5；风神奇物志的 +20% 已计入装备列', pct(diggerWishMul())),
+      '三池同时投入额外 ×1.5；风神奇物志的 +20% 已计入装备列', pct(diggerWishMul()), undefined,
+      cb.cirnoLock ? 0 : pct(macMul('orange'))),
 
     row('隙间微调速度',
       [eq.hackPct, sb.misc4 && !cb.cirnoLock ? 50 : 0],
       hackSpeedMul(),
-      '微调每秒进度 = 信仰效率 × 本条（土著套 +25% 已计入装备列）', cb.cirnoLock ? 0 : pct(diggerWishMul())),
+      '微调每秒进度 = 信仰效率 × 本条（土著套 +25% 已计入装备列）', cb.cirnoLock ? 0 : pct(diggerWishMul()),
+      undefined, cb.cirnoLock ? 0 : pct(macMul('orange'))),
 
     row('红雾仪式产出', [eq.bloodPct, 0, mngu.bloodPct],
       cb.bloodDisabled ? 0 : bloodYieldMul(), '仅作用于红雾仪式', cb.bloodDisabled ? 0 : pct(diggerBloodMul())),
 
     row('寻宝队效率', [eq.diggerPct, pct(misc5Mul(1.5))],
-      diggerStrengthMul(), '运行等级 × 本倍率为有效运行等级'),
+      diggerStrengthMul(), '运行等级 × 本倍率为有效运行等级', undefined, undefined, pct(macMul('gold'))),
   ];
 }

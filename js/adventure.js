@@ -94,7 +94,7 @@ function equipBonus(){
       mainAtkPct:0, mainDefPct:0,
       capPct:0, powerPct:0, barsPct:0,
       magicCapPct:0, magicPowerPct:0,
-      bossAtkPct:0, bossDefPct:0, dropPct:0, diggerPct:0, macPct:0, macPct:0,
+      bossAtkPct:0, bossDefPct:0, dropPct:0, diggerPct:0, macPct:0,
       nguSpeedPct:0, expPct:0, bloodPct:0,
       hpRegenPct:0, sakuraSeedPct:0, moneyPct:0, watchPct:0,
       faithCapPct:0, faithPowerPct:0, faithBarsPct:0, wishPct:0, hackPct:0
@@ -105,7 +105,7 @@ function equipBonus(){
     mainAtkPct:0, mainDefPct:0,
     capPct:0, powerPct:0, barsPct:0,
     magicCapPct:0, magicPowerPct:0,
-    bossAtkPct:0, bossDefPct:0, dropPct:0, diggerPct:0,
+    bossAtkPct:0, bossDefPct:0, dropPct:0, diggerPct:0, macPct:0,
     nguSpeedPct:0, expPct:0, bloodPct:0,
     hpRegenPct:0, sakuraSeedPct:0, moneyPct:0, watchPct:0,
     faithCapPct:0, faithPowerPct:0, faithBarsPct:0, wishPct:0, hackPct:0
@@ -269,8 +269,8 @@ function adventureStats(){
 /** 装备后的有效灵力上限 / 效率 */
 function energyCapEff(){
   var cb = challengeBonus();
-  if (cb.cirnoLock) return 99;   // ⑨⑨！
-  return gameState.energy.cap * (1 + (equipBonus().capPct + cb.capPct) / 100);
+  if (cb.cirnoLock) return 99;   // ⑨⑨！挑战锁死优先于一切加成
+  return gameState.energy.cap * (1 + (equipBonus().capPct + cb.capPct) / 100) * macMul('blue');
 }
 
 function energyPowerEff(){
@@ -279,18 +279,18 @@ function energyPowerEff(){
 
 /** 灵力恢复（含 ⑨号勋章 等恢复词条） */
 function energyBarsEff(){
-  return gameState.energy.bars * (1 + equipBonus().barsPct / 100);
+  return gameState.energy.bars * (1 + equipBonus().barsPct / 100) * macMul('blue');
 }
 
 /** 魔力上限 / 效率（含红魔套词条） */
 function magicCapEff(){
   var cb = challengeBonus();
   if (cb.cirnoLock) return 99;   // ⑨⑨！
-  return gameState.magic.cap * (1 + (equipBonus().magicCapPct + cb.magicCapPct) / 100);
+  return gameState.magic.cap * (1 + (equipBonus().magicCapPct + cb.magicCapPct) / 100) * macMul('green');
 }
 
 function magicPowerEff(){
-  return gameState.magic.power * (1 + equipBonus().magicPowerPct / 100);
+  return gameState.magic.power * (1 + equipBonus().magicPowerPct / 100) * macMul('green');
 }
 
 /* ---------- 冒险：地图 ---------- */
@@ -873,6 +873,10 @@ function checkSetBonus(){
                  key === 'chireiden' ? 450 :
                  key === 'misc4' ? 800 :
                  key === 'koishi' ? 900 :
+                 key === 'graveyard' ? 1100 :
+                 key === 'mausoleum' ? 1400 :
+                 key === 'misc6' ? 2200 :
+                 key === 'tanuki' ? 2400 :
                  key === 'myouren' ? 1100 :
                  key === 'senjin' ? 1300 :
                  key === 'misc5' ? 2000 :
@@ -888,6 +892,16 @@ function checkSetBonus(){
     if (key === 'misc4'){
       pushAdvLog('图鉴完成：地灵殿收集套装 · 「地底核能红利」永久激活（攻防 ×2.5 · 奇迹与微调 ×1.5 · EXP +25%）', 'good');
       toast('地底核能红利激活！攻防 ×2.5');
+      continue;
+    }
+    if (key === 'misc6'){
+      pushAdvLog('图鉴完成：神灵庙收集套装 · 「十七条宪法的数值红利」永久激活（全攻防 ×3.0 · 固化比例 +10% · 奇迹与微调 ×1.5 · EXP +35%）', 'good');
+      toast('十七条宪法的数值红利激活！全攻防 ×3.0');
+      continue;
+    }
+    if (key === 'tanuki'){
+      pushAdvLog('图鉴完成：狸猫变化套 · Boss 攻防 +50% / 微调 +25% / EXP +20%', 'good');
+      toast('狸猫变化套全满级！');
       continue;
     }
     if (key === 'misc5'){
