@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#121114" />
 <title>幻想乡 NGU · 灵力修行</title>
 <!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
-  <link rel="stylesheet" href="css/base.css?v=0.20.2">
-  <link rel="stylesheet" href="css/panels.css?v=0.20.2">
-  <link rel="stylesheet" href="css/mobile.css?v=0.20.2">
+  <link rel="stylesheet" href="css/base.css?v=0.20.3">
+  <link rel="stylesheet" href="css/panels.css?v=0.20.3">
+  <link rel="stylesheet" href="css/mobile.css?v=0.20.3">
 </head>
 <body>
 <div class="app">
@@ -120,7 +120,7 @@
         <button class="btn btn-info-gear" id="btn-open-info-gear" title="游戏信息 → 设置与存档">⚙</button>
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
-      <div class="ver">v0.20.2 · 幻想乡 NGU</div>
+      <div class="ver">v0.20.3 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -630,6 +630,8 @@
           <span class="shop-mult-lbl">购买倍率</span>
           <button class="btn btn-mini on" data-shop-mult="1">×1</button>
           <button class="btn btn-mini" data-shop-mult="10">×10</button>
+          <button class="btn btn-mini" data-shop-mult="100">×100</button>
+          <button class="btn btn-mini" data-shop-mult="1000">×1000</button>
           <button class="btn btn-mini" data-shop-mult="max">MAX</button>
           <span class="shop-qty-wrap">
             <input class="quick-input shop-qty" id="shop-qty" type="number" min="1" max="1000" step="1" placeholder="数量">
@@ -659,6 +661,13 @@
           本店不收钱，只收你的注意力。AP（Arbitrary Points）全部靠白嫖获得，重生不清零。
         </div>
 
+        <div class="sellout-tools">
+          <label class="chk chk-mini" id="sellout-hide-wrap">
+            <input type="checkbox" id="sellout-hide-owned"> 隐藏已购满项
+          </label>
+          <span class="hint" id="sellout-hide-hint">勾选后收起已买完的一次性权限与槽位商品</span>
+        </div>
+
         <div class="sellout-daily">
           <div class="sellout-daily-main">
             <b>博丽神社御神签</b>
@@ -668,6 +677,10 @@
         </div>
 
         <div class="shop-grid" id="sellout-grid"></div>
+
+        <div class="sellout-empty" id="sellout-empty" hidden>
+          这里的东西你全买完了 —— 勾掉「隐藏已购满项」就能看见它们。
+        </div>
 
         <div class="sellout-foot">
           <button class="btn btn-mini btn-fake-pay" id="btn-fake-pay">假装充值 ¥648</button>
@@ -843,7 +856,7 @@
 
                 <div class="card">
                   <h2 class="card-title">游戏信息</h2>
-                  <div class="kv"><span>版本</span><b>v0.20.2 满条不闪</b></div>
+                  <div class="kv"><span>版本</span><b>v0.20.3 商店批量购买</b></div>
                   <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
                   <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
                   <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
@@ -1099,6 +1112,18 @@
   </div>
 </div>
 
+<!-- 圈钱小店：高价商品确认（防手机端误触，v0.20.3） -->
+<div class="modal-mask" id="ap-confirm" hidden>
+  <div class="modal panel ap-confirm-card">
+    <div class="modal-title">确认购买</div>
+    <div class="modal-body" id="ap-confirm-body"></div>
+    <div class="modal-actions">
+      <button class="btn" id="btn-ap-confirm-cancel">再想想</button>
+      <button class="btn btn-gold" id="btn-ap-confirm-ok">确认购买</button>
+    </div>
+  </div>
+</div>
+
 
 <!-- =========================================================
      移动端专属 UI（> 860px 时全部 display:none !important，桌面零影响）
@@ -1155,18 +1180,18 @@
 </div>
 
 <!-- 静态配置数据（挂载到 window.GAME_DATA） -->
-  <script src="data/core.js?v=0.20.2"></script>
-  <script src="data/stages.js?v=0.20.2"></script>
-  <script src="data/adventure.js?v=0.20.2"></script>
-  <script src="data/systems.js?v=0.20.2"></script>
+  <script src="data/core.js?v=0.20.3"></script>
+  <script src="data/stages.js?v=0.20.3"></script>
+  <script src="data/adventure.js?v=0.20.3"></script>
+  <script src="data/systems.js?v=0.20.3"></script>
 
   <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
-  <script src="js/state.js?v=0.20.2"></script>
-  <script src="js/formulas.js?v=0.20.2"></script>
-  <script src="js/training.js?v=0.20.2"></script>
-  <script src="js/adventure.js?v=0.20.2"></script>
-  <script src="js/systems.js?v=0.20.2"></script>
-  <script src="js/info_shop.js?v=0.20.2"></script>
-  <script src="js/main.js?v=0.20.2"></script>
+  <script src="js/state.js?v=0.20.3"></script>
+  <script src="js/formulas.js?v=0.20.3"></script>
+  <script src="js/training.js?v=0.20.3"></script>
+  <script src="js/adventure.js?v=0.20.3"></script>
+  <script src="js/systems.js?v=0.20.3"></script>
+  <script src="js/info_shop.js?v=0.20.3"></script>
+  <script src="js/main.js?v=0.20.3"></script>
 </body>
 </html>

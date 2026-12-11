@@ -130,14 +130,96 @@ function shopSyncPartner(item){
   return null;
 }
 
-/** 一次「购买」实际会买几次（受顶部倍率 / 自定义数量影响） */
-function shopEffectiveCount(item){
-  var left = shopRemaining(item);
-  if (shopMultMode === 'max') return Math.max(0, Math.min(left, shopMaxAffordable(item)));
-  var want = (shopMultMode === 'custom') ? Math.max(1, gameState.ui.shopQty)
-           : (shopMultMode === 10 ? 10 : 1);
-  return Math.max(1, Math.min(left, want));
+/** 顶部倍率 → 「本次想买几次」；MAX 返回 Infinity，交给剩余次数 / 财力去裁 */
+function shopWantCount(item){
+  /* 一次性解锁项（标了 single 或限购 1 次）固定买 1 次，不受倍率影响 */
+  if (item && (item.single === true || item.maxBought === 1)) return 1;
+  if (shopMultMode === 'max') return Infinity;
+  if (shopMultMode === 'custom') return Math.max(1, (gameState.ui.shopQty | 0) || 1);
+  return Math.max(1, shopMultMode | 0);
 }
+
+/** 在 cap 次以内、按阶梯价算「EXP 最多够买几次」（也受剩余限购封顶） */
+function shopAffordCount(item, cap){
+  var exp = gameState.exp.current;
+  var left = shopRemaining(item);
+  var limit = Math.min(isFinite(cap) ? cap : SHOP_BATCH_LIMIT, left, SHOP_BATCH_LIMIT);
+  var n = 0;
+  while (n < limit){
+    var c = shopUnitCost(item, n);
+    if (c > exp) break;
+    exp -= c;
+    n++;
+  }
+  return n;
+}
+
+/**
+ * 预览与购买共用的唯一算路（v0.20.3）：
+ * { want 本次倍率, n 真正会买几次, cost 总价, gain 总增量, left 剩余限购,
+ *   short 被 EXP 截断, capped 被限购截断, pair 同步购买对象 }
+ * 卡片上写的就是这里算的，点下去也走这里，两边不可能对不上。
+ */
+function shopPlan(item){
+  var left = shopRemaining(item);
+  var want = shopWantCount(item);
+  var partner = shopSyncPartner(item);
+
+  var n = Math.min(want, left, SHOP_BATCH_LIMIT);
+  if (!isFinite(n)) n = Math.min(left, SHOP_BATCH_LIMIT);
+  n = Math.max(0, Math.floor(n));
+
+  var afford, cost;
+  if (partner){
+    n = Math.min(n, shopRemaining(partner));
+    afford = shopPairCount(item, partner, n);
+    if (n > afford) n = afford;
+    cost = (n > 0) ? (shopTotalCost(item, n) + shopTotalCost(partner, n)) : 0;
+  } else {
+    afford = shopAffordCount(item, n);
+    if (n > afford) n = afford;
+    cost = (n > 0) ? shopTotalCost(item, n) : 0;
+  }
+
+  var short = afford < Math.min(want === Infinity ? SHOP_BATCH_LIMIT : want, left);
+  return {
+    want: want,
+    n: n,
+    cost: cost,
+    gain: item.unit * n,
+    left: left,
+    short: short && n > 0,
+    capped: want !== Infinity && n < want && !short,
+    pair: partner ? partner.name : ''
+  };
+}
+
+/** 保留旧调用点：一次「购买」实际会买几次 */
+function shopEffectiveCount(item){
+  return shopPlan(item).n;
+}
+
+/** 「买到上限」按钮用：不看倍率，直接把 EXP 与限购都榨干（成对购买时两边一起算） */
+function shopMaxBuyCount(item){
+  var partner = shopSyncPartner(item);
+  if (partner) return shopPairCount(item, partner, SHOP_BATCH_LIMIT);
+  return shopAffordCount(item, Infinity);
+}
+
+/** 单位名：'上限 / 次' → '上限' */
+function shopUnitName(item){
+  return String(item.unitLabel || '').replace(/\s*\/\s*次$/, '');
+}
+
+/** 分类中文名与配色键 */
+var SHOP_GROUP_META = {
+  energy:  { name: '灵力', cls: 'shop-g-energy' },
+  magic:   { name: '魔力', cls: 'shop-g-magic' },
+  faith:   { name: '信仰', cls: 'shop-g-faith' },
+  adv:     { name: '冒险', cls: 'shop-g-adv' },
+  misc:    { name: '背包', cls: 'shop-g-misc' },
+  special: { name: '特殊', cls: 'shop-g-special' }
+};
 
 /** 成对购买时最多能买几对（两边同时扣 EXP） */
 function shopPairCount(a, b, want){
@@ -225,18 +307,20 @@ function buildShop(){
   SHOP_REFS = {};
 
   SHOP_ITEMS.forEach(function(item){
+    var meta = SHOP_GROUP_META[item.group] || SHOP_GROUP_META.misc;
     var card = document.createElement('div');
-    card.className = 'card shop-card';
+    card.className = 'card shop-card ' + meta.cls;
     card.dataset.id = item.id;
 
     card.innerHTML =
-      '<h2 class="card-title">' + item.name + '</h2>' +
+      '<h2 class="card-title">' + item.name + '<span class="shop-grp">' + meta.name + '</span></h2>' +
       '<div class="shop-val"><span class="num" data-f="val">0</span>' +
         '<span class="shop-unit">' + item.unitLabel + '</span></div>' +
       '<div class="kv"><span>已购买</span><b data-f="bought">0 次</b></div>' +
       '<div class="shop-preview">' +
         '<span>单价 <b data-f="unit">—</b></span>' +
-        '<span data-f="note">—</span>' +
+        '<span class="shop-plan" data-f="plan">—</span>' +
+        '<span class="shop-note" data-f="note">—</span>' +
       '</div>' +
       '<div class="shop-preview"><span>买完变成 <b data-f="next">—</b></span></div>' +
       '<div class="row-actions">' +
@@ -251,6 +335,7 @@ function buildShop(){
       val: card.querySelector('[data-f="val"]'),
       bought: card.querySelector('[data-f="bought"]'),
       unit: card.querySelector('[data-f="unit"]'),
+      plan: card.querySelector('[data-f="plan"]'),
       note: card.querySelector('[data-f="note"]'),
       next: card.querySelector('[data-f="next"]'),
       b1: card.querySelector('[data-buy="one"]'),
@@ -266,20 +351,19 @@ function buildShop(){
     var item = shopItemById(card.dataset.id);
     if (!item) return;
 
+    /* 按钮上的数字与这里算的必须是同一份：都走 shopPlan / shopMaxBuyCount */
+    var count = (btn.dataset.buy === 'max') ? shopMaxBuyCount(item) : shopPlan(item).n;
+
     var partner = shopSyncPartner(item);
     if (partner){
-      /* 「买到上限」在成对购买时也要生效，否则按钮文案与实际购买量不符 */
-      var pairWant = (btn.dataset.buy === 'max')
-        ? Math.min(shopRemaining(item), shopRemaining(partner), 1000)
-        : shopEffectiveCount(item);
-      buyShopPair(item, partner, pairWant);
+      if (count < 1){
+        toast(shopRemaining(item) <= 0 ? '已经买满了' : 'EXP 不足，一次也买不了');
+        return;
+      }
+      buyShopPair(item, partner, count);
       return;
     }
 
-    var count = (btn.dataset.buy === 'max')
-      ? Math.max(0, Math.min(shopRemaining(item), shopMaxAffordable(item)))
-      : shopEffectiveCount(item);
-    count = Math.min(count, shopRemaining(item));
     if (count < 1){
       toast(shopRemaining(item) <= 0 ? '已经买满了'
         : (shopMultMode === 'max' ? 'EXP 不足，一次也买不了' : 'EXP 不足'));
@@ -311,36 +395,52 @@ function updateShopView(){
       setText(refs.val, '未解锁');
       setText(refs.bought, '击败第 ' + item.unlockStage + ' 关后开放 · ' + stageChapterName(stageChapter(item.unlockStage)));
       setText(refs.unit, '—');
+      setText(refs.plan, '—');
       setText(refs.note, '—');
       setText(refs.next, '—');
-      if (refs.b1) refs.b1.disabled = true;
+      if (refs.b1){ refs.b1.disabled = true; setText(refs.b1, '未解锁'); }
       if (refs.bMax) refs.bMax.disabled = true;
       return;
     }
 
     var cur = item.get();
     var bought = shopBought(item.id);
-    var left = shopRemaining(item);
-    var unitCost = (left > 0) ? shopUnitCost(item) : 0;
-    var want = (shopMultMode === 'max') ? Math.min(left, shopMaxAffordable(item))
-             : Math.min(left, shopMultMode === 'custom' ? Math.max(1, gameState.ui.shopQty)
-             : (shopMultMode === 10 ? 10 : 1));
+    var plan = shopPlan(item);
+    var unitCost = plan.left > 0 ? shopUnitCost(item) : 0;
+    var unitName = shopUnitName(item);
+    var maxCount = shopMaxBuyCount(item);
 
     setText(refs.val, item.fmt(cur));
     setText(refs.bought, item.maxBought ? (bought + ' / ' + item.maxBought + ' 次') : (bought + ' 次'));
-    setText(refs.unit, left > 0 ? (fmt(unitCost) + ' EXP') : '—');
-    var total = shopTotalCost(item, Math.max(1, want));
-    setText(refs.note, left > 0
-      ? ('本次 ' + Math.max(1, want) + ' 次 · 需 ' + fmt(total) + ' EXP')
-      : '已达上限');
-    setText(refs.next, left > 0 ? (item.fmt(item.get() + item.unit * Math.max(1, want)) + ' ' + item.unitLabel) : '—');
+    setText(refs.unit, plan.left > 0 ? (fmt(unitCost) + ' EXP') : '—');
+
+    /* 本次：倍数 / 总价 / 总增量 —— 与点击结算同一份 shopPlan */
+    if (plan.left <= 0){
+      setText(refs.plan, '已买满');
+    } else if (plan.n <= 0){
+      setText(refs.plan, '本次 0 次 · 单价 ' + fmt(unitCost) + ' EXP');
+    } else {
+      setText(refs.plan, '本次 ×' + plan.n + ' · 扣 ' + fmt(plan.cost) + ' EXP · +' +
+                         item.fmt(plan.gain) + ' ' + unitName +
+                         (plan.pair ? '（含「' + plan.pair + '」）' : ''));
+    }
+
+    setText(refs.note, plan.left <= 0 ? '已达上限'
+      : plan.n <= 0 ? 'EXP 不足 1 次'
+      : plan.short ? ('EXP 只够 ' + plan.n + ' 次，点一次就买这些')
+      : plan.capped ? ('受限购限制（还能买 ' + plan.left + ' 次）')
+      : plan.want === Infinity ? ('MAX：按当前 EXP 买 ' + plan.n + ' 次')
+      : '');
+
+    setText(refs.next, (plan.left > 0 && plan.n > 0)
+      ? (item.fmt(cur + plan.gain) + ' ' + unitName) : '—');
 
     if (refs.b1){
-      refs.b1.disabled = (left <= 0 || exp < total);
+      refs.b1.disabled = plan.n < 1;
       /* 走 setText 才能吃到 __v 守卫：这里每 tick 都会执行一次 */
-      setText(refs.b1, '购买 ×' + Math.max(1, want));
+      setText(refs.b1, plan.n > 0 ? ('购买 ×' + plan.n) : (plan.left <= 0 ? '已买满' : 'EXP 不足'));
     }
-    if (refs.bMax) refs.bMax.disabled = (left <= 0 || !item.maxBought || exp < unitCost);
+    if (refs.bMax) refs.bMax.disabled = (maxCount < 1 || !item.maxBought || plan.left <= 0);
   });
 }
 
@@ -479,6 +579,17 @@ function fakePay(){
 /* ---------- 小店界面 ---------- */
 var SELLOUT_REFS = {};
 
+/** 商品归到哪个分类（老数据没有 group 的统一落到「消耗品与整活」） */
+function selloutGroupOf(def){
+  return (def && def.group) ? def.group : 'misc';
+}
+
+/** 分类表兜底：data/core.js 没加载到也还能渲染 */
+function selloutGroups(){
+  if (typeof SELLOUT_GROUPS !== 'undefined' && SELLOUT_GROUPS && SELLOUT_GROUPS.length) return SELLOUT_GROUPS;
+  return [{ id:'qol', name:'便捷功能', sub:'', cls:'' }];
+}
+
 function showSelloutModal(title, bodyHtml){
   var mask = E('sellout-modal');
   if (!mask){ toast(title); return; }
@@ -494,43 +605,100 @@ function closeSelloutModal(){
   updateSelloutView();
 }
 
+/* ---------- 高价商品确认（v0.20.3：防手机端误触） ---------- */
+var AP_CONFIRM_COST = 200;
+var pendingPerk = null;
+
+function apNeedConfirm(def){
+  if (!def) return false;
+  if (def.cost >= AP_CONFIRM_COST) return true;
+  if (selloutGroupOf(def) === 'misc') return true;   // 一次性道具类一律确认
+  return false;
+}
+
+function requestBuyPerk(id){
+  var def = perkDef(id);
+  if (!def || !stageRequirementMet(def)) return;
+
+  var bought = selloutBought(id);
+  if (bought >= def.limit){ toast('「' + def.name + '」已经买满了'); return; }
+  if (apNow() < def.cost){ toast('AP 不足（需要 ' + def.cost + '）'); return; }
+
+  if (!apNeedConfirm(def)){ buyPerk(id); return; }
+
+  pendingPerk = id;
+  var body = E('ap-confirm-body');
+  if (body){
+    body.innerHTML =
+      '<div class="off-row"><span>商品</span><b>' + def.name + '</b></div>' +
+      '<div class="off-row"><span>花费</span><b>' + def.cost + ' AP</b></div>' +
+      '<div class="off-row"><span>购买后剩余</span><b>' + (apNow() - def.cost) + ' AP</b></div>' +
+      '<div class="off-note">' + def.desc + '</div>';
+  }
+  var mask = E('ap-confirm');
+  if (mask){ mask.hidden = false; }
+  else { pendingPerk = null; buyPerk(id); }   // 理论上不会走到：弹窗缺失就直接买
+}
+
+function confirmPerkPurchase(){
+  var id = pendingPerk;
+  pendingPerk = null;
+  var mask = E('ap-confirm');
+  if (mask) mask.hidden = true;
+  if (id) buyPerk(id);
+}
+
+function cancelPerkPurchase(){
+  pendingPerk = null;
+  var mask = E('ap-confirm');
+  if (mask) mask.hidden = true;
+}
+
 function buildSelloutUI(){
   var host = E('sellout-grid');
   if (!host) return;
   host.innerHTML = '';
   SELLOUT_REFS = {};
 
-  var qolGroupShown = false;
-  SELLOUT_PERKS.forEach(function(def){
-    if (def.group === 'qol' && !qolGroupShown){
-      qolGroupShown = true;
-      var gh = document.createElement('div');
-      gh.className = 'ap-group-title';
-      gh.innerHTML = '便捷功能 (QoL)<span class="ap-group-sub">纯手感升级，不影响数值平衡</span>';
-      host.appendChild(gh);
+  var groups = selloutGroups();
+  groups.forEach(function(g){
+    var items = [];
+    for (var i = 0; i < SELLOUT_PERKS.length; i++){
+      if (selloutGroupOf(SELLOUT_PERKS[i]) === g.id) items.push(SELLOUT_PERKS[i]);
     }
-    var card = document.createElement('div');
-    card.className = 'card ap-card' + (def.group === 'qol' ? ' ap-card-qol' : '');
-    card.dataset.perk = def.id;
-    card.innerHTML =
-      '<h2 class="card-title">' + def.name + '<span class="ap-tag">' + def.tag + '</span></h2>' +
-      '<div class="ap-desc">' + def.desc + '</div>' +
-      '<div class="ap-flavor">「' + def.flavor + '」</div>' +
-      '<div class="ap-foot">' +
-        '<span class="ap-cost" data-f="cost">' + def.cost + ' AP</span>' +
-        '<span class="ap-owned" data-f="owned">未购买</span>' +
-      '</div>' +
-      '<div class="row-actions">' +
-        '<button class="btn btn-mini btn-ap" data-buy-perk="' + def.id + '">购买</button>' +
-      '</div>';
-    host.appendChild(card);
+    if (!items.length) return;
 
-    SELLOUT_REFS[def.id] = {
-      card: card,
-      cost: card.querySelector('[data-f="cost"]'),
-      owned: card.querySelector('[data-f="owned"]'),
-      btn: card.querySelector('[data-buy-perk]')
-    };
+    var gh = document.createElement('div');
+    gh.className = 'ap-group-title ' + (g.cls || '');
+    gh.dataset.group = g.id;
+    gh.innerHTML = g.name + '<span class="ap-group-sub">' + (g.sub || '') + '</span>';
+    host.appendChild(gh);
+
+    items.forEach(function(def){
+      var card = document.createElement('div');
+      card.className = 'card ap-card' + (g.id === 'qol' ? ' ap-card-qol' : '');
+      card.dataset.perk = def.id;
+      card.dataset.group = g.id;
+      card.innerHTML =
+        '<h2 class="card-title">' + def.name + '<span class="ap-tag">' + def.tag + '</span></h2>' +
+        '<div class="ap-desc">' + def.desc + '</div>' +
+        '<div class="ap-flavor">「' + def.flavor + '」</div>' +
+        '<div class="ap-foot">' +
+          '<span class="ap-cost" data-f="cost">' + def.cost + ' AP</span>' +
+          '<span class="ap-owned" data-f="owned">未购买</span>' +
+        '</div>' +
+        '<div class="row-actions">' +
+          '<button class="btn btn-mini btn-ap" data-buy-perk="' + def.id + '">购买</button>' +
+        '</div>';
+      host.appendChild(card);
+
+      SELLOUT_REFS[def.id] = {
+        card: card,
+        cost: card.querySelector('[data-f="cost"]'),
+        owned: card.querySelector('[data-f="owned"]'),
+        btn: card.querySelector('[data-buy-perk]')
+      };
+    });
   });
 }
 
@@ -555,17 +723,32 @@ function updateSelloutView(){
     setText(fakeBtn, sellout().fakePaid ? '已假装充值（¥0.00）' : '假装充值 ¥648');
   }
 
+  var hideBox = E('sellout-hide-owned');
+  var hideOwned = !!gameState.ui.selloutHideOwned;
+  if (hideBox && hideBox.checked !== hideOwned) hideBox.checked = hideOwned;
+
+  var visibleByGroup = {};
+  var visibleTotal = 0;
+
   SELLOUT_PERKS.forEach(function(def){
     var refs = SELLOUT_REFS[def.id];
     if (!refs) return;
 
-    refs.card.hidden = !stageRequirementMet(def);
+    var met = stageRequirementMet(def);
     var bought = selloutBought(def.id);
     var maxed = bought >= def.limit;
+    var hide = !met || (hideOwned && maxed);
+
+    refs.card.hidden = hide;
+    if (!hide){
+      visibleTotal++;
+      var gid = selloutGroupOf(def);
+      visibleByGroup[gid] = (visibleByGroup[gid] || 0) + 1;
+    }
 
     setText(refs.owned, def.limit > 1
       ? (bought + ' / ' + def.limit + ' 次')
-      : (bought > 0 ? (def.group === 'qol' ? '已解锁' : '已拥有') : '未购买'));
+      : (bought > 0 ? (selloutGroupOf(def) === 'qol' ? '已解锁' : '已拥有') : '未购买'));
     refs.card.classList.toggle('owned', bought > 0);
     refs.card.classList.toggle('maxed', maxed);
 
@@ -574,6 +757,21 @@ function updateSelloutView(){
       setText(refs.btn, maxed ? '已买满' : (ap < def.cost ? 'AP 不足' : '购买'));
     }
   });
+
+  /* 分类标题跟着显隐：那一组全被藏起来时，标题也不留空壳 */
+  var heads = document.querySelectorAll('#sellout-grid .ap-group-title');
+  for (var i = 0; i < heads.length; i++){
+    heads[i].hidden = !visibleByGroup[heads[i].dataset.group];
+  }
+
+  var empty = E('sellout-empty');
+  if (empty) empty.hidden = visibleTotal > 0;
+  var hideHint = E('sellout-hide-hint');
+  if (hideHint){
+    hideHint.textContent = hideOwned
+      ? ('已收起 ' + (SELLOUT_PERKS.length - visibleTotal) + ' 项已买满 / 未解锁商品')
+      : '勾选后收起已买完的一次性权限与槽位商品';
+  }
 }
 
 function renderSaveStamp(){

@@ -721,12 +721,9 @@ function onDocMouseMove(ev){
 
 function markShopMult(){
   var btns = document.querySelectorAll('[data-shop-mult]');
+  var cur = String(shopMultMode);
   for (var i = 0; i < btns.length; i++){
-    var v = btns[i].dataset.shopMult;
-    var on = (v === 'max') ? (shopMultMode === 'max')
-           : (v === 'custom') ? (shopMultMode === 'custom')
-           : (shopMultMode === 10 ? v === '10' : (shopMultMode === 1 && v === '1'));
-    btns[i].classList.toggle('on', on);
+    btns[i].classList.toggle('on', btns[i].dataset.shopMult === cur);
   }
 
   var box = E('shop-qty');
@@ -736,7 +733,7 @@ function markShopMult(){
 
   var hint = E('shop-mult-hint');
   if (hint){
-    if (shopMultMode === 'max') hint.textContent = '按当前 EXP 一次买到上限';
+    if (shopMultMode === 'max') hint.textContent = '按当前 EXP 一次买到能买的最大次数';
     else if (shopMultMode === 'custom') hint.textContent = '每次点击购买 ' + Math.max(1, gameState.ui.shopQty) + ' 次';
     else hint.textContent = '每次点击购买 ×' + shopMultMode;
   }
@@ -751,7 +748,11 @@ function setShopMult(v){
     gameState.ui.shopQty = Math.min(SHOP_BATCH_LIMIT, Math.max(1, n));
     shopMultMode = 'custom';
   }
-  else shopMultMode = (String(v) === '10') ? 10 : 1;
+  else {
+    var num = Math.floor(parseFloat(v));
+    if (!isFinite(num) || num < 1) num = 1;
+    shopMultMode = Math.min(SHOP_BATCH_LIMIT, num);
+  }
   markShopMult();
   updateShopView();
 }
@@ -1967,7 +1968,24 @@ function bindEvents(){
   if (apGrid) apGrid.addEventListener('click', function(ev){
     var btn = ev.target.closest('button[data-buy-perk]');
     if (!btn) return;
-    buyPerk(btn.dataset.buyPerk);
+    requestBuyPerk(btn.dataset.buyPerk);   // 高价 / 道具类会先弹确认
+  });
+
+  /* —— 圈钱小店：隐藏已购满项 —— */
+  var hideOwnedBox = E('sellout-hide-owned');
+  if (hideOwnedBox) hideOwnedBox.addEventListener('change', function(){
+    gameState.ui.selloutHideOwned = !!hideOwnedBox.checked;
+    updateSelloutView();
+  });
+
+  /* —— 圈钱小店：确认购买弹窗 —— */
+  var apOk = E('btn-ap-confirm-ok');
+  if (apOk) apOk.addEventListener('click', confirmPerkPurchase);
+  var apCancel = E('btn-ap-confirm-cancel');
+  if (apCancel) apCancel.addEventListener('click', cancelPerkPurchase);
+  var apConfirmMask = E('ap-confirm');
+  if (apConfirmMask) apConfirmMask.addEventListener('click', function(ev){
+    if (ev.target === apConfirmMask) cancelPerkPurchase();
   });
 
   var reclaimFaithBtn = E('btn-reclaim-faith');

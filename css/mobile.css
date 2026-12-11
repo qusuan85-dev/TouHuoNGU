@@ -267,6 +267,20 @@
   .loadout-bar{ width:100%; }
   .btn-lo-save{ min-height:28px; padding:2px 8px; }
   .train-toolbar .btn-gold{ min-height:38px; flex:1 1 auto; }
+
+  /* v0.20.3：五个倍率按钮 + 输入框在窄屏上分摊一行，别把自定义框挤没 */
+  .shop-mult{ gap:4px; padding:5px 6px; }
+  .shop-mult .btn{ min-width:0; flex:1 1 52px; padding:3px 4px; font-size:11px; }
+  .shop-qty-wrap{ flex:1 1 100%; }
+  .shop-qty{ width:auto; flex:1 1 auto; min-height:30px; }
+  .shop-ratio{ flex:1 1 100%; font-size:10px; }
+  .sellout-tools{ gap:6px; }
+  .ap-group-title{ flex-wrap:wrap; }
+}
+
+@media (max-width: 520px){
+  .shop-mult .btn{ flex:1 1 44px; font-size:10.5px; }
+  .shop-grp{ font-size:9px; }
 }
 
 @media (max-width: 860px){

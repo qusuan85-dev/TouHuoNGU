@@ -912,6 +912,85 @@
 
 .shop-qty{ width:92px; height:24px; font-size:11px; padding:2px 6px; }
 
+/* =========================================================
+   v0.20.3 经验商店：分类着色 / 批量预览
+   ========================================================= */
+.shop-card .card-title{
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+
+.shop-grp{
+  margin-left:auto;
+  flex:0 0 auto;
+  padding:0 5px;
+  font-size:9.5px;
+  font-weight:700;
+  letter-spacing:.04em;
+  line-height:15px;
+  color:#fff;
+  background:#6A6A6A;
+  border-radius:2px;
+}
+
+.shop-card{ border-top-width:4px; }
+
+.shop-g-energy{ border-top-color:#2FA84F; }
+.shop-g-energy .shop-grp{ background:#2FA84F; }
+.shop-g-magic{ border-top-color:#3A7BD5; }
+.shop-g-magic .shop-grp{ background:#3A7BD5; }
+.shop-g-faith{ border-top-color:#8C6BB1; }
+.shop-g-faith .shop-grp{ background:#8C6BB1; }
+.shop-g-adv{ border-top-color:#C0392B; }
+.shop-g-adv .shop-grp{ background:#C0392B; }
+.shop-g-misc{ border-top-color:#C9A227; }
+.shop-g-misc .shop-grp{ background:#C9A227; }
+.shop-g-special{ border-top-color:#B8860B; }
+.shop-g-special .shop-grp{ background:#B8860B; }
+
+.shop-plan{ font-weight:700; }
+
+.shop-note{
+  min-height:1.3em;
+  font-size:10px;
+  font-weight:700;
+  color:#8A3030;
+}
+
+.shop-note:empty{ min-height:1.3em; }
+
+/* 圈钱小店：工具条 / 空态 / 分类配色 */
+.sellout-tools{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+  margin:0 0 8px;
+  padding:5px 8px;
+  background:var(--panel-alt);
+  border:2px solid var(--line);
+  border-radius:2px;
+}
+
+.sellout-empty{
+  margin-top:8px;
+  padding:16px 12px;
+  text-align:center;
+  font-size:11.5px;
+  color:#3C3C3C;
+  background:var(--panel-alt);
+  border:2px dashed #8A8A8A;
+  border-radius:2px;
+}
+
+.ap-group-title.ap-g-adventure{ background:#F5DEDC; border-color:#B5736B; }
+.ap-group-title.ap-g-resource{ background:#DCE8F4; border-color:#6E8FB5; }
+.ap-group-title.ap-g-qol{ background:#E9E1F3; border-color:#8C6BB1; }
+.ap-group-title.ap-g-misc{ background:#F6EFD2; border-color:#C9A227; }
+
+.ap-confirm-card .off-row b{ font-variant-numeric:tabular-nums; }
+
 .shop-sync{
   display:flex;
   align-items:center;

@@ -211,7 +211,7 @@
     },
     {
       /* 小神灵挂件槽 2 → 4：限购 2 次，8000 / 40000 EXP（第 153 关后出现） */
-      id:'macSlot', group:'misc', name:'小神灵挂件槽', unit:1, unitLabel:'槽', cost:8000, unlockStage:153,
+      id:'macSlot', group:'misc', name:'小神灵挂件槽', unit:1, unitLabel:'槽', cost:8000, unlockStage:153, single:true,
       maxBought:2, stepCosts:[8000, 40000],
       costOf:function(bought){ return bought <= 0 ? 8000 : 40000; },
       fmt:function(v){ return String(v); },
@@ -220,7 +220,7 @@
     },
     {
       /* 寻宝队开工槽 2 → 4：限购 2 次，4000 / 20000 EXP（第 128 关后出现） */
-      id:'diggerSlot', group:'misc', name:'寻宝队开工槽', unit:1, unitLabel:'槽', cost:4000, unlockStage:128,
+      id:'diggerSlot', group:'misc', name:'寻宝队开工槽', unit:1, unitLabel:'槽', cost:4000, unlockStage:128, single:true,
       maxBought:2, stepCosts:[4000, 20000],
       costOf:function(bought){ return bought <= 0 ? 4000 : 20000; },
       fmt:function(v){ return String(v); },
@@ -279,42 +279,42 @@
   /* ---- SELLOUT_PERKS（八云紫的圈钱小店 · AP 永久特权） ---- */
   var SELLOUT_PERKS = [
     {
-      id:'greed', name:'灵梦的贪婪之心', cost:250, limit:1, tag:'掉率',
+      id:'greed', group:'adventure', name:'灵梦的贪婪之心', cost:250, limit:1, tag:'掉率',
       desc:'全局冒险装备掉率永久 ×1.5（乘算，和词条、奇物志相乘叠加）',
       flavor:'灵梦：反正钱最后都会进赛钱箱，那不如先进我口袋。'
     },
     {
-      id:'notes', name:'帕秋莉的速成笔记', cost:300, limit:1, tag:'EXP',
+      id:'notes', group:'adventure', name:'帕秋莉的速成笔记', cost:300, limit:1, tag:'EXP',
       desc:'全局 EXP 获取永久 ×1.5（乘算，压在现有所有 EXP 加成之上）',
       flavor:'帕秋莉：抄一百遍就会了。至于抄的时候会不会喘，那是另一回事。'
     },
     {
-      id:'macguffin_slot', unlockStage:153, name:'小神灵供奉香炉', cost:280, limit:1, tag:'挂件',
+      id:'macguffin_slot', group:'adventure', unlockStage:153, name:'小神灵供奉香炉', cost:280, limit:1, tag:'挂件',
       desc:'小神灵挂件槽位 +1（三路合计最多 6 槽）',
       flavor:'神子：欲望本身并不肮脏，肯为它点一炷香就行。'
     },
     {
-      id:'digger_slot', unlockStage:128, name:'娜兹玲的工头执照', cost:260, limit:1, tag:'寻宝',
+      id:'digger_slot', group:'adventure', unlockStage:128, name:'娜兹玲的工头执照', cost:260, limit:1, tag:'寻宝',
       desc:'娜兹玲寻宝队同时开工槽位 +1（三路合计最多 6 槽）',
       flavor:'娜兹玲：有执照的老鼠才能当包工头，人类也一样。'
     },
     {
-      id:'pocket', name:'八云紫的隙间口袋', cost:150, limit:2, tag:'背包',
+      id:'pocket', group:'resource', name:'八云紫的隙间口袋', cost:150, limit:2, tag:'背包',
       desc:'每次立即 +4 格背包容量（可买 2 次，全解锁后背包上限 116 格）',
       flavor:'八云紫：口袋里的空间和你的存款一样，看着空，其实很深。'
     },
     {
-      id:'chip', name:'永远满速的修行芯片', cost:200, limit:1, tag:'修行',
+      id:'chip', group:'resource', name:'永远满速的修行芯片', cost:200, limit:1, tag:'修行',
       desc:'所有基础修行能耗永久 ×0.5（直接乘在能耗系数 capReduction 上）',
       flavor:'芯片上刻着一行小字：不要问原理，问就是量子。'
     },
     {
-      id:'heart', name:'红色之心', cost:400, limit:1, tag:'饰品',
+      id:'heart', group:'misc', name:'红色之心', cost:400, limit:1, tag:'饰品',
       desc:'立刻发放到背包的专属红色饰品（可合并、可用灵石强化）；升满 Lv.100 后永久激活「红雾产出 +30%」',
       flavor:'八云紫：这颗心原本标价 ¥648，现在只要 400 AP，划算吧？'
     },
     {
-      id:'moriya_badge', name:'守矢神社赞助徽章', cost:350, limit:1, tag:'信仰',
+      id:'moriya_badge', group:'resource', name:'守矢神社赞助徽章', cost:350, limit:1, tag:'信仰',
       desc:'信仰恢复与上限永久 ×1.3，且守矢奇迹研发速度永久 +20%',
       flavor:'早苗：感谢您的赞助！这是收据……啊，收据用完了，下次补给您。'
     },
@@ -356,6 +356,14 @@
     }
   ];
 
+
+  /* ---- SELLOUT_GROUPS：圈钱小店分类（v0.20.3，顺序即页面顺序） ---- */
+  var SELLOUT_GROUPS = [
+    { id:'adventure', name:'冒险与掉落', sub:'掉率 / EXP / 槽位',            cls:'ap-g-adventure' },
+    { id:'resource',  name:'资源与修行', sub:'上限 / 效率 / 修行 / 背包',     cls:'ap-g-resource' },
+    { id:'qol',       name:'便捷功能',   sub:'纯手感升级，不影响数值平衡',     cls:'ap-g-qol' },
+    { id:'misc',      name:'消耗品与整活', sub:'一次性道具 / 彩蛋',            cls:'ap-g-misc' }
+  ];
 
   /* ---- HELP_TEXTS：各面板右上角 [?] 的实战口诀（不照抄 .ngu-note） ---- */
   var HELP_TEXTS = {
@@ -462,5 +470,6 @@
   window.GAME_DATA.DEFEAT_TAUNTS = DEFEAT_TAUNTS;
   window.GAME_DATA.SHOP_ITEMS = SHOP_ITEMS;
   window.GAME_DATA.SELLOUT_PERKS = SELLOUT_PERKS;
+  window.GAME_DATA.SELLOUT_GROUPS = SELLOUT_GROUPS;
   window.GAME_DATA.HELP_TEXTS = HELP_TEXTS;
 })();

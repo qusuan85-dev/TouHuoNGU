@@ -27,6 +27,7 @@ var DEFEAT_TAUNTS = GAME_DATA.DEFEAT_TAUNTS;
 var SHOP_ITEMS    = GAME_DATA.SHOP_ITEMS;
 
 var SELLOUT_PERKS = GAME_DATA.SELLOUT_PERKS;
+var SELLOUT_GROUPS = GAME_DATA.SELLOUT_GROUPS || [];   // 圈钱小店分类（v0.20.3）
 
 var WISH_DEFS    = GAME_DATA.WISH_DEFS;
 
@@ -635,6 +636,7 @@ function defaultState(){
       shopQty: 0,            // 自定义购买数量（0 = 未启用）
       shopSyncAdv: false,    // 力量 / 韧性同步购买
       shopSyncAtkDef: false, // 土豪攻防同步购买
+      selloutHideOwned: false,   // 圈钱小店：隐藏已购满项（v0.20.3）
       numFmt: 'suffix'       // 数字格式：'suffix' 字母缩写 / 'sci' 科学计数法
     },
 
@@ -1597,6 +1599,7 @@ function sanitize(raw){
     s.ui.shopQty = clampInt(numOr(raw.ui.shopQty, 0), 0, SHOP_BATCH_LIMIT);
     s.ui.shopSyncAdv = (raw.ui.shopSyncAdv === true);
     s.ui.shopSyncAtkDef = (raw.ui.shopSyncAtkDef === true);
+    s.ui.selloutHideOwned = (raw.ui.selloutHideOwned === true);   // 老档没有这个字段 → false
     s.ui.numFmt = (raw.ui.numFmt === 'sci') ? 'sci' : 'suffix';
   }
 
