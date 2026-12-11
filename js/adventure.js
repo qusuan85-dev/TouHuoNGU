@@ -1196,6 +1196,126 @@ function addStone(stone){
   return addStoneStatus(stone) !== 'full';
 }
 
+/* =========================================================
+   装备变更守卫（v0.19.0）
+   带「灵力 / 魔力 / 信仰上限」词条的装备被换下时，有效上限会当场变小。
+   如果已经分配出去的资源超过新上限，就会出现「已分配 > 上限」的坏状态，
+   所以整次装备操作要按【操作完成后的整套装备】预判一次：
+     需要回收 = max(0, 已分配总量 - 变更后有效上限)
+   任一项 > 0 → 整次操作回滚（背包 / 穿戴 / 选中项原样不动）并提示回收数量；
+   全部通过 → 提交，并把当前资源裁到新上限以内。
+   ========================================================= */
+var EQUIP_RES_KEYS = ['energy', 'magic', 'faith'];
+
+function equipResName(k){
+  return k === 'energy' ? '灵力' : (k === 'magic' ? '魔力' : '信仰');
+}
+
+function equipResCap(k){
+  if (k === 'energy') return energyCapEff();
+  if (k === 'magic') return magicCapEff();
+  return faithCapEff();
+}
+
+function equipResUsed(k){
+  if (k === 'energy') return calcUsed();
+  if (k === 'magic') return calcMagicUsed();
+  return calcFaithUsed();
+}
+
+function equipResRefresh(k){
+  if (k === 'energy') refreshIdle();
+  else if (k === 'magic') refreshMagicIdle();
+  else refreshFaithIdle();
+}
+
+/** ⑨ 琪露诺挑战把三项上限锁死在 99：此时绝不能按上限裁资源，否则直接把存量裁没 */
+function equipCapLocked(){
+  return (typeof challengeBonus === 'function') && !!challengeBonus().cirnoLock;
+}
+
+/** 装备操作前快照：三项上限、三项已分配、穿戴槽、背包、选中项 */
+function equipGuardBegin(){
+  var inv = gameState.inventory;
+  var snap = { caps:{}, used:{}, eq:{}, bag:[], selected:inv.selected };
+  for (var i = 0; i < EQUIP_RES_KEYS.length; i++){
+    var k = EQUIP_RES_KEYS[i];
+    snap.caps[k] = equipResCap(k);
+    snap.used[k] = equipResUsed(k);
+  }
+  for (var s in inv.equipped) snap.eq[s] = inv.equipped[s];
+  snap.bag = inv.bag.slice();
+  return snap;
+}
+
+/** 整次回滚：穿戴、背包、选中项逐格还原（数组长度不变，只覆盖内容） */
+function equipGuardAbort(snap){
+  var inv = gameState.inventory;
+  for (var s in snap.eq) inv.equipped[s] = snap.eq[s];
+  for (var i = 0; i < snap.bag.length && i < inv.bag.length; i++) inv.bag[i] = snap.bag[i];
+  inv.selected = snap.selected;
+  invSigCache = '';
+  invShellSig = '';
+}
+
+/**
+ * 校验并提交。返回 true = 通过（已裁资源 + 刷闲置），false = 已回滚并提示。
+ * verb 只影响提示措辞（卸装 / 换装）。
+ */
+function equipGuardCommit(snap, verb){
+  if (!snap) return true;
+  var i, k, cap;
+  var bad = [];
+
+  for (i = 0; i < EQUIP_RES_KEYS.length; i++){
+    k = EQUIP_RES_KEYS[i];
+    cap = equipResCap(k);
+    /* 只检查「本次操作确实降低了上限」的资源 */
+    if (!(cap < snap.caps[k] - 1e-9)) continue;
+    var need = snap.used[k] - cap;
+    if (need > 0) bad.push({ k: k, cap: cap, need: need });
+  }
+
+  if (bad.length){
+    equipGuardAbort(snap);
+    var parts = [];
+    for (i = 0; i < bad.length; i++){
+      var b = bad[i];
+      parts.push(equipResName(b.k) + '上限降到 ' + fmt(Math.max(0, Math.floor(b.cap))) +
+                 '，请先回收 ' + Math.ceil(b.need) + ' 点' + equipResName(b.k));
+    }
+    toast((verb || '换装') + '后会超上限：' + parts.join('；'));
+    updateUI();
+    return false;
+  }
+
+  /* 通过：当前资源裁到新上限以内，再按现有口径刷闲置 */
+  var locked = equipCapLocked();
+  if (!locked){
+    for (i = 0; i < EQUIP_RES_KEYS.length; i++){
+      k = EQUIP_RES_KEYS[i];
+      cap = equipResCap(k);
+      var st = gameState[k];
+      if (st && isFinite(cap) && st.current > cap) st.current = cap;
+      equipResRefresh(k);
+    }
+  }
+  return true;
+}
+
+/** 主循环 / 读档兜底：任何时候当前资源都不该超过有效上限（⑨ 挑战期间跳过） */
+function clampResourcesToCaps(){
+  if (equipCapLocked()) return;
+  for (var i = 0; i < EQUIP_RES_KEYS.length; i++){
+    var k = EQUIP_RES_KEYS[i];
+    var cap = equipResCap(k);
+    var st = gameState[k];
+    if (!st || !isFinite(cap)) continue;
+    if (st.current > cap) st.current = cap;
+    equipResRefresh(k);
+  }
+}
+
 function equipFromBag(index){
   var inv = gameState.inventory;
   if (isStone(inv.bag[index])) return;
@@ -1210,9 +1330,13 @@ function equipFromBag(index){
     return;
   }
 
+  /* 先按「换完之后的整套装备」预判上限 */
+  var guard = equipGuardBegin();
   var old = inv.equipped[slot];
   inv.equipped[slot] = item;
   inv.bag[index] = old || null;
+  if (!equipGuardCommit(guard, '换装')) return;   // 已回滚，装备与分配原样不动
+
   trackCollection(item);
   inv.selected = { where:'equip', key:slot };
 }
@@ -1226,8 +1350,12 @@ function unequipSlot(slot){
     if (!inv.bag[i]){ idx = i; break; }
   }
   if (idx < 0){ toast('背包已满，无法卸下'); return; }
+
+  var guard = equipGuardBegin();
   inv.bag[idx] = item;
   inv.equipped[slot] = null;
+  if (!equipGuardCommit(guard, '卸装')) return;
+
   inv.selected = { where:'bag', key:idx };
 }
 
@@ -2107,8 +2235,11 @@ function handleItemDrop(src, dst){
       mergeLevels(worn, a);
       inv.bag[src.key] = null;
     } else {
+      /* 交换完成后整套装备的上限可能变低：先预判，超限就整次回滚 */
+      var g1 = equipGuardBegin();
       inv.equipped[dst.key] = a;
       inv.bag[src.key] = worn || null;
+      if (!equipGuardCommit(g1, '换装')) return false;
       trackCollection(a);
     }
     return true;
@@ -2117,8 +2248,10 @@ function handleItemDrop(src, dst){
   /* 装备槽 → 背包 */
   if (src.where === 'equip' && dst.where === 'bag'){
     if (!b){
+      var g2 = equipGuardBegin();
       inv.equipped[src.key] = null;
       inv.bag[dst.key] = a;
+      if (!equipGuardCommit(g2, '卸装')) return false;
     } else if (b.id === a.id && a.level < EQUIP_MAX_LEVEL){
       if (b.locked){ toast('「' + itemLabel(b) + '」已锁定，不能当作材料'); return false; }
       mergeLevels(a, b);
@@ -2128,8 +2261,10 @@ function handleItemDrop(src, dst){
         toast('不能同时装备两件相同名称的饰品');
         return false;
       }
+      var g3 = equipGuardBegin();
       inv.equipped[src.key] = b;
       inv.bag[dst.key] = a;
+      if (!equipGuardCommit(g3, '换装')) return false;
       trackCollection(b);
     }
     return true;
@@ -2369,6 +2504,10 @@ function equipLoadout(idx){
   var changed = 0;
   var trinketIds = trinketSlotIds();
 
+  /* 整套换装：先按全部换完的结果预判上限；任一资源超限就整次回滚，
+     绝不会出现「换到一半才发现有一项超了」的半套状态（v0.19.0） */
+  var guard = equipGuardBegin();
+
   for (var si = 0; si < EQUIP_SLOT_IDS.length; si++){
     var slot = EQUIP_SLOT_IDS[si];
     var want = snap[slot];
@@ -2417,6 +2556,9 @@ function equipLoadout(idx){
 
   inv.selected = null;
   invSigCache = '';
+
+  /* 整套判定：通过才保留这次换装，否则全部还原 */
+  if (changed > 0 && !equipGuardCommit(guard, '换装')) return;
 
   if (missing.length){
     toast('缺少 ' + missing.join('、') + '，已跳过');

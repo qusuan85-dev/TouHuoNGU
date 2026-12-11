@@ -18,6 +18,12 @@ function stepGame(dt){
   if (regen > 0 && e.current < capEff){
     e.current = Math.min(capEff, e.current + regen * dt);
   }
+  /* 兜底（v0.19.0）：任何路径把上限降下来（卸装、方案、挑战收尾），
+     当前灵力都不该停在上限之上。⑨ 挑战锁 99 时跳过，免得把存量裁没。 */
+  if (e.current > capEff && !equipCapLocked()){
+    e.current = capEff;
+    refreshIdle();
+  }
 
   /* 若已分配超过当前总量（读档异常 / 上限变化），按比例回收 */
   var used = calcUsed();
@@ -2424,6 +2430,7 @@ function init(){
 
   syncCheckboxes();
   refreshIdle();
+  clampResourcesToCaps();   // 读档后先裁一次：旧档可能停在上限之上（v0.19.0）
   syncBossState();
   showView(gameState.ui.view);
   updateUI();
