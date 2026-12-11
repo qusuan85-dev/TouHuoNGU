@@ -382,12 +382,18 @@ function updateNguList(defs, mode){
     var cost = isMagic ? nguMagicCost(def.id) : nguCost(def.id);
     var pct = cost > 0 ? Math.min(100, (t.progress / cost) * 100) : 0;
 
-    /* 满条锁定（与修行同一套判定：≥4 级/秒锁 100%） */
-    var nguRate = (isMagic ? magicNguSecRate() : nguSecRate()) * t.alloc;
-    var nguFull = barLocked(cost, nguRate);
+    /* 三态（与修行同一套判定）：≥4 级/秒锁满条，单 tick 满速才叫「满速」 */
+    var nguBaseRate = isMagic ? magicNguSecRate() : nguSecRate();
+    var nguRate = nguBaseRate * t.alloc;
+    var nguState = speedStateOf(cost, nguBaseRate, t.alloc);
+    var nguFull = nguState !== 'pct';
     if (nguFull) pct = 100;
 
-    setText(refs.label, def.name + '　' + def.short + '　' + (nguFull ? '满速' : pct.toFixed(1) + '%'));
+    var nguStateTxt = nguState === 'tick' ? '单 tick 满速'
+                    : nguState === 'fast' ? ('高速 · ' + fmtSpeedPerSec(cost > 0 ? nguRate / cost : 0) + ' 级/秒')
+                    : pct.toFixed(1) + '%';
+
+    setText(refs.label, def.name + '　' + def.short + '　' + nguStateTxt);
     refs.node.classList.toggle('fullspeed', nguFull);
     setText(refs.lv, 'Lv.' + t.level);
     setText(refs.effect, nguEffectText(def.id, t.level));
@@ -1182,11 +1188,17 @@ function updateBloodView(){
     var cost = ritualCost(def.id);
     var pct = cost > 0 ? Math.min(100, (t.progress / cost) * 100) : 0;
 
-    var rRate = ritualSecRate() * t.alloc;
-    var rFull = barLocked(cost, rRate);
+    var rRateBase = ritualSecRate();
+    var rRate = rRateBase * t.alloc;
+    var rState = speedStateOf(cost, rRateBase, t.alloc);
+    var rFull = rState !== 'pct';
     if (rFull) pct = 100;
 
-    setText(refs.label, def.name + '　成本 ' + fmt(cost) + '　' + (rFull ? '满速' : pct.toFixed(1) + '%'));
+    var rStateTxt = rState === 'tick' ? '单 tick 满速'
+                  : rState === 'fast' ? ('高速 · ' + fmtSpeedPerSec(cost > 0 ? rRate / cost : 0) + ' 级/秒')
+                  : pct.toFixed(1) + '%';
+
+    setText(refs.label, def.name + '　成本 ' + fmt(cost) + '　' + rStateTxt);
     refs.node.classList.toggle('fullspeed', rFull);
     setText(refs.lv, 'Lv.' + t.level);
     setText(refs.alloc, String(t.alloc));

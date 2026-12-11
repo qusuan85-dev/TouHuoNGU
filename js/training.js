@@ -1297,12 +1297,18 @@ function updateCards(){
     var cost = levelCost(id);
     var pct = cost > 0 ? Math.min(100, (t.progress / cost) * 100) : 0;
 
-    /* 满条锁定：每秒升 ≥4 级（单轮 ≤0.25s）时锁 100%，别让余数百分比乱闪 */
-    var fullSpeed = barLocked(cost, trainSecRate() * t.alloc);
+    /* 三态：≥4 级/秒锁满条，但「满速」只留给分配 ≥ 单 tick 满速的条目 */
+    var trainRate = trainSecRate();
+    var state = speedStateOf(cost, trainRate, t.alloc);
+    var fullSpeed = state !== 'pct';
     if (fullSpeed) pct = 100;
 
     var tag = '+' + def.perLevel + (def.kind === 'atk' ? ' 攻/级' : ' 防/级');
-    setText(refs.label, def.name + '　' + tag + '　' + (fullSpeed ? '满速' : pct.toFixed(1) + '%'));
+    var stateTxt = state === 'tick' ? '单 tick 满速'
+                 : state === 'fast' ? ('高速 · ' + fmtSpeedPerSec(cost > 0 ? (trainRate * t.alloc) / cost : 0) + ' 级/秒')
+                 : pct.toFixed(1) + '%';
+
+    setText(refs.label, def.name + '　' + tag + '　' + stateTxt);
     refs.node.classList.toggle('fullspeed', fullSpeed);
     setText(refs.lv, 'Lv.' + t.level);
     setText(refs.cost, '能耗 ' + Math.round((t.capReduction || 1) * 100) + '%');

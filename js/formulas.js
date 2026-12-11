@@ -55,6 +55,25 @@ function tickNeed(cost, secRate){
 }
 
 /* =========================================================
+   v0.20.7：进度条三态（普通百分比 / 高速 / 单 tick 满速）
+   —— 「满速」在本作里专指「分配 ≥ 单 tick 满速所需」，
+      而满条锁定从 4 级/秒 就开始了，两者的口径必须分开说。
+   ========================================================= */
+/** 每秒完成次数，给标签用：<100 保留两位，≥100 取整 */
+function fmtSpeedPerSec(v){
+  if (!(v > 0) || !isFinite(v)) return '0';
+  return v >= 100 ? String(Math.round(v)) : v.toFixed(2);
+}
+
+/** 三态：'tick' 单 tick 满速 / 'fast' 高速（≥4 次每秒） / 'pct' 普通百分比 */
+function speedStateOf(cost, secRate, alloc){
+  var need = tickNeed(cost, secRate);
+  if (need > 0 && alloc >= need) return 'tick';
+  if (barLocked(cost, secRate * alloc)) return 'fast';
+  return 'pct';
+}
+
+/* =========================================================
    v0.20.5：经验商店新商品的派生加成
    —— 只读 expShop.purchased 的等级，不往存档写任何新字段，
       在线 / 离线 / 明细三处调的是同一个函数。

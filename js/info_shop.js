@@ -1082,6 +1082,7 @@ function tipPct(v){
 
 function tipSec(sec){
   if (!isFinite(sec) || sec <= 0) return '—';
+  if (sec < 1) return sec.toFixed(3) + ' 秒';        // 高速条：0.126 秒 / 级，别被抹成 0.1
   if (sec < 60) return sec.toFixed(1) + ' 秒';
   if (sec < 3600) return Math.floor(sec / 60) + ' 分 ' + Math.round(sec % 60) + ' 秒';
   return (sec / 3600).toFixed(1) + ' 小时';
@@ -1323,14 +1324,19 @@ function tipTrainRow(id){
   var mul = 1 + nguEffects().trainPct / 100;
   var perSec = t.alloc * energyPowerEff() * mul;
   var sec = perSec > 0 ? cost / perSec : Infinity;
+  var need = tickNeed(cost, trainSecRate());
 
   h += tipLine('单级所需进度', fmt(cost));
   h += tipLine('已分配灵力', fmt(t.alloc));
   h += tipLine('每秒进度', fmtRate(perSec) + ' / 秒');
   h += tipLine('升级耗时', perSec > 0 ? tipSec(sec) + ' / 级' : '未分配灵力');
+  h += tipLine('当前速率', perSec > 0 ? (fmtSpeedPerSec(perSec / cost) + ' 级 / 秒') : '—');
+  h += tipLine('单 tick 满速需', fmt(need) + ' 灵力');
   h += tipLine('当前总加成', '+' + fmt(t.level * def.perLevel) + (def.kind === 'atk' ? ' 攻击' : ' 防御'));
   h += tipLine('能耗系数', Math.round((t.capReduction || 1) * 100) + '%');
-  h += tipNote('分配越多越快，但灵力是和大家共用的。');
+  h += tipNote(t.alloc >= need
+    ? '已经达到单 tick 满速：再往上加也不会更快了（除非等级或成本变了）。'
+    : '分配越多越快，但灵力是和大家共用的；分到「单 tick 满速」这一档就到底了。');
   return h;
 }
 
