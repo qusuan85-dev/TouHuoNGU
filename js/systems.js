@@ -382,9 +382,9 @@ function updateNguList(defs, mode){
     var cost = isMagic ? nguMagicCost(def.id) : nguCost(def.id);
     var pct = cost > 0 ? Math.min(100, (t.progress / cost) * 100) : 0;
 
-    /* 满速锁满条（与修行同一套判定） */
-    var nguNeed = tickNeed(cost, isMagic ? magicNguSecRate() : nguSecRate());
-    var nguFull = nguNeed > 0 && t.alloc >= nguNeed;
+    /* 满条锁定（与修行同一套判定：≥4 级/秒锁 100%） */
+    var nguRate = (isMagic ? magicNguSecRate() : nguSecRate()) * t.alloc;
+    var nguFull = barLocked(cost, nguRate);
     if (nguFull) pct = 100;
 
     setText(refs.label, def.name + '　' + def.short + '　' + (nguFull ? '满速' : pct.toFixed(1) + '%'));
@@ -402,7 +402,7 @@ function updateNguList(defs, mode){
       }
     }
     setText(refs.alloc, String(t.alloc));
-    setWidth(refs.fill, pct);
+    setBar(refs.fill, pct, nguFull);
 
     refs.add.disabled = idle < 1;
     refs.sub.disabled = t.alloc < 1;
@@ -1178,15 +1178,15 @@ function updateBloodView(){
     var cost = ritualCost(def.id);
     var pct = cost > 0 ? Math.min(100, (t.progress / cost) * 100) : 0;
 
-    var rNeed = tickNeed(cost, ritualSecRate());
-    var rFull = rNeed > 0 && t.alloc >= rNeed;
+    var rRate = ritualSecRate() * t.alloc;
+    var rFull = barLocked(cost, rRate);
     if (rFull) pct = 100;
 
     setText(refs.label, def.name + '　成本 ' + fmt(cost) + '　' + (rFull ? '满速' : pct.toFixed(1) + '%'));
     refs.node.classList.toggle('fullspeed', rFull);
     setText(refs.lv, 'Lv.' + t.level);
     setText(refs.alloc, String(t.alloc));
-    setWidth(refs.fill, pct);
+    setBar(refs.fill, pct, rFull);
 
     refs.add.disabled = !magicOn || idle < 1;
     refs.sub.disabled = t.alloc < 1;
@@ -1482,9 +1482,11 @@ function updateWishView(){
     var maxed = lv >= def.maxLv;
     var cost = wishCost(def);
     var pct = maxed ? 100 : Math.min(100, (wishProg(def.id) / cost) * 100);
+    var wFull = !maxed && barLocked(cost, wishSecRate() / Math.max(1, wishActiveIds().length));
     setText(refs.lv, 'Lv.' + lv + ' / ' + def.maxLv);
     setText(refs.cost, maxed ? '已满级' : ('下一级 ' + fmt(cost) + ' 进度'));
-    setWidth(refs.fill, pct);
+    setBar(refs.fill, pct, wFull);
+    refs.node.classList.toggle('fullspeed', wFull);
     refs.node.hidden = !stageRequirementMet(def);
     refs.node.classList.toggle('active', !!gameState.wish.active[def.id]);
     refs.node.classList.toggle('maxed', maxed);
@@ -1525,7 +1527,9 @@ function updateWishView(){
     setText(hr.cost, hk
       ? ('成本 ' + fmt(cost2) + ' 信仰 · 当前加成 ×' + hackMul(hdef.id).toFixed(2))
       : hackLockHint());
-    setWidth(hr.fill, Math.min(100, (hackProg(hdef.id) / cost2) * 100));
+    var hFull = hk && barLocked(cost2, alloc2 * hackSecRate());
+    setBar(hr.fill, Math.min(100, (hackProg(hdef.id) / cost2) * 100), hFull);
+    hr.node.classList.toggle('fullspeed', hFull);
     hr.node.classList.toggle('locked', !hk);
     if (hr.btns){
       for (var hi = 0; hi < hr.btns.length; hi++){
@@ -1629,8 +1633,10 @@ function updateMoneyView(){
   var s = MONEY_REFS.speed;
   if (s){
     var costS = moneySpeedCost();
-    setText(s.lv, 'Lv.' + m.speedLv);
-    setWidth(s.fill, costS > 0 ? Math.min(100, (m.speedProg / costS) * 100) : 0);
+    var sFull = barLocked(costS, moneySpeedSecRate() * m.speedAlloc);
+    setText(s.lv, 'Lv.' + m.speedLv + (sFull ? ' · 满速' : ''));
+    setBar(s.fill, costS > 0 ? Math.min(100, (m.speedProg / costS) * 100) : 0, sFull);
+    s.node.classList.toggle('fullspeed', sFull);
     setText(s.info, m.speedAlloc + ' 点灵力 · 成本 ' + fmt(costS) +
       ' · 满速 ' + fmt(tickNeed(costS, moneySpeedSecRate())));
     s.add.disabled = !on || idleE < 1;
@@ -1642,8 +1648,10 @@ function updateMoneyView(){
   var u = MONEY_REFS.mult;
   if (u){
     var costM = moneyMultCost();
-    setText(u.lv, 'Lv.' + m.multLv);
-    setWidth(u.fill, costM > 0 ? Math.min(100, (m.multProg / costM) * 100) : 0);
+    var uFull = barLocked(costM, moneyMultSecRate() * m.multAlloc);
+    setText(u.lv, 'Lv.' + m.multLv + (uFull ? ' · 满速' : ''));
+    setBar(u.fill, costM > 0 ? Math.min(100, (m.multProg / costM) * 100) : 0, uFull);
+    u.node.classList.toggle('fullspeed', uFull);
     setText(u.info, m.multAlloc + ' 点魔力 · 成本 ' + fmt(costM) +
       ' · 满速 ' + fmt(tickNeed(costM, moneyMultSecRate())));
     u.add.disabled = !on || idleM < 1;

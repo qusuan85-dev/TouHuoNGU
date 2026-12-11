@@ -801,6 +801,37 @@ function setWidth(node, pct){
   node.style.width = s;
 }
 
+/* =========================================================
+   进度条「防闪烁满条锁定」（对齐原版 NGU Idle，v0.20.2）
+   —— 每秒能跑完 ≥4 次（单轮 ≤0.25 秒）时，0%→100% 的中间态根本画不出来：
+      100ms 的主循环一帧就跨掉 40% 以上的进度，屏幕上只剩抽搐。
+      原版的做法是直接锁 100% 常亮，只让旁边的等级数字继续涨；
+      速度掉回 4 次/秒以下，立刻恢复正常的 0%→100% 推进。
+   判定只读「单轮成本 / 每秒进度产出」，不碰任何 DOM。
+   ========================================================= */
+var BAR_LOCK_PER_SEC = 4;
+
+/** 每秒完成次数（cost：单轮成本，rate：已按分配量算好的每秒进度产出） */
+function barPerSec(cost, rate){
+  if (!(cost > 0) || !(rate > 0)) return 0;
+  var v = rate / cost;
+  return (isFinite(v) && v > 0) ? v : 0;
+}
+
+/** 该进度条是否已进入「满条锁定」区（≥4 次/秒） */
+function barLocked(cost, rate){
+  return barPerSec(cost, rate) >= BAR_LOCK_PER_SEC;
+}
+
+/** 写进度条：locked 时锁 100% 并挂满条样式。
+    只改 style.width 与一个 class，不做任何 DOM 结构改动。 */
+function setBar(node, pct, locked){
+  if (!node) return;
+  setWidth(node, locked ? 100 : pct);
+  var host = node.parentNode;
+  if (host && host.classList) host.classList.toggle('fullbar', !!locked);
+}
+
 /* 提示条：最多同时 2 条；同文案只刷新倒计时，不重复生成 */
 var TOAST_MAX = 2;
 

@@ -224,7 +224,11 @@
   overflow:hidden;
 }
 
-.money-bar > i{ display:block; height:100%; width:0; background:var(--gold); }
+.money-bar > i{ display:block; height:100%; width:0; background:var(--gold); transition:none; }
+
+/* 满条锁定（v0.20.2）：怀表 / 奇迹 / 黑客研究一旦 ≥4 次/秒也常亮，标题跟着转绿 */
+.money-row.fullspeed .money-row-head b,
+.money-row.fullspeed .money-row-head span{ color:#0A5F26; }
 
 .money-row-foot{
   display:flex;
@@ -880,6 +884,10 @@
 }
 
 .wish-lv{ font-size:10.5px; color:#3C3C3C; }
+
+/* 满条锁定（v0.20.2）：奇迹 / 微调研究 ≥4 次/秒时标题转绿，和满条呼应 */
+.wish-row.fullspeed .wish-head b,
+.wish-row.fullspeed .wish-lv{ color:#0A5F26; }
 
 .wish-desc{ font-size:10.5px; line-height:1.45; color:#2E2E2E; margin-bottom:5px; }
 

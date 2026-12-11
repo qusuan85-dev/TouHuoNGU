@@ -1250,9 +1250,8 @@ function updateCards(){
     var cost = levelCost(id);
     var pct = cost > 0 ? Math.min(100, (t.progress / cost) * 100) : 0;
 
-    /* 满速锁满条：单 tick 能升 1 级以上时固定 100%，别让余数百分比乱闪 */
-    var need = tickNeed(cost, trainSecRate());
-    var fullSpeed = need > 0 && t.alloc >= need;
+    /* 满条锁定：每秒升 ≥4 级（单轮 ≤0.25s）时锁 100%，别让余数百分比乱闪 */
+    var fullSpeed = barLocked(cost, trainSecRate() * t.alloc);
     if (fullSpeed) pct = 100;
 
     var tag = '+' + def.perLevel + (def.kind === 'atk' ? ' 攻/级' : ' 防/级');
@@ -1261,7 +1260,7 @@ function updateCards(){
     setText(refs.lv, 'Lv.' + t.level);
     setText(refs.cost, '能耗 ' + Math.round((t.capReduction || 1) * 100) + '%');
     setText(refs.alloc, String(t.alloc));
-    setWidth(refs.fill, pct);
+    setBar(refs.fill, pct, fullSpeed);
 
     refs.sub.disabled = t.alloc < 1;
     refs.add.disabled = idle < 1;

@@ -516,6 +516,15 @@ b{ font-weight:700; }
 
 .trow.locked .pbar > i{ background:transparent; }
 
+/* 满条锁定（v0.20.2）：每秒 ≥4 次时锁 100% 常亮。
+   只提亮 + 加一圈内高光，不加任何动画——要的就是「稳稳亮着」。 */
+.pbar.fullbar > i,
+.bar.fullbar > i,
+.money-bar.fullbar > i{
+  filter:brightness(1.12) saturate(1.2);
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.45), 0 0 6px rgba(255,255,255,.35);
+}
+
 .pbar > .plabel{
   position:absolute;
   inset:0;
@@ -1130,6 +1139,7 @@ b{ font-weight:700; }
   width:0;
   background:rgba(26,26,26,.32);
   pointer-events:none;
+  transition:none;
 }
 
 .skill.cooling{ color:#555; }
