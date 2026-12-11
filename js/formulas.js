@@ -317,11 +317,11 @@ function adventureDropModifiers(eq, ngu){
   var blood = gameState.blood.dropBonus || 0;
   var achievement = achBonus().dropPct;
   var digger = diggerDropPct();
-  var mac = Math.max(0, (macMul('rainbow') - 1) * 100);   // 小神灵：虹欲（掉率）
+  var mac = macMul('rainbow');   // 小神灵：虹欲（掉率，乘算）
   var perk = selloutDropMul();
-  var factor = (1 + ngu.luckPct / 100) * (1 + (eq.dropPct + set) / 100) * perk;
+  var factor = (1 + ngu.luckPct / 100) * (1 + (eq.dropPct + set) / 100) * perk * mac;
   return { set: set, sakura: sakura, blood: blood, achievement: achievement, digger: digger, mac: mac,
-           perk: perk, factor: factor, points: achievement + sakura + blood + digger + mac };
+           perk: perk, factor: factor, points: achievement + sakura + blood + digger };
 }
 
 /** 掉落雷达采用固定百分点。 */
