@@ -186,10 +186,22 @@
       apply:function(){ gameState.magic.bars += 1; }
     },
     {
-      /* 背包格 16 → 40：单价 5 + 已买×3（5 / 8 / 11 … 74） */
+      /* 背包格 24 → 64（v0.17.0：24 档 → 40 档）：单价 5 + 已买×3（5 / 8 / 11 … 122，合计 2540 EXP） */
       id:'bagSlot', group:'misc', name:'背包格', unit:1, unitLabel:'格', cost:5,
-      maxBought:24, step:3,
+      maxBought:40, step:3,
       costOf:function(bought){ return Math.floor(5 + bought * 3); },
+      fmt:function(v){ return String(v); },
+      get:function(){ return bagSize(); },
+      apply:function(){
+        gameState.inventory.bagSize = Math.min(bagSizeCap(), bagSize() + 1);
+        invSigCache = '';
+      }
+    },
+    {
+      /* 后期背包扩板 +28 格（第 126 关开放）：单价 1500 + 已买×900（1500 … 25800，合计 382200 EXP） */
+      id:'bagSlot2', group:'misc', name:'背包扩板（后期）', unit:1, unitLabel:'格', cost:1500,
+      maxBought:28, unlockStage:126,
+      costOf:function(bought){ return Math.floor(1500 + bought * 900); },
       fmt:function(v){ return String(v); },
       get:function(){ return bagSize(); },
       apply:function(){
@@ -288,7 +300,7 @@
     },
     {
       id:'pocket', name:'八云紫的隙间口袋', cost:150, limit:2, tag:'背包',
-      desc:'每次立即 +4 格背包容量（可买 2 次，最多扩到 48 格）',
+      desc:'每次立即 +4 格背包容量（可买 2 次，全解锁后背包上限 116 格）',
       flavor:'八云紫：口袋里的空间和你的存款一样，看着空，其实很深。'
     },
     {

@@ -393,7 +393,7 @@ function selloutTrainMul(){ return selloutHas('chip') ? 0.5 : 1; }
 
 function selloutPocketBonus(){ return selloutBought('pocket') * 4; }
 
-/** 背包容量上限：经验商店买到 40，隙间口袋再 +8 */
+/** 背包容量上限：经验商店两条线 + 里程碑 共 108，隙间口袋再 +8（全解锁 116） */
 function bagSizeCap(){ return BAG_MAX + selloutPocketBonus(); }
 
 /* ---------- 每日抽签 ---------- */

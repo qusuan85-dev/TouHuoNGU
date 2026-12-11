@@ -343,6 +343,18 @@ function awardBossKill(stage){
       pushLog('隙间微调已解锁：信仰可以直接换成永久倍率', 'good');
       toast('隙间微调已解锁');
     }
+
+    /* —— 背包里程碑扩容（v0.17.0）：到关自动加格，不需要购买 —— */
+    for (var bmi = 0; bmi < BAG_MILESTONES.length; bmi++){
+      var bm = BAG_MILESTONES[bmi];
+      if (inc.bestStageEver >= bm.stage && prevBest < bm.stage){
+        var gained = syncBagSlots();
+        if (gained > 0){
+          pushLog('背包扩容：+' + gained + ' 格（第 ' + bm.stage + ' 关里程碑 · ' + bm.why + '）', 'good');
+          toast('背包扩容 +' + gained + ' 格');
+        }
+      }
+    }
   }
 
   storyDirty = true;

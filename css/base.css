@@ -1195,6 +1195,9 @@ b{ font-weight:700; }
 
 .bag-grid{ display:grid; grid-template-columns:repeat(8, minmax(0,1fr)); gap:4px; }
 
+/* v0.17.0：后期背包超过 72 格时桌面端改用 10 列，避免整页被拉成一条长蛇（移动端见 mobile.css） */
+.bag-grid.dense{ grid-template-columns:repeat(10, minmax(0,1fr)); }
+
 .bag-cell{
   height:42px;
   background:#BEBEBE;

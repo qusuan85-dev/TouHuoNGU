@@ -201,14 +201,58 @@ var MISC_SET_NGU  = 15;         // 全 NGU 速度 +15%
 
 var MISC_SET_EXP  = 300;        // 一次性 300 EXP
 
-/* 背包容量 / 装备槽（放在 defaultState 之前，避免初始化顺序问题） */
-var BAG_MIN     = 16;   // 新档初始背包格（4×4）
+/* 背包容量 / 装备槽（放在 defaultState 之前，避免初始化顺序问题）
+   v0.17.0 容量重排：初始 24，里程碑 +16，经验商店 +40 / 后期扩板 +28，
+   圈钱小店的隙间口袋再 +8 —— 全解锁 116 格。 */
+var BAG_MIN     = 24;   // 新档初始背包格（6×4）
 
-var BAG_MAX     = 40;   // 最高 40 格（8×5）
+var BAG_LEGACY_MIN = 16;  // v0.16.0 及更早的初始格数：老档按 +8 补齐
+
+var BAG_MAX     = 108;  // 非口袋容量上限（初始 + 里程碑 + 经验商店两条线）
 
 var TRINKET_MAX = 3;    // 饰品槽上限
 
-var BAG_ARRAY_MAX = 48; // 背包内部数组长度：40（经验商店）+ 8（隙间口袋）
+var BAG_ARRAY_MAX = 120; // 背包内部数组长度：116 + 余量（隙间口袋全买也不越界）
+
+/* 里程碑自动扩容（v0.17.0）：到关即生效，不需要购买，跨轮回永久保留 */
+var BAG_MILESTONES = [
+  { stage: 25,  add: 4, why: '魔力 / 红雾解锁，掉落开始变多' },
+  { stage: 100, add: 4, why: '风神录篇通关，套装开始成套进包' },
+  { stage: 175, add: 8, why: '神灵庙篇通关，三套换装 + 强化石全塞得下' }
+];
+
+/** 里程碑给的格数（按历史最高关累计） */
+function bagMilestoneBonus(best){
+  var n = 0;
+  var b = intOf(best);
+  for (var i = 0; i < BAG_MILESTONES.length; i++){
+    if (b >= BAG_MILESTONES[i].stage) n += BAG_MILESTONES[i].add;
+  }
+  return n;
+}
+
+/** 背包保底格数：初始 + 已达到的里程碑 */
+function bagBaseFloor(best){
+  return BAG_MIN + bagMilestoneBonus(best);
+}
+
+/**
+ * 把背包格数抬到当前里程碑保底值（v0.17.0）
+ * 只在「差多少补多少」时动手，因此读档、跨关、重复调用都幂等。
+ * 返回本次补上的格数（0 表示没变）。
+ */
+function syncBagSlots(){
+  if (!gameState || !gameState.inventory) return 0;
+  var inv = gameState.inventory;
+  var floor = bagBaseFloor(gameState.incursion ? gameState.incursion.bestStageEver : 0);
+  var cur = Math.floor(numOr(inv.bagSize, BAG_MIN));
+  if (cur >= floor) return 0;
+  var cap = (typeof bagSizeCap === 'function') ? bagSizeCap() : BAG_MAX;
+  var next = Math.min(cap, floor);
+  inv.bagSize = next;
+  if (typeof invSigCache !== 'undefined') invSigCache = '';
+  return next - cur;
+}
 
 /* 圈钱小店（AP / Arbitrary Points）——全部白嫖，不接任何支付 */
 var AP_BOSS_FIRST = 5;   // 每关历史首杀
@@ -495,7 +539,8 @@ function defaultState(){
     inventory: {
       equipped: { head:null, body:null, weapon:null, trinket:null, trinket2:null, trinket3:null },
       bag: (function(){ var b = []; for (var i = 0; i < BAG_ARRAY_MAX; i++) b.push(null); return b; })(),
-      bagSize: BAG_MIN,     /* 已购买的背包格：16 → 40 */
+      bagSize: BAG_MIN,     /* 可见背包格：24 → 116 */
+      bagBase: BAG_MIN,     /* 该档创建时的初始格数（老档迁移用，见 sanitize） */
       trinketSlots: 1,      /* 已解锁的饰品槽：1 → 3 */
       selected: null,     // { where:'bag'|'equip', key }
       autoMerge: true,    // 自动合并新掉落
@@ -1210,14 +1255,30 @@ function sanitize(raw){
   var inv = (raw.inventory && typeof raw.inventory === 'object') ? raw.inventory : {};
   var eqSrc = (inv.equipped && typeof inv.equipped === 'object') ? inv.equipped : {};
 
-  /* 背包：新档 16 格；旧档没有 bagSize 时按旧数组长度保留（24 格不缩小） */
+  /* 背包：初始 24 格。
+     —— 老档迁移（v0.17.0）——
+     v0.16.0 及更早的初始是 16 格，档里只存「绝对格数」，没法凭空分辨哪几格是买的。
+     所以记一个 bagBase（该档创建时的初始格数）：老档没有这个字段 → 视为 16，
+     统一 +8 补齐新的初始格数；新档 bagBase=24 → 不再补，重复读档也幂等。
+     —— 里程碑保底 ——
+     最后再和 bagBaseFloor(历史最高关) 取较大值，老档不用重新爬关也能拿到应得的格数。 */
   var rawBag = Array.isArray(inv.bag) ? inv.bag : [];
   var rawSellPre = (raw.sellout && typeof raw.sellout === 'object') ? raw.sellout : {};
   var rawPocket = Math.floor(numOr((rawSellPre.bought || {}).pocket, 0));
   rawPocket = Math.max(0, Math.min(2, isFinite(rawPocket) ? rawPocket : 0));
   var capMax = BAG_MAX + rawPocket * 4;
   var capRaw = (typeof inv.bagSize === 'number' && isFinite(inv.bagSize)) ? inv.bagSize : rawBag.length;
-  s.inventory.bagSize = clampInt(numOr(capRaw, BAG_MIN), BAG_MIN, capMax);
+
+  var oldBagBase = (typeof inv.bagBase === 'number' && isFinite(inv.bagBase))
+    ? clampInt(inv.bagBase, 1, BAG_MIN) : BAG_LEGACY_MIN;
+  var baseBump = Math.max(0, BAG_MIN - oldBagBase);
+
+  s.inventory.bagBase = BAG_MIN;
+  s.inventory.bagSize = clampInt(numOr(capRaw, BAG_MIN) + baseBump, BAG_MIN, capMax);
+
+  /* 里程碑保底：跨版本/跨轮回都能补齐（只升不降，绝不动已有格里的物品） */
+  var msFloor = bagBaseFloor(s.incursion.bestStageEver);
+  if (s.inventory.bagSize < msFloor) s.inventory.bagSize = Math.min(capMax, msFloor);
 
   var trRaw = (typeof inv.trinketSlots === 'number' && isFinite(inv.trinketSlots)) ? inv.trinketSlots : 1;
   s.inventory.trinketSlots = clampInt(numOr(trRaw, 1), 1, TRINKET_MAX);

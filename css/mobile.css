@@ -866,3 +866,9 @@
   .ms-modal-list{ max-height:52vh; }
   .btn-dot > .dot{ width:7px; height:7px; }
 }
+
+
+/* v0.17.0：后期大背包在窄屏仍按 46px 自适应列数，不继承桌面 10 列 */
+@media (max-width: 860px){
+  .bag-grid.dense{ grid-template-columns:repeat(auto-fill, minmax(46px, 1fr)); }
+}

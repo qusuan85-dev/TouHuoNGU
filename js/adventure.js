@@ -5,7 +5,7 @@
 
 var EQUIP_MAX_LEVEL = 100;
 
-/** 当前背包格数（16 ~ 40） */
+/** 当前背包格数（初始 24，全解锁 116；上限见 bagSizeCap） */
 function bagSize(){
   var n = (gameState && gameState.inventory) ? gameState.inventory.bagSize : BAG_MIN;
   if (typeof n !== 'number' || !isFinite(n)) n = BAG_MIN;
@@ -2319,6 +2319,7 @@ function syncInventoryShell(){
       bag.appendChild(c);
     }
     bag.classList.toggle('full', n >= bagSizeCap());
+    bag.classList.toggle('dense', n > 72);   // 后期大背包：桌面端换 10 列，别把页面拉太长
   }
 
   /* 容量提示 */
