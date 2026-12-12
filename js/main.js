@@ -85,7 +85,10 @@ function flushCatchUp(){
   catchUpPending = 0;
   if (sec < CATCHUP_LOG_MIN) return;
 
-  var text = '后台挂机追赶完成：已补算 ' + durStr(sec) + ' 进度';
+  /* v0.20.15：追赶期间被过滤掉的满级重复件顺手报一句 */
+  var filtered = (typeof flushMaxedFilteredLog === 'function') ? flushMaxedFilteredLog(true) : 0;
+  var text = '后台挂机追赶完成：已补算 ' + durStr(sec) + ' 进度' +
+             (filtered > 0 ? '，顺手过滤 ' + filtered + ' 件满级重复装备' : '');
   pushLog(text, 'good');
   toast(text);
 }
@@ -212,6 +215,9 @@ function stepGame(dt){
   gameState.rebirth.elapsed += dt;
   stepCombat(dt);
   stepAdventure(dt);
+
+  /* v0.20.15：被过滤掉的满级掉落攒够一条再写战报（8 秒节流，防刷屏） */
+  if (typeof flushMaxedFilteredLog === 'function') flushMaxedFilteredLog();
 }
 
 /** 累计进度并结算等级；溢出可连续升级 */
@@ -1833,6 +1839,16 @@ function bindEvents(){
     gameState.inventory.autoMerge = !!autoMergeBox.checked;
   });
 
+  /* v0.20.15：满级掉落过滤 —— 物品栏与冒险页各一个勾选框，改哪个都同步另一个 */
+  var filterBoxInv = E('inv-filter-maxed');
+  if (filterBoxInv) filterBoxInv.addEventListener('change', function(){
+    setMaxedFilter(!!filterBoxInv.checked);
+  });
+  var filterBoxAdv = E('adv-filter-maxed');
+  if (filterBoxAdv) filterBoxAdv.addEventListener('change', function(){
+    setMaxedFilter(!!filterBoxAdv.checked);
+  });
+
   var equipBtn = E('btn-equip');
   if (equipBtn) equipBtn.addEventListener('click', function(){
     var inv = gameState.inventory;
@@ -2661,6 +2677,10 @@ function syncCheckboxes(){
   if (syncBox2) syncBox2.checked = !!gameState.trainSync;
   var autoBoostBox = E('inv-autoboost');
   if (autoBoostBox) autoBoostBox.checked = !!gameState.inventory.autoBoost;
+  var filterIv = E('inv-filter-maxed');
+  if (filterIv) filterIv.checked = !!gameState.inventory.filterMaxed;
+  var filterAdv = E('adv-filter-maxed');
+  if (filterAdv) filterAdv.checked = !!gameState.inventory.filterMaxed;
 }
 
 try {

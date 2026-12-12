@@ -1100,7 +1100,7 @@ b{ font-weight:700; }
 
 .zone-mid span{ font-size:10px; color:#3C3C3C; }
 
-.adv-controls{ display:flex; gap:14px; align-items:center; margin-top:8px; }
+.adv-controls{ display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; margin-top:8px; }
 
 .chk{ display:inline-flex; align-items:center; gap:5px; font-size:11px; cursor:pointer; }
 

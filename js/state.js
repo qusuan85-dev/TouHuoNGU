@@ -563,6 +563,7 @@ function defaultState(){
       selected: null,     // { where:'bag'|'equip', key }
       autoMerge: true,    // 自动合并新掉落
       autoBoost: true,    // 自动注入新灵石
+      filterMaxed: false, // v0.20.15：过滤已满级（Lv.100）重复掉落（老档默认关）
       newDrops: false,    // 背包里有未处理的新掉落（导航黄点）
       loadouts: [null, null, null],  // 三套换装预设
       loadoutNames: ['方案 1', '方案 2', '方案 3']   // 配装自定义名称
@@ -577,7 +578,8 @@ function defaultState(){
       totalMonstersKilled: 0,
       totalFruitsHarvested: 0,
       totalExpSpent: 0,
-      totalPills: 0
+      totalPills: 0,
+      filteredMaxed: 0   // v0.20.15：被「过滤已满级装备」丢掉的件数（累计）
     },
 
     /* —— 东方挑战模式 —— */
@@ -1397,6 +1399,8 @@ function sanitize(raw){
   }
   s.inventory.autoMerge = (inv.autoMerge !== false);
   s.inventory.autoBoost = (inv.autoBoost !== false);
+  /* v0.20.15：老档没有这个开关 → 默认关闭（绝不能替玩家偷偷开始丢掉落） */
+  s.inventory.filterMaxed = (inv.filterMaxed === true);
   s.inventory.selected = null;
 
   /* —— 溢出暂存区（v0.18.0）：逐件清洗、超出上限的按权重保留 ——
@@ -1565,6 +1569,7 @@ function sanitize(raw){
   s.stats.totalFruitsHarvested = Math.max(0, Math.floor(numOr(statSrc.totalFruitsHarvested, 0)));
   s.stats.totalExpSpent = Math.max(0, Math.floor(numOr(statSrc.totalExpSpent, 0)));
   s.stats.totalPills = Math.max(0, Math.floor(numOr(statSrc.totalPills, 0)));
+  s.stats.filteredMaxed = Math.max(0, Math.floor(numOr(statSrc.filteredMaxed, 0)));
 
   /* —— 成就 —— */
   s.achievements = {};

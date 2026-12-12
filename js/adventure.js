@@ -811,13 +811,19 @@ function onMonsterKilled(){
     var pool = zoneDropPool(z);
     var def = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
     if (def){
-      var dest = addItemStatus({ id: def.id, level: 0 });
-      var luckyKind = (def.setKey === 'misc' || def.setKey === 'misc2' || def.setKey === 'misc3' ||
-                       def.setKey === 'misc4' || def.setKey === 'misc5') ? 'lucky' : 'good';
-      if (dest === 'overflow'){
-        pushAdvLog('背包已满，「' + def.name + '」Lv.0 已移入溢出暂存区（' + overflowList().length + '/' + OVERFLOW_MAX + '）', 'warn');
-      } else if (dest !== 'salvaged'){
-        pushAdvLog('掉落「' + def.name + '」Lv.0', luckyKind);
+      var dropped = { id: def.id, level: 0 };
+      if (maxedFilterHit(dropped)){
+        /* v0.20.15：满级重复件直接丢，不占格也不进溢出区（战报由 flushMaxedFilteredLog 合并） */
+        noteMaxedFiltered();
+      } else {
+        var dest = addItemStatus(dropped);
+        var luckyKind = (def.setKey === 'misc' || def.setKey === 'misc2' || def.setKey === 'misc3' ||
+                         def.setKey === 'misc4' || def.setKey === 'misc5') ? 'lucky' : 'good';
+        if (dest === 'overflow'){
+          pushAdvLog('背包已满，「' + def.name + '」Lv.0 已移入溢出暂存区（' + overflowList().length + '/' + OVERFLOW_MAX + '）', 'warn');
+        } else if (dest !== 'salvaged'){
+          pushAdvLog('掉落「' + def.name + '」Lv.0', luckyKind);
+        }
       }
     }
   }
@@ -892,12 +898,17 @@ function onTitanKilled(def, isAuto){
       dropId = set.items[Math.floor(Math.random() * set.items.length)].id;
     }
     var item = { id: dropId, level: 0, boostPower: 0, boostToughness: 0 };
-    var dropName = ITEM_MAP[item.id].name;
-    var tdest = addItemStatus(item);
-    if (tdest === 'overflow'){
-      pushAdvLog('背包已满，泰坦掉落「' + dropName + '」已移入溢出暂存区（' + overflowList().length + '/' + OVERFLOW_MAX + '）', 'warn');
-    } else if (tdest !== 'salvaged'){
-      pushAdvLog('泰坦掉落「' + dropName + '」Lv.0', 'good');
+    /* v0.20.15：泰坦掉落同样过一遍满级过滤（行首那条结算日志保留） */
+    if (maxedFilterHit(item)){
+      noteMaxedFiltered();
+    } else {
+      var dropName = ITEM_MAP[item.id].name;
+      var tdest = addItemStatus(item);
+      if (tdest === 'overflow'){
+        pushAdvLog('背包已满，泰坦掉落「' + dropName + '」已移入溢出暂存区（' + overflowList().length + '/' + OVERFLOW_MAX + '）', 'warn');
+      } else if (tdest !== 'salvaged'){
+        pushAdvLog('泰坦掉落「' + dropName + '」Lv.0', 'good');
+      }
     }
   }
 
@@ -1334,6 +1345,72 @@ function addItemStatus(item){
   var ovf = pushOverflow(item);
   if (ovf === 'salvaged') return 'salvaged';
   return 'overflow';
+}
+
+/* ---------- v0.20.15：满级重复装备过滤 ---------- */
+var maxedFilterPending = 0;      // 还没写进战报的件数
+var maxedFilterLogAt = 0;        // 上次写战报的时间戳
+var MAXED_FILTER_LOG_MS = 8000;  // 战报最多 8 秒一条，防刷屏
+
+/** 身上或背包里是否已经有这件装备的 Lv.100 成品 */
+function hasMaxedCopy(id){
+  var inv = gameState.inventory;
+  if (!inv || !id) return false;
+  var slots = inv.equipped || {};
+  for (var s in slots){
+    var it = slots[s];
+    if (it && it.id === id && (it.level | 0) >= EQUIP_MAX_LEVEL) return true;
+  }
+  var n = bagSize();
+  for (var i = 0; i < n; i++){
+    var b = inv.bag[i];
+    if (b && b.id === id && (b.level | 0) >= EQUIP_MAX_LEVEL) return true;
+  }
+  return false;
+}
+
+/**
+ * 这件掉落该不该被「过滤已满级装备」拦掉（v0.20.15）
+ * 只认普通可合并装备：强化石 / 小神灵 / 消耗品 / 任何未满级件 一律放行。
+ */
+function maxedFilterHit(item){
+  if (!item) return false;
+  var inv = gameState.inventory;
+  if (!inv || !inv.filterMaxed) return false;
+  if (isStone(item) || item.kind === 'stone') return false;
+  if (!item.id || !ITEM_MAP[item.id]) return false;          // 白名单：不是装备就不管
+  if ((item.level | 0) >= EQUIP_MAX_LEVEL) return false;     // 本身满级也照常入包
+  var seen = (gameState.collection && (gameState.collection[item.id] | 0)) || 0;
+  if (seen >= EQUIP_MAX_LEVEL) return true;                  // 图鉴历史最高已满级
+  return hasMaxedCopy(item.id);                              // 身上 / 背包已有满级同名
+}
+
+/** 记一笔被过滤掉的掉落（进统计），战报交给 flushMaxedFilteredLog 合并 */
+function noteMaxedFiltered(){
+  gameState.stats.filteredMaxed = (gameState.stats.filteredMaxed | 0) + 1;
+  maxedFilterPending++;
+}
+
+/** 把攒下的过滤件数合并成一条战报（8 秒一条；force = 后台追赶收尾时立刻写） */
+function flushMaxedFilteredLog(force){
+  if (!(maxedFilterPending > 0)) return 0;
+  var now = Date.now();
+  if (!force && now - maxedFilterLogAt < MAXED_FILTER_LOG_MS) return 0;
+  var n = maxedFilterPending;
+  maxedFilterPending = 0;
+  maxedFilterLogAt = now;
+  pushAdvLog('已自动过滤 ' + n + ' 件满级重复装备（不占背包，也不进溢出区）', '');
+  return n;
+}
+
+/** 开关本身：写档 + 物品栏 / 冒险页两个勾选框同步（关掉时把攒着的播报掉） */
+function setMaxedFilter(on){
+  gameState.inventory.filterMaxed = !!on;
+  var a = E('adv-filter-maxed');
+  var b = E('inv-filter-maxed');
+  if (a) a.checked = !!on;
+  if (b) b.checked = !!on;
+  if (!on) flushMaxedFilteredLog(true);
 }
 
 /** 背包里同名、等级最高且未满级的那格下标（全满级时退回任意同名，免得白丢） */

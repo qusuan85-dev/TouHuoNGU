@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#121114" />
 <title>幻想乡 NGU · 灵力修行</title>
 <!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
-  <link rel="stylesheet" href="css/base.css?v=0.20.14">
-  <link rel="stylesheet" href="css/panels.css?v=0.20.14">
-  <link rel="stylesheet" href="css/mobile.css?v=0.20.14">
+  <link rel="stylesheet" href="css/base.css?v=0.20.15">
+  <link rel="stylesheet" href="css/panels.css?v=0.20.15">
+  <link rel="stylesheet" href="css/mobile.css?v=0.20.15">
 </head>
 <body>
 <div class="app">
@@ -120,7 +120,7 @@
         <button class="btn btn-info-gear" id="btn-open-info-gear" title="游戏信息 → 设置与存档">⚙</button>
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
-      <div class="ver">v0.20.14 · 幻想乡 NGU</div>
+      <div class="ver">v0.20.15 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -423,6 +423,7 @@
             <div class="adv-controls">
               <label class="chk"><input type="checkbox" id="adv-idle" checked> 挂机模式（Idle）</label>
               <label class="chk"><input type="checkbox" id="adv-return" checked> 满血自动返图</label>
+              <label class="chk" data-tip="filter-maxed"><input type="checkbox" id="adv-filter-maxed"> 过滤已满级装备 (Lv.100)</label>
               <label class="chk" id="auto-kill-wrap" hidden><input type="checkbox" id="adv-autokill"> 自动退治魔理沙</label>
               <label class="chk" id="auto-kill-wrap2" hidden><input type="checkbox" id="adv-autokill2"> 自动退治幽幽子</label>
         <label class="chk" id="auto-kill-wrap3" hidden><input type="checkbox" id="adv-autokill3"> 自动退治辉夜/妹红</label>
@@ -518,6 +519,7 @@
                 <button class="btn btn-mini" id="btn-merge-all" hidden>一键全部合并</button>
                 <button class="btn btn-mini" id="btn-sort-bag">整理背包</button>
                 <label class="chk chk-mini"><input type="checkbox" id="inv-automerge" checked> 自动合并新掉落</label>
+                <label class="chk chk-mini" data-tip="filter-maxed"><input type="checkbox" id="inv-filter-maxed"> 过滤已满级装备 (Lv.100)</label>
                 <button class="btn btn-mini" id="btn-boost-all" hidden>一键注入灵石</button>
                 <label class="chk chk-mini"><input type="checkbox" id="inv-autoboost" checked> 自动注入新灵石</label>
                 <button class="btn btn-mini btn-trash-mini" id="btn-trash-mini" title="销毁当前选中的物品（同底部垃圾桶）">🗑️ 销毁选中</button>
@@ -882,7 +884,7 @@
 
                 <div class="card">
                   <h2 class="card-title">游戏信息</h2>
-                  <div class="kv"><span>版本</span><b>v0.20.14 自动退治 2 杀</b></div>
+                  <div class="kv"><span>版本</span><b>v0.20.15 满级掉落过滤</b></div>
                   <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
                   <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
                   <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
@@ -957,6 +959,7 @@
               <div class="info-sub">三、装备与冒险</div>
               <div class="info-card">
                 <p>冒险掉的同名装备可以一路合并到 Lv.100，整套满级会在「物品栏 → 套装图鉴」点亮永久全局加成——所以低级重复件别急着丢。灵石优先喂主力，鼠标悬停装备按 D 合并 / A 注灵石 / L 锁定。</p>
+                <p>某件装备一旦进了图鉴满级（或身上 / 背包里已有 Lv.100 同名），它再掉出来就没有用武之地了：勾上「过滤已满级装备」后这类重复件直接不进背包、也不占溢出区，战报里合并成一条「已自动过滤 N 件」；强化石、小神灵和任何没满级的件永远照常掉。</p>
                 <p>打不过就先回 0 号安全区回血，再对照「推荐无伤韧性」挑图；泰坦亲手退治满 2 次、力量与韧性双双达标、冷却也读完之后，冒险页就会冒出「自动退治」勾选框，勾上可以躺赢拿 AP。</p>
               </div>
 
@@ -1218,18 +1221,18 @@
 </div>
 
 <!-- 静态配置数据（挂载到 window.GAME_DATA） -->
-  <script src="data/core.js?v=0.20.14"></script>
-  <script src="data/stages.js?v=0.20.14"></script>
-  <script src="data/adventure.js?v=0.20.14"></script>
-  <script src="data/systems.js?v=0.20.14"></script>
+  <script src="data/core.js?v=0.20.15"></script>
+  <script src="data/stages.js?v=0.20.15"></script>
+  <script src="data/adventure.js?v=0.20.15"></script>
+  <script src="data/systems.js?v=0.20.15"></script>
 
   <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
-  <script src="js/state.js?v=0.20.14"></script>
-  <script src="js/formulas.js?v=0.20.14"></script>
-  <script src="js/training.js?v=0.20.14"></script>
-  <script src="js/adventure.js?v=0.20.14"></script>
-  <script src="js/systems.js?v=0.20.14"></script>
-  <script src="js/info_shop.js?v=0.20.14"></script>
-  <script src="js/main.js?v=0.20.14"></script>
+  <script src="js/state.js?v=0.20.15"></script>
+  <script src="js/formulas.js?v=0.20.15"></script>
+  <script src="js/training.js?v=0.20.15"></script>
+  <script src="js/adventure.js?v=0.20.15"></script>
+  <script src="js/systems.js?v=0.20.15"></script>
+  <script src="js/info_shop.js?v=0.20.15"></script>
+  <script src="js/main.js?v=0.20.15"></script>
 </body>
 </html>

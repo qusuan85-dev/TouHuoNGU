@@ -919,3 +919,10 @@
   .zd-meta{ font-size:10px; }
 }
 
+
+/* v0.20.15：冒险控制栏多了「过滤已满级装备」，窄屏允许换行、稍微收一收间距 */
+@media (max-width: 860px){
+  .adv-controls{ gap:5px 10px; }
+  .adv-controls .chk{ font-size:10.5px; }
+  .adv-controls .chk input{ width:14px; height:14px; }
+}

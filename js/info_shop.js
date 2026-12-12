@@ -1282,6 +1282,18 @@ function tipPreset(preset){
   return h;
 }
 
+/** v0.20.15：满级掉落过滤的悬停说明 */
+function tipFilterMaxed(){
+  var st = gameState.stats.filteredMaxed | 0;
+  var h = tipHeader('过滤已满级装备', '掉落过滤器 · ' + (gameState.inventory.filterMaxed ? '已开启' : '已关闭'));
+  h += '<div class="tt-desc">开启后，刷怪与泰坦掉出的<b>普通可合并装备</b>如果已经是满级重复件，直接丢掉：不占背包格子，也不进溢出暂存区。</div>';
+  h += tipLine('判定条件', '图鉴历史最高已达 Lv.100，或身上 / 背包已有 Lv.100 同名');
+  h += tipLine('永不过滤', '强化石 · 小神灵 · 消耗品 · 任何未满级装备');
+  h += tipLine('已过滤', fmt(st) + ' 件（累计）');
+  h += tipNote('图鉴与套装加成照常计入；关掉开关立刻恢复正常掉落。');
+  return h;
+}
+
 function tipReclaimEnergy(){
   var n = calcUsed();
   return tipHeader('全部回收', '灵力') +
@@ -1595,6 +1607,7 @@ function tipHtmlFor(key, el){
       case 'reclaim-energy': return tipReclaimEnergy();
       case 'reclaim-magic': return tipReclaimMagic();
       case 'reclaim-faith': return tipReclaimFaith();
+      case 'filter-maxed': return tipFilterMaxed();
       case 'train-row': return tipTrainRow(el.dataset.id);
       case 'ngu-row': return tipNguRow(el.dataset.id);
       case 'blood-row': return tipBloodRow(el.dataset.id);
@@ -2020,6 +2033,7 @@ function statsRowDefs(){
     { k:'rebirth', label:'异变轮回次数',       val:function(){ return fmt(gameState.rebirth.count); } },
     { k:'boss',    label:'历史击败 Boss 总数', val:function(){ return statsAggregates().bossKills + ' / ' + BOSS_COUNT; } },
     { k:'monster', label:'冒险击杀数',         val:function(){ return fmt(gameState.stats.totalMonstersKilled || 0); } },
+    { k:'filtered',label:'已过滤满级掉落',     val:function(){ return fmt(gameState.stats.filteredMaxed || 0) + ' 件'; } },
     { k:'titan',   label:'泰坦击杀总数',       val:function(){ return fmt(statsAggregates().titanSum); } },
     { k:'expGet',  label:'累计获得 EXP',       val:function(){ return fmt(gameState.exp.total); } },
     { k:'expSpend',label:'累计花费 EXP',       val:function(){ return fmt(gameState.stats.totalExpSpent || 0); } },
