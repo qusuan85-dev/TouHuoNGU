@@ -844,10 +844,19 @@ function onMonsterKilled(){
 }
 
 /* ---------- 泰坦：结算 / 自动退治 ---------- */
+/** v0.20.14：自动退治的前置手动击杀次数（全部泰坦统一；字段缺失时退回全局常量，再退回 2） */
+function titanAutoKillsOf(def){
+  var n = def && def.autoKills;
+  if (typeof n === 'number' && isFinite(n) && n > 0) return Math.floor(n);
+  if (typeof TITAN_AUTO_KILLS === 'number' && TITAN_AUTO_KILLS > 0) return Math.floor(TITAN_AUTO_KILLS);
+  return 2;
+}
+
+/** 自动退治门槛：累计手动击杀 ≥ N 次 + 力量 / 韧性双达标（老档 kills 直接参与判定） */
 function titanAutoUnlocked(def){
   var st = adventureStats();
   var t = titanState(def);
-  return (t.kills | 0) >= def.autoKills &&
+  return (t.kills | 0) >= titanAutoKillsOf(def) &&
          st.power >= def.autoPower &&
          st.toughness >= def.autoTough;
 }
@@ -2265,13 +2274,16 @@ function updateTitanStatus(){
     var st = titanState(def);
     var nextForm = titanForm(def);
     var formTag = nextForm ? ('（下一个：' + nextForm.name + ' · ' + nextForm.kind + '）') : '';
+    /* v0.20.14：还没攒够手动击杀时，直接在状态行尾报进度；够了就不显示，不占地方 */
+    var autoNeed = titanAutoKillsOf(def);
+    var killTag = (st.kills | 0) >= autoNeed ? '' : (' · 自动退治 ' + (st.kills | 0) + '/' + autoNeed + ' 杀');
     if (st.cooldown > 0){
       node.className = 'titan-status cooling';
-      setText(node, labels[def.id] + ' 冷却：' + mmss(st.cooldown) + formTag);
+      setText(node, labels[def.id] + ' 冷却：' + mmss(st.cooldown) + formTag + killTag);
     } else {
       node.className = 'titan-status ready';
-      setText(node, nextForm ? (labels[def.id] + '：' + nextForm.name + ' 等着你 · ' + nextForm.kind)
-                             : (readyText[def.id] || (def.name + ' 已现身')));
+      setText(node, (nextForm ? (labels[def.id] + '：' + nextForm.name + ' 等着你 · ' + nextForm.kind)
+                              : (readyText[def.id] || (def.name + ' 已现身'))) + killTag);
     }
   }
 }

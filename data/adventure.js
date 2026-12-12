@@ -22,6 +22,11 @@
     { tier:9, base:10000, name:'Ⅸ级灵石', desc:'大祀庙地基里挖出来的十七条宪法碎石，每一块都刻着“以肝为贵”。灵梦拿它砸装备时，隐约听见有人在念条文。' }
   ];
 
+/* v0.20.14：所有定时泰坦的「自动退治」前置手动击杀次数统一为 2 杀（攻防门槛不变）
+   判定见 js/adventure.js → titanAutoKillsOf() / titanAutoUnlocked()；
+   老档不需要迁移：kills 本来就在存档里，读档即按新门槛重新判定 */
+var TITAN_AUTO_KILLS = 2;
+
 var TITANS = [
     {
       id:'marisa', zone:4, name:'雾雨魔理沙', title:'普通的魔法使',
@@ -29,7 +34,7 @@ var TITANS = [
       cooldown:15 * 60,
       skillEvery:4, skillMult:1.6, skillHeal:0,
       skillLog:'「魔理沙轰出了一发极限火花！你的发际线后退了 1 厘米。」',
-      autoKills:5, autoPower:1500, autoTough:900,
+      autoKills:TITAN_AUTO_KILLS, autoPower:1500, autoTough:900,
       expBase:25, expStep:2, expCap:25,
       dropRate:0.25, setKey:'titan',
       awayText:'魔理沙骑着扫帚溜回魔法森林整理赃物了'
@@ -40,7 +45,7 @@ var TITANS = [
       cooldown:20 * 60,
       skillEvery:4, skillMult:1.8, skillHeal:0.05,
       skillLog:'「幽幽子顺手吃掉了你的便当，并吹出了一片反魂蝶！」',
-      autoKills:5, autoPower:5500, autoTough:3800,
+      autoKills:TITAN_AUTO_KILLS, autoPower:5500, autoTough:3800,
       expBase:60, expStep:4, expCap:60,
       dropRate:0.25, setKey:'meikai',
       awayText:'幽幽子端着茶回白玉楼吃点心去了'
@@ -52,7 +57,7 @@ var TITANS = [
       cooldown:30 * 60,
       skillEvery:4, skillMult:1.8, skillHeal:0.08,
       skillLog:'「永夜返·蓬莱玉枝」——五色弹幕与玉枝一起砸下。',
-      autoKills:6, autoPower:68000, autoTough:48000,
+      autoKills:TITAN_AUTO_KILLS, autoPower:68000, autoTough:48000,
       expBase:140, expStep:8, expCap:120,
       dropRate:0.25, setKey:'eternity', ap:15,
       forms:[
@@ -79,7 +84,7 @@ var TITANS = [
       cooldown:40 * 60,
       skillEvery:4, skillMult:1.9, skillHeal:0.05,
       skillLog:'「土著神·手长足长大人！」诹访子抬手，祭坛的地面整个翻了起来。',
-      autoKills:5, autoPower:1100000, autoTough:850000,
+      autoKills:TITAN_AUTO_KILLS, autoPower:1100000, autoTough:850000,
       expBase:260, expStep:15, expCap:240,
       dropRate:0.25, setKey:'suwako', ap:20,
       awayText:'诹访子抱着青蛙帽回祭坛底下睡觉去了'
@@ -90,7 +95,7 @@ var TITANS = [
       cooldown:60 * 60,
       skillEvery:4, skillMult:2.1, skillHeal:0.04,
       skillLog:'「蔷薇弹幕·无意识的妄想！」恋恋哼着歌甩出满屏花雨，你根本不知道它从哪个方向来。',
-      autoKills:5, autoPower:8e16, autoTough:6e16,
+      autoKills:TITAN_AUTO_KILLS, autoPower:8e16, autoTough:6e16,
       expBase:340, expStep:18, expCap:320,
       dropRate:0.25, setKey:'koishi', ap:25,
       awayText:'恋恋哼着不成调的歌，飘回熔炉室的看台上去了'
@@ -101,7 +106,7 @@ var TITANS = [
       cooldown:75 * 60,
       skillEvery:4, skillMult:2.2, skillHeal:0.04,
       skillLog:'「正体不明·紫色的噩梦！」鵺的弹幕忽然变成了一团看不懂的马赛克。',
-      autoKills:5, autoPower:1.6e21, autoTough:1.2e21,
+      autoKills:TITAN_AUTO_KILLS, autoPower:1.6e21, autoTough:1.2e21,
       expBase:420, expStep:22, expCap:400,
       dropRate:0.25, setKey:'nue', ap:30,
       awayText:'鵺钻进法界的裂缝里，顺手把你的 UI 也扭曲了一下'
@@ -112,7 +117,7 @@ var TITANS = [
       cooldown:85 * 60,
       skillEvery:4, skillMult:2.3, skillHeal:0.04,
       skillLog:'「变化·分福茶釜！」猯藏吐出一口烟，你手里的装备好像变成了茶壶。',
-      autoKills:5, autoPower:8e26, autoTough:6e26,
+      autoKills:TITAN_AUTO_KILLS, autoPower:8e26, autoTough:6e26,
       expBase:520, expStep:26, expCap:480,
       dropRate:0.25, setKey:'tanuki', ap:35,
       awayText:'猯藏叼着烟斗回佐渡喝茶去了'
@@ -511,6 +516,7 @@ var TITANS = [
   /* —— 导出 —— */
   window.GAME_DATA.BOOST_TIERS = BOOST_TIERS;
   window.GAME_DATA.TITANS = TITANS;
+  window.GAME_DATA.TITAN_AUTO_KILLS = TITAN_AUTO_KILLS;
   window.GAME_DATA.EQUIP_SLOTS = EQUIP_SLOTS;
   window.GAME_DATA.EQUIP_SETS = EQUIP_SETS;
   window.GAME_DATA.ITEM_MAP = ITEM_MAP;

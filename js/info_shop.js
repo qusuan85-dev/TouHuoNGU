@@ -1231,11 +1231,23 @@ function tipTitanRow(idx){
     h += tipLine('形态轮换', def.forms.map(function(x){ return x.name; }).join(' → ') + '（第 ' +
                  (((st.kills | 0) % def.forms.length) + 1) + ' 轮）');
   }
-  h += tipLine('累计击杀', fmt(st.kills));
-  h += tipLine('自动退治门槛', def.autoKills + ' 杀 · 力量 ' + fmt(def.autoPower) + ' · 韧性 ' + fmt(def.autoTough));
+  var autoNeed = titanAutoKillsOf(def);
+  var kills = st.kills | 0;
+  var killOk = kills >= autoNeed;
+  h += tipLine('累计击杀', fmt(kills) + ' 杀' + (killOk ? '（已达自动退治门槛）' : '（还差 ' + (autoNeed - kills) + ' 杀）'));
+  h += tipLine('自动退治门槛', autoNeed + ' 杀 · 力量 ' + fmt(def.autoPower) + ' · 韧性 ' + fmt(def.autoTough));
   h += tipLine('当前力量', fmt(stt.power) + (stt.power >= def.autoPower ? '（达标）' : '（未达标）'));
   h += tipLine('当前韧性', fmt(stt.toughness) + (stt.toughness >= def.autoTough ? '（达标）' : '（未达标）'));
-  h += tipNote(ok ? '条件已满足，可以在冒险页勾选自动退治。' : '去穿装备、升 NGU，把这两个数字顶上去。');
+  if (ok){
+    h += tipNote('条件已满足，可以在冒险页勾选自动退治。');
+  } else {
+    var lacks = [];
+    if (!killOk) lacks.push('手动退治 ' + (autoNeed - kills) + ' 次');
+    if (stt.power < def.autoPower) lacks.push('力量 ' + fmt(def.autoPower));
+    if (stt.toughness < def.autoTough) lacks.push('韧性 ' + fmt(def.autoTough));
+    h += tipNote('还差 ' + lacks.join(' · ') + '。' +
+                 (killOk ? '去穿装备、升 NGU，把这两个数字顶上去。' : '手动打完这几场，勾选框就会冒出来。'));
+  }
   return h;
 }
 
