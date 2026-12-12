@@ -2127,3 +2127,53 @@
 
 .tk-warn{ margin-top:8px; padding:4px 8px; font-size:11px; color:#6B2E0A;
   background:#E8DFC0; border:2px solid #A98A3E; border-radius:2px; }
+/* v0.21.1：右上角绿色 [该怎么做?] + 说明浮层 + 入库行 + 单级进度池 */
+.block-title > .tk-help-btn{ margin-left:6px; flex:0 0 auto; }
+
+.tk-help-btn{
+  padding:2px 9px;
+  font-size:11px;
+  font-weight:800;
+  line-height:1.35;
+  color:#08290F;
+  background:#2EE66B;
+  border:2px solid #0E0E0E;
+  border-radius:2px;
+  box-shadow:var(--shadow-in);
+  cursor:pointer;
+}
+
+.tk-help-btn:hover{ background:#49F07F; }
+
+.tk-help-btn[aria-expanded="true"]{ background:#1FBF56; color:#F2FFF6; }
+
+.tk-help{ margin:6px 0 8px; padding:6px 9px; font-size:11px; line-height:1.55; color:#2B2B2B;
+  background:#E8DFC0; border:2px solid #A98A3E; border-radius:2px; box-shadow:var(--shadow-in); }
+
+.tk-help[hidden]{ display:none; }
+
+.tk-help-h{ font-weight:800; color:#3D3A32; margin-bottom:2px; }
+
+.tk-help ul{ margin:0; padding-left:16px; }
+
+.tk-help li{ margin:2px 0; }
+
+.tk-help code{ font-size:10.5px; background:#D9CFA6; padding:0 3px; border-radius:2px; }
+
+.tk-k{ font-size:10px; font-weight:400; color:#6B2E0A; }
+
+.tk-bank{ display:flex; flex-wrap:wrap; gap:8px; margin-top:3px; font-size:10.5px; color:#0A4A6B; }
+
+.tk-bank b{ font-size:11px; color:#0A6B2E; }
+
+.tk-bank-left{ color:#5A5A5A; }
+
+.tk-row:not(.on) .tk-bank b{ color:#5A5A5A; }
+
+.tk-prog{ position:relative; height:10px; margin-top:4px; overflow:hidden;
+  background:#9F9A8C; border:1px solid #6E6A5E; border-radius:2px; box-shadow:var(--shadow-in); }
+
+.tk-prog > i{ display:block; height:100%; width:0; background:#3D6B2E; transition:width .2s linear; }
+
+.tk-prog > span{ position:absolute; left:0; right:0; top:0; text-align:center; font-size:9px; line-height:10px;
+  color:#F2F2F2; text-shadow:0 1px 0 #000; }

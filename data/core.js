@@ -132,11 +132,20 @@
   /* ---- SHOP_ITEMS ---- */
   var SHOP_ITEMS = [
     {
-      id:'tsukuSlot', group:'energy', name:'付丧灵气槽', unit:1, unitLabel:'槽 / 次', cost:300,
-      maxBought:5,
-      fmt:function(v){ return v + ' 槽'; },
+      /* v0.21.1：付丧灵气第 2 槽 · 50,000 EXP（第 178 关后可见） */
+      id:'tsukuSlot2', group:'sys', name:'付丧灵气槽 · 二', unit:1, unitLabel:'槽', cost:50000,
+      unlockStage:178, maxBought:1,
+      fmt:function(v){ return String(v); },
       get:function(){ return tsukuSlots(); },
-      apply:function(){ /* 槽位由购买次数派生（tsukuSlots），这里不额外写状态 */ }
+      apply:function(){ /* 槽位由购买记录派生（见 tsukuSlots），这里不额外写状态 */ }
+    },
+    {
+      /* v0.21.1：付丧灵气第 4 槽 · 250,000 EXP（第 178 关后可见） */
+      id:'tsukuSlot4', group:'sys', name:'付丧灵气槽 · 四', unit:1, unitLabel:'槽', cost:250000,
+      unlockStage:178, maxBought:1,
+      fmt:function(v){ return String(v); },
+      get:function(){ return tsukuSlots(); },
+      apply:function(){ /* 同上 */ }
     },
     {
       id:'cap', group:'energy', name:'灵力上限', unit:25, unitLabel:'上限 / 次', cost:2,
@@ -395,6 +404,18 @@
 
   /* ---- SELLOUT_PERKS（八云紫的圈钱小店 · AP 永久特权） ---- */
   var SELLOUT_PERKS = [
+    {
+      /* v0.21.1：付丧灵气第 3 槽 */
+      id:'tsuku_slot_a', group:'adventure', unlockStage:178, name:'付丧灵气槽 · 三', cost:4500, limit:1, tag:'灵气',
+      desc:'付丧灵气激活槽 +1（第二个 AP 槽是「付丧灵气槽 · 六」）。',
+      flavor:'八云紫：灵气这种东西，多开一扇窗就多一股风，风也是要收过路费的。'
+    },
+    {
+      /* v0.21.1：付丧灵气第 6 槽 */
+      id:'tsuku_slot_b', group:'adventure', unlockStage:178, name:'付丧灵气槽 · 六', cost:12000, limit:1, tag:'灵气',
+      desc:'付丧灵气激活槽 +1，六槽全开的最后一格。',
+      flavor:'八云紫：最后一格最贵，因为它凑齐的时候你会笑出来。'
+    },
     {
       id:'greed', group:'adventure', name:'灵梦的贪婪之心', cost:250, limit:1, tag:'掉率',
       desc:'全局冒险装备掉率永久 ×1.5（乘算，和词条、奇物志相乘叠加）',

@@ -156,15 +156,17 @@ function combatExchange(){
   if (c.playerHp <= 0){ onPlayerDefeated(); }
 }
 
-/** 历史首杀奖励：1~3 关 1 EXP；4~10 关 n-2 */
+/** 历史首杀奖励：1~3 关 1 EXP；4~10 关 n-2；辉针城 176~200 关按设计稿 620 → 1,200 EXP 线性递增 */
 function bossExpFirst(stage){
   var n = Math.max(1, stage | 0);
+  if (n >= 176) return Math.round(620 + (Math.min(n, 200) - 176) * (1200 - 620) / 24);
   return n <= 4 ? 1 : Math.max(1, Math.floor(n * 0.6));
 }
 
-/** 本轮重打奖励：1~3 关 0 EXP；4~10 关 max(1, floor((n-3)/2)) */
+/** 本轮重打奖励：1~3 关 0 EXP；4~10 关 max(1, floor((n-3)/2))；辉针城按首杀的 15%（90~180 EXP） */
 function bossExpRebirth(stage){
   var n = Math.max(1, stage | 0);
+  if (n >= 176) return Math.max(90, Math.min(180, Math.round(bossExpFirst(n) * 0.15)));
   return n <= 4 ? 0 : Math.max(1, Math.floor((n - 4) / 4));
 }
 
@@ -236,6 +238,23 @@ function awardBossKill(stage){
     if (inc.bestStageEver >= CHAL_UNLOCK_STAGE && prevBest < CHAL_UNLOCK_STAGE){
       pushLog('东方挑战模式已解锁', 'good');
       toast('挑战模式已解锁');
+    }
+    /* v0.21.1：辉针城篇四个解锁节点 */
+    if (inc.bestStageEver >= TSUKU_UNLOCK_STAGE && prevBest < TSUKU_UNLOCK_STAGE){
+      pushLog('付丧灵气已解锁（左侧导航新增页签）', 'good');
+      toast('付丧灵气已解锁');
+    }
+    if (inc.bestStageEver >= 182 && prevBest < 182){
+      pushLog('冒险地图「逆转溪流」（22 号区）已解锁', 'good');
+      toast('新地图：逆转溪流');
+    }
+    if (inc.bestStageEver >= 191 && prevBest < 191){
+      pushLog('冒险地图「倒悬辉针城」（23 号区）已解锁', 'good');
+      toast('新地图：倒悬辉针城');
+    }
+    if (inc.bestStageEver >= 200 && prevBest < 200){
+      pushLog('8 号泰坦「堀川雷鼓」与「和太鼓异空间」（24 号区）已解锁', 'good');
+      toast('新泰坦：堀川雷鼓');
     }
     if (inc.bestStageEver >= SAKURA_UNLOCK_STAGE && prevBest < SAKURA_UNLOCK_STAGE){
       pushLog('白玉楼 · 西行妖已解锁（果实 45 / 49 / 53 / 57 / 61 / 65 逐颗开放）', 'good');
@@ -1623,6 +1642,8 @@ var REB_ROWS = [
     on:function(){ return !!challengeRebirthCurve(rebirthMinutes()); } },
   { k:'reso',   label:'异变共鸣（NGU）',     last:true,
     on:function(){ return nguEffects().resonatePct > 0 || (gameState.ngu.resonate && gameState.ngu.resonate.level > 0); } },
+  { k:'tsuku',  label:'付丧灵气（合计）',  star:true,
+    on:function(){ return typeof tsukuUnlocked === 'function' && tsukuUnlocked() && tsukuTotalMul() > 1.0001; } },
   { k:'newbie', label:'新手加速系数 λ',
     on:function(){ return newbieLambda(gameState.incursion.bestStageThisRebirth) > 0; } },
   { k:'mult',   label:'轮回倍率合计',        last:true, hi:true },
@@ -1789,6 +1810,8 @@ function updateRebirthView(){
     } else if (def.k === 'reso'){
       curText = '×' + fmtMult(reso);
       if (last) lastText = '×1.00';
+    } else if (def.k === 'tsuku'){
+      curText = '×' + fmtMult(tsukuTotalMul()) + '（6 条合计 · 永久 ' + fmt(Math.floor(tsukuPermSum())) + ' Lv）';
     } else if (def.k === 'newbie'){
       curText = '×' + lambda.toFixed(2) + '（5~24 关专用）';
     } else if (def.k === 'mult'){

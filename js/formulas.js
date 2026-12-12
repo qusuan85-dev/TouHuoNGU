@@ -360,7 +360,7 @@ function moneyPerSec(){
          Math.pow(num, 0.22) * equipMoneyMul() * hackMul('h_money') *
          misc5Mul(3) *   // 毗沙门天的财务庇佑：赛钱 ×3.0
          macMul('gold') *     // 小神灵：金欲（赛钱 + 寻宝队）
-         tsukuMul('furnace') * // 付丧灵气：八卦炉之魂（赛钱产出）
+         tsukuMul('hakkero') * // 付丧灵气：八卦炉之魂（赛钱产出）
          shopMoneyIncomeMul(); // 经验商店：赛钱增产 +8% / 级
 }
 
@@ -393,7 +393,7 @@ function misc5Mul(multiplier){
 
 function diggerStrengthMul(){
   var e = 1 + (equipBonus().diggerPct || 0) / 100;
-  return e * misc5Mul(1.5) * macMul('gold') * tsukuMul('furnace');   // 小神灵：金欲 + 付丧灵气：八卦炉之魂
+  return e * misc5Mul(1.5) * macMul('gold') * tsukuMul('hakkero');   // 小神灵：金欲 + 付丧灵气：八卦炉之魂
 }
 
 /** 有效运行等级（效率按等级放大 + 经验商店设备调校，单台最多 +2 级） */

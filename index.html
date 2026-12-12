@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#121114" />
 <title>幻想乡 NGU · 灵力修行</title>
 <!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
-  <link rel="stylesheet" href="css/base.css?v=0.21.0">
-  <link rel="stylesheet" href="css/panels.css?v=0.21.0">
-  <link rel="stylesheet" href="css/mobile.css?v=0.21.0">
+  <link rel="stylesheet" href="css/base.css?v=0.21.1">
+  <link rel="stylesheet" href="css/panels.css?v=0.21.1">
+  <link rel="stylesheet" href="css/mobile.css?v=0.21.1">
 </head>
 <body>
 <div class="app">
@@ -120,7 +120,7 @@
         <button class="btn btn-info-gear" id="btn-open-info-gear" title="游戏信息 → 设置与存档">⚙</button>
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
-      <div class="ver">v0.21.0 · 幻想乡 NGU</div>
+      <div class="ver">v0.21.1 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -496,17 +496,31 @@
         </div>
       </section>
 
-      <!-- ---------------- 付丧灵气（第 178 关解锁，v0.21.0） ---------------- -->
+      <!-- ---------------- 付丧灵气（第 178 关解锁） ---------------- -->
       <section class="view" id="view-tsuku" hidden>
         <div class="block-title">
           <span>付丧灵气</span>
           <span class="block-sum">激活槽 <b id="tk-slots">0 / 1</b></span>
+          <button class="btn btn-mini tk-help-btn" id="tk-help-btn" type="button" aria-expanded="false" aria-controls="tk-help">该怎么做?</button>
         </div>
-        <p class="panel-sub">万宝槌的残魔让身边的道具自己醒了。<b>不占也不扣</b>灵力与魔力——只要激活，它就按你的资源规模自己长；本轮满 30 分钟再重生，才会把「本轮灵气」按 10% 存进永久银行（集齐 <b>misc7</b> 毕业套 → 15%）。</p>
+        <p class="panel-sub">万宝槌的残魔让身边的道具自己醒了。<b>不占也不扣</b>灵力与魔力——只要激活，它就按你的资源规模往进度池里灌，池满一级就升一级；本轮满 30 分钟再重生，才会把「本轮灵气」按 10% 存进永久银行（集齐 <b>misc7</b> 毕业套 → 15%）。</p>
+
+        <div class="tk-help" id="tk-help" hidden>
+          <div class="tk-help-h">付丧灵气速查</div>
+          <ul>
+            <li><b>零抢占怎么长</b>：激活不扣也不占灵力 / 魔力。系统只读「对应资源的上限 × 效率」，取它的 0.22 次幂当每秒进度灌进进度池，池满 <code>req(本轮等级)</code> 就升 1 级。资源规模越大长得越快，但幂次很低（涨 10 倍规模只快约 1.66 倍）。</li>
+            <li><b>本轮 / 永久</b>：<b>本轮等级 tempLv</b> 是本次轮回的临时等级，重生即清零；<b>永久等级 permLv</b> 是银行，入库后永久保留。生效等级 = permLv + 激活中的 tempLv。</li>
+            <li><b>总倍率口径</b>：<b>1 + k × 生效等级^0.65</b>。k 越大越陡：御币 0.08 / 扫帚 0.06 / 茶杯 0.04（灵力驱动），魔导书 0.12 / 八卦炉 0.05 / 万宝槌 0.025（魔力驱动）。</li>
+            <li><b>30 分钟门槛与 10% / 15%</b>：本轮不足 30 分钟就重生<b>不会入库</b>（tempLv 与进度池一起清零）；满 30 分钟后按 <b>10%</b> 把激活中的 tempLv 存进 permLv，集齐 misc7 毕业套提升到 <b>15%</b>，装备上的「入库比例」词条再往上叠。所以别刷 5 分钟就重生。</li>
+            <li><b>停用不亏</b>：停用只停止这一条继续生长，已经入库的 permLv 加成照样全额生效，不影响其它灵气。</li>
+            <li><b>槽位来源</b>：初始免费 1 槽；第 2 / 4 槽在经验商店（50,000 / 250,000 EXP），第 3 / 6 槽在八云紫的圈钱小店（4,500 / 12,000 AP），第 5 槽由守矢奇迹的高阶奇迹解锁。槽位只限制「同时激活几条」，不影响入库比例，也不影响已入库的永久加成。</li>
+          </ul>
+        </div>
 
         <div class="mg-top">
           <div class="mg-stat"><span>本轮时长</span><b id="tk-time">00:00</b></div>
           <div class="mg-stat"><span>入库比例</span><b id="tk-rate">10%</b></div>
+          <div class="mg-stat"><span>预计入库</span><b id="tk-bank">+0</b></div>
           <div class="mg-stat"><span>本轮总等级</span><b id="tk-cur">0</b></div>
           <div class="mg-stat"><span>永久总等级</span><b id="tk-perm">0</b></div>
         </div>
@@ -517,8 +531,9 @@
         <div class="ngu-note" id="tk-note" hidden>历史击败第 178 关「若鹭姬·水符」后解锁付丧灵气。</div>
         <div class="ngu-note">
           6 条灵气各管一项乘区：御币=攻防、扫帚=冒险、茶杯=NGU 速度、魔导书=Number、八卦炉=赛钱与寻宝队、万宝槌=掉落与小神灵。
+          每条都有「本轮 / 永久」两个等级和一个进度池：进度按 <b>baseSpeed × (上限 × 效率)^0.22</b> 每秒入池，升 1 级需要 <b>120 × 1.015^本轮等级 × (1 + 0.08 × 本轮等级)</b> 的进度，越往后越慢。
           倍率算法是 <b>1 + k × 生效等级^0.65</b>，生效等级 = 永久银行 + 激活中的本轮等级，越高收益越平缓。
-          激活槽初始 1 个，在经验商店买「付丧灵气槽」最多扩到 6 槽；未激活的灵气不生长，但它的永久等级照样全额生效。
+          激活槽初始 1 个，靠经验商店 / 圈钱小店的「付丧灵气槽」与守矢奇迹扩到 6 槽；未激活的灵气不生长，但它的永久等级照样全额生效。
         </div>
       </section>
 
@@ -925,7 +940,7 @@
 
                 <div class="card">
                   <h2 class="card-title">游戏信息</h2>
-                  <div class="kv"><span>版本</span><b>v0.21.0 辉针城篇 · 付丧灵气</b></div>
+                  <div class="kv"><span>版本</span><b>v0.21.1 辉针城篇 · 新稿校准</b></div>
                   <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
                   <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
                   <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
@@ -1262,18 +1277,18 @@
 </div>
 
 <!-- 静态配置数据（挂载到 window.GAME_DATA） -->
-  <script src="data/core.js?v=0.21.0"></script>
-  <script src="data/stages.js?v=0.21.0"></script>
-  <script src="data/adventure.js?v=0.21.0"></script>
-  <script src="data/systems.js?v=0.21.0"></script>
+  <script src="data/core.js?v=0.21.1"></script>
+  <script src="data/stages.js?v=0.21.1"></script>
+  <script src="data/adventure.js?v=0.21.1"></script>
+  <script src="data/systems.js?v=0.21.1"></script>
 
   <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
-  <script src="js/state.js?v=0.21.0"></script>
-  <script src="js/formulas.js?v=0.21.0"></script>
-  <script src="js/training.js?v=0.21.0"></script>
-  <script src="js/adventure.js?v=0.21.0"></script>
-  <script src="js/systems.js?v=0.21.0"></script>
-  <script src="js/info_shop.js?v=0.21.0"></script>
-  <script src="js/main.js?v=0.21.0"></script>
+  <script src="js/state.js?v=0.21.1"></script>
+  <script src="js/formulas.js?v=0.21.1"></script>
+  <script src="js/training.js?v=0.21.1"></script>
+  <script src="js/adventure.js?v=0.21.1"></script>
+  <script src="js/systems.js?v=0.21.1"></script>
+  <script src="js/info_shop.js?v=0.21.1"></script>
+  <script src="js/main.js?v=0.21.1"></script>
 </body>
 </html>

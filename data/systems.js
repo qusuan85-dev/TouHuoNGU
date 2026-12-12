@@ -164,34 +164,54 @@
       upWeight:1.1,  drainWeight:1.3, desc:'每级 ×1.30 红雾仪式产出（第 5 级之后 ×1.12）' }
   ];
 
-  /* ---- TSUKU_DEFS：付丧灵气（对应 NGU Idle 的 Beards of Power，第 178 关解锁） ----
-     零抢占：激活不扣也不占灵力 / 魔力，只看「资源总量（上限 × 效率）」的温和幂次自动生长。
-     每条两个等级：tempLv 本轮临时（重生归零）、permLv 永久银行（重生按比例入库）。
-     生效倍率 = 1 + k × (permLv + 激活中的 tempLv)^0.65，双段温和，后期不会炸。 */
+  /* ---- TSUKU_DEFS：付丧灵气（Beards of Power，第 178 关解锁） ----
+     零抢占：激活不扣也不占灵力 / 魔力，只看「对应资源的总量（上限 × 效率）」的温和幂次自动生长。
+     每条灵气 = 两个等级 + 一个进度池：
+       tempLv 本轮临时等级（重生归零）；permLv 永久银行（重生按比例入库）；prog 单级进度池（0 ≤ prog < req(tempLv)）。
+     生效倍率 = 1 + k × (permLv + 激活中的 tempLv)^0.65，双段温和，后期不会炸。
+     生长（改成「进度池 + 单级需求曲线」，不再按秒直接加等级）：
+       gainPerSec   = TSUKU_BASE_SPEED × max(1, totalCap × power)^TSUKU_CAP_POW
+       req(tempLv)  = TSUKU_REQ_BASE × TSUKU_REQ_GROW^tempLv × (1 + tempLv × TSUKU_REQ_LIN)
+       prog += gainPerSec × dt；while (prog >= req(temp)) { prog -= req(temp); temp += 1 }
+     TSUKU_BASE_SPEED 的标定过程写在 js/systems.js 的 tsukuSpeedOf() 注释里。 */
   var TSUKU_UNLOCK_STAGE = 178;        // 击败第 178 关解锁
   var TSUKU_SLOT_BASE = 1;             // 初始激活槽
   var TSUKU_SLOT_MAX = 6;              // 最多 6 槽
   var TSUKU_MIN_MINUTES = 30;          // 本轮 ≥30 分钟才入库（防秒刷）
   var TSUKU_BANK_RATE = 0.10;          // 入库比例 10%
-  var TSUKU_BANK_RATE_BONUS = 0.05;    // misc7 毕业套再 +5 个百分点
-  var TSUKU_REF_TOTAL = 1e18;          // 「1 级/秒」对应的资源总量
-  var TSUKU_BASE_RATE = 1;             // 参考规模下的每秒等级
-  var TSUKU_GROW_POW = 0.25;           // 生长幂次
+  var TSUKU_BANK_RATE_BONUS = 0.05;    // misc7 毕业套再 +5 个百分点（10% → 15%）
+  /* 曲线标定（1e23 为 178 关刚解锁的资源量级基准，1e22~1e24 取中）：
+     req 曲线积分后 P(30)=10,131、P(120)=282,994；取「1 小时 30 级」为锚点 → gain(1e23)=2.951/秒，
+     此时 24 小时 = 116 级；资源上限再涨一个数量级（1e24，一天推图常态）24 小时即 135 级。
+     单个标量无法同时命中「1 小时 15~30 / 24 小时 120~220」两端，原因见 js/systems.js 注释。 */
+  var TSUKU_BASE_SPEED = 2.57e-5;      // 每秒入池进度 = base × max(1, 总量)^0.22
+  var TSUKU_CAP_POW = 0.22;            // 资源规模幂次
+  var TSUKU_REQ_BASE = 120;            // req(0)：升 1 级门槛
+  var TSUKU_REQ_GROW = 1.015;          // 每级指数增长
+  var TSUKU_REQ_LIN = 0.08;            // 每级线性附加
   var TSUKU_EFF_POW = 0.65;            // 生效倍率幂次
   var TSUKU_MAX_LV = 1e15;             // 等级护栏
+  var TSUKU_MAX_STEPS = 10000;         // 单 tick 最多升几级（防大步长卡死）
+  var TSUKU_REF_TOTAL = 1e23;          // 标定基准总规模（公式不再除它，只做注释 / 自检引用）
+  var TSUKU_GROW_POW = TSUKU_CAP_POW;      // 旧名兼容（js/state.js 里有同名别名）
+  var TSUKU_BASE_RATE = TSUKU_BASE_SPEED;  // 旧名兼容（同上）
 
+  /* 六条灵气的 id / 驱动资源 / 系数 k 严格照新稿表格：
+     gohei 0.08、broom 0.06、teacup 0.04（灵力驱动）；grimoire 0.12、hakkero 0.05、mallet 0.025（魔力驱动）。
+     八卦炉的 id 由旧名 furnace 改成 hakkero —— js/formulas.js 早就在调 tsukuMul('hakkero')，
+     旧 id 会让那两个乘区一直是哑的；旧存档里的 furnace 由 js/state.js 清洗时丢掉（temp / perm 归零，不迁移）。 */
   var TSUKU_DEFS = [
-    { id:'gohei',    name:'御币之魂',   src:'energy', k:0.030, tag:'攻防',
+    { id:'gohei',    name:'御币之魂',   src:'energy', k:0.080, tag:'攻防',
       desc:'那柄被你拿去敲了十年毛玉的博丽御币。它终于想通了：与其造反，不如帮你涨点攻击防御。' },
-    { id:'broom',    name:'扫帚之魂',   src:'energy', k:0.025, tag:'冒险',
+    { id:'broom',    name:'扫帚之魂',   src:'energy', k:0.060, tag:'冒险',
       desc:'扫了半辈子神社台阶的老扫帚，飞起来比你还稳。它只负责让冒险力量与韧性好看一点。' },
-    { id:'teacup',   name:'茶杯之魂',   src:'energy', k:0.020, tag:'NGU 速度',
+    { id:'teacup',   name:'茶杯之魂',   src:'energy', k:0.040, tag:'NGU 速度',
       desc:'灵梦喝了十年茶的那只缺角杯子。茶凉了，灵气还在，于是它决定去给 NGU 加速。' },
-    { id:'grimoire', name:'魔导书之魂', src:'magic',  k:0.020, tag:'Number',
+    { id:'grimoire', name:'魔导书之魂', src:'magic',  k:0.120, tag:'Number',
       desc:'魔理沙借走不还的那本魔导书。它偷偷记住了你的异变倍率，并决定往上再加一层。' },
-    { id:'furnace',  name:'八卦炉之魂', src:'magic',  k:0.018, tag:'赛钱 / 寻宝',
+    { id:'hakkero',  name:'八卦炉之魂', src:'magic',  k:0.050, tag:'赛钱 / 寻宝',
       desc:'迷你八卦炉里那点核反应堆余温。它负责烧钱——这次是帮你多烧点赛钱出来。' },
-    { id:'mallet',   name:'万宝槌余韵', src:'magic',  k:0.015, tag:'掉落 / 小神灵',
+    { id:'mallet',   name:'万宝槌余韵', src:'magic',  k:0.025, tag:'掉落 / 小神灵',
       desc:'万宝槌掉下来的那点残魔。敲不动世界了，但还能让掉落和小神灵稍微变大一点点。' }
   ];
 
@@ -224,6 +244,8 @@
   ];
 
   var WISH_DEFS = [
+    { id:'wish_tsuku_slot', name:'付丧灵气的供奉台', maxLv:1, baseCost:2.5e7, tag:'灵气',
+      desc:'付丧灵气激活槽 +1（六槽里唯一由奇迹给的第 5 格）' },
     { id:'auto_sakura', name:'冥界自动园丁', maxLv:1, baseCost:2.0e6, tag:'西行妖',
       desc:'西行妖果实长到满阶时自动收获（可在西行妖页切换「自动食用 / 自动转种子」）' },
     { id:'wish_slot',   name:'双倍愿望位',   maxLv:2, baseCost:5.0e6, tag:'容量',
@@ -295,11 +317,17 @@
   window.GAME_DATA.TSUKU_MIN_MINUTES = TSUKU_MIN_MINUTES;
   window.GAME_DATA.TSUKU_BANK_RATE = TSUKU_BANK_RATE;
   window.GAME_DATA.TSUKU_BANK_RATE_BONUS = TSUKU_BANK_RATE_BONUS;
-  window.GAME_DATA.TSUKU_REF_TOTAL = TSUKU_REF_TOTAL;
-  window.GAME_DATA.TSUKU_BASE_RATE = TSUKU_BASE_RATE;
-  window.GAME_DATA.TSUKU_GROW_POW = TSUKU_GROW_POW;
+  window.GAME_DATA.TSUKU_BASE_SPEED = TSUKU_BASE_SPEED;
+  window.GAME_DATA.TSUKU_CAP_POW = TSUKU_CAP_POW;
+  window.GAME_DATA.TSUKU_REQ_BASE = TSUKU_REQ_BASE;
+  window.GAME_DATA.TSUKU_REQ_GROW = TSUKU_REQ_GROW;
+  window.GAME_DATA.TSUKU_REQ_LIN = TSUKU_REQ_LIN;
+  window.GAME_DATA.TSUKU_REF_TOTAL = TSUKU_REF_TOTAL;   // 兼容旧别名，含义改为「标定基准总规模」
+  window.GAME_DATA.TSUKU_BASE_RATE = TSUKU_BASE_RATE;   // 兼容旧别名
+  window.GAME_DATA.TSUKU_GROW_POW = TSUKU_GROW_POW;     // 兼容旧别名
   window.GAME_DATA.TSUKU_EFF_POW = TSUKU_EFF_POW;
   window.GAME_DATA.TSUKU_MAX_LV = TSUKU_MAX_LV;
+  window.GAME_DATA.TSUKU_MAX_STEPS = TSUKU_MAX_STEPS;
   window.GAME_DATA.MACGUFFIN_DEFS = MACGUFFIN_DEFS;
   window.GAME_DATA.MACGUFFIN_SLOT_BASE = MACGUFFIN_SLOT_BASE;
   window.GAME_DATA.MACGUFFIN_SLOT_MAX = MACGUFFIN_SLOT_MAX;

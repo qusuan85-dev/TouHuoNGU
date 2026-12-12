@@ -71,6 +71,19 @@ var TSUKU_GROW_POW        = GAME_DATA.TSUKU_GROW_POW;
 var TSUKU_EFF_POW         = GAME_DATA.TSUKU_EFF_POW;
 
 var TSUKU_MAX_LV          = GAME_DATA.TSUKU_MAX_LV;
+
+/* v0.21.1：进度池模型的常量（旧名 TSUKU_BASE_RATE / GROW_POW 仍指向同一组值） */
+var TSUKU_BASE_SPEED      = GAME_DATA.TSUKU_BASE_SPEED;
+
+var TSUKU_CAP_POW         = GAME_DATA.TSUKU_CAP_POW;
+
+var TSUKU_REQ_BASE        = GAME_DATA.TSUKU_REQ_BASE;
+
+var TSUKU_REQ_GROW        = GAME_DATA.TSUKU_REQ_GROW;
+
+var TSUKU_REQ_LIN         = GAME_DATA.TSUKU_REQ_LIN;
+
+var TSUKU_MAX_STEPS       = GAME_DATA.TSUKU_MAX_STEPS;
 var MACGUFFIN_SLOT_BASE = GAME_DATA.MACGUFFIN_SLOT_BASE;
 var MACGUFFIN_SLOT_MAX  = GAME_DATA.MACGUFFIN_SLOT_MAX;
 var MACGUFFIN_SOLIDIFY_MIN_MINUTES = GAME_DATA.MACGUFFIN_SOLIDIFY_MIN_MINUTES;
@@ -361,7 +374,7 @@ var NAV_ITEMS = [
 ];
 
 /* 视图仍然保留，轮回 / 商店从左侧按钮进入，冒险与物品栏在导航栏 */
-var VIEW_IDS = ['training', 'incursion', 'ngu', 'blood', 'adventure', 'sakura', 'money', 'wish', 'diggers', 'macguffins', 'inventory', 'rebirth', 'expShop', 'sellout', 'info'];
+var VIEW_IDS = ['training', 'incursion', 'ngu', 'blood', 'adventure', 'sakura', 'money', 'wish', 'diggers', 'macguffins', 'tsuku', 'inventory', 'rebirth', 'expShop', 'sellout', 'info'];
 
 /* 左上角快捷分配：预设值 */
 var PRESETS = ['max', 'half', 'quarter', 'spareHalf'];
@@ -1577,7 +1590,8 @@ function sanitize(raw){
     var tkOne = (tkLv[tkid] && typeof tkLv[tkid] === 'object') ? tkLv[tkid] : {};
     s.tsuku.lv[tkid] = {
       temp: Math.max(0, Math.min(TSUKU_MAX_LV, numOr(tkOne.temp, 0))),
-      perm: Math.max(0, Math.min(TSUKU_MAX_LV, numOr(tkOne.perm, 0)))
+      perm: Math.max(0, Math.min(TSUKU_MAX_LV, numOr(tkOne.perm, 0))),
+      prog: Math.max(0, Math.min(TSUKU_MAX_LV, numOr(tkOne.prog, 0)))   // v0.21.1：单级进度池
     };
     if (tkActive[tkid] === true) s.tsuku.active[tkid] = true;
   }
@@ -2030,6 +2044,8 @@ function simulateOffline(seconds){
     /* 达标转流：在线每 tick 会做，离线大步长也必须跟上，否则会一直堆在原条目 */
     if (typeof stepNguTargets === 'function') stepNguTargets();
     stepBlood(dt);
+    /* v0.21.1：付丧灵气是「按资源规模自动长」，离线大步长也必须算 */
+    if (typeof stepTsuku === 'function') stepTsuku(dt);
     stepFaith(dt);
     stepWishes(dt);
     stepHacks(dt);

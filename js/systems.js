@@ -2533,15 +2533,45 @@ function doDailySpin(){
 }
 
 /* =========================================================
-   付丧灵气（Beards of Power）—— 第 178 关解锁，v0.21.0
-   零抢占：激活不扣也不占灵力 / 魔力，按「资源总量」自动生长。
+   付丧灵气（Beards of Power）—— 第 178 关解锁
+   零抢占：激活不扣也不占灵力 / 魔力，按「资源总量（上限 × 效率）」自动生长。
+   生长模型 = 进度池 + 单级需求曲线（不再按秒直接加等级）：
+     gainPerSec  = TSUKU_BASE_SPEED × max(1, 上限×效率)^0.22 × beardSpeedMult
+     req(tempLv) = 120 × 1.015^tempLv × (1 + tempLv × 0.08)
+     prog += gainPerSec × dt；while (prog >= req(temp)) { prog -= req(temp); temp += 1 }
    ========================================================= */
+/*
+ * 生长曲线常量定义在 data/systems.js，由 js/state.js 转成全局别名——但那边只转了旧名字
+ * （TSUKU_REF_TOTAL / TSUKU_BASE_RATE / TSUKU_GROW_POW / TSUKU_EFF_POW / TSUKU_MAX_LV），
+ * 新加的几个这里直接以 GAME_DATA 兜底：先看有没有同名全局，没有再取导出值，最后才是写死的默认，
+ * 避免 js/state.js 还没补别名时整段付丧灵气 ReferenceError。
+ */
+function tsukuNum(v, fallback){ return (typeof v === 'number' && isFinite(v)) ? v : fallback; }
+var TSUKU_BASE_SPEED = tsukuNum(TSUKU_BASE_SPEED, tsukuNum(GAME_DATA.TSUKU_BASE_SPEED, 2.57e-5));
+var TSUKU_CAP_POW    = tsukuNum(TSUKU_CAP_POW,    tsukuNum(GAME_DATA.TSUKU_CAP_POW, 0.22));
+var TSUKU_REQ_BASE   = tsukuNum(TSUKU_REQ_BASE,   tsukuNum(GAME_DATA.TSUKU_REQ_BASE, 120));
+var TSUKU_REQ_GROW   = tsukuNum(TSUKU_REQ_GROW,   tsukuNum(GAME_DATA.TSUKU_REQ_GROW, 1.015));
+var TSUKU_REQ_LIN    = tsukuNum(TSUKU_REQ_LIN,    tsukuNum(GAME_DATA.TSUKU_REQ_LIN, 0.08));
+var TSUKU_MAX_STEPS  = tsukuNum(TSUKU_MAX_STEPS,  tsukuNum(GAME_DATA.TSUKU_MAX_STEPS, 10000));
 function tsukuUnlocked(){ return gameState.incursion.bestStageEver >= TSUKU_UNLOCK_STAGE; }
 
-/** 已解锁的激活槽（1 + 经验商店购买次数，封顶 6） */
+/**
+ * 已解锁的激活槽（初始 1 槽，上限 6 槽）。来源全部按 id 派生，不额外写状态：
+ *   第 2 / 4 槽：经验商店 tsukuSlot2（50,000 EXP）/ tsukuSlot4（250,000 EXP）
+ *   第 3 / 6 槽：八云紫的圈钱小店 tsuku_slot_a（4,500 AP）/ tsuku_slot_b（12,000 AP）
+ *   第 5 槽  ：守矢奇迹 wish_tsuku_slot（高阶奇迹，奇迹定义上架后自动生效）
+ *   tsukuSlot（v0.21.0 的旧商品）继续算，避免老存档买了槽却掉回 1 槽。
+ */
 function tsukuSlots(){
   if (!tsukuUnlocked()) return 0;
-  var n = TSUKU_SLOT_BASE + shopLevel('tsukuSlot');
+  var n = TSUKU_SLOT_BASE;
+  if (typeof shopLevel === 'function'){
+    n += shopLevel('tsukuSlot2') + shopLevel('tsukuSlot4') + shopLevel('tsukuSlot');
+  }
+  if (typeof selloutBought === 'function'){
+    n += selloutBought('tsuku_slot_a') + selloutBought('tsuku_slot_b');
+  }
+  if (typeof wishLv === 'function') n += wishLv('wish_tsuku_slot');
   return Math.max(0, Math.min(TSUKU_SLOT_MAX, n));
 }
 
@@ -2557,12 +2587,17 @@ function tsukuEnsure(){
   return gameState.tsuku;
 }
 
+/** 惰性补全一条灵气的状态：{ temp, perm, prog }（老存档没有 prog 时补 0） */
 function tsukuLv(id){
   var t = tsukuEnsure();
   var st = t.lv[id];
-  if (!st || typeof st !== 'object') st = t.lv[id] = { temp: 0, perm: 0 };
-  if (!isFinite(st.temp)) st.temp = 0;
-  if (!isFinite(st.perm)) st.perm = 0;
+  if (!st || typeof st !== 'object') st = t.lv[id] = { temp: 0, perm: 0, prog: 0 };
+  if (!isFinite(st.temp) || st.temp < 0) st.temp = 0;
+  if (!isFinite(st.perm) || st.perm < 0) st.perm = 0;
+  if (!isFinite(st.prog) || st.prog < 0) st.prog = 0;
+  if (st.temp > TSUKU_MAX_LV) st.temp = TSUKU_MAX_LV;
+  if (st.perm > TSUKU_MAX_LV) st.perm = TSUKU_MAX_LV;
+  if (st.prog > TSUKU_MAX_LV) st.prog = TSUKU_MAX_LV;   // 清洗口径：夹到 [0, TSUKU_MAX_LV]
   return st;
 }
 
@@ -2581,7 +2616,7 @@ function tsukuToggle(id){
   var t = tsukuEnsure();
   if (t.active[id]){ delete t.active[id]; return true; }
   if (tsukuActiveCount() >= tsukuSlots()){
-    toast('激活槽已满（' + tsukuActiveCount() + '/' + tsukuSlots() + '），去经验商店买「付丧灵气槽」');
+    toast('激活槽已满（' + tsukuActiveCount() + '/' + tsukuSlots() + '），去经验商店或圈钱小店买「付丧灵气槽」');
     return false;
   }
   t.active[id] = true;
@@ -2596,19 +2631,64 @@ function tsukuTotalOf(src){
   return (isFinite(total) && total > 0) ? total : 0;
 }
 
-/** 每秒涨多少级：base × (总量 / 参考总量)^0.25 × 装备与套装加成 */
+/** 本轮已运行分钟数（入库门槛判定用） */
+function tsukuRunMinutes(){
+  var sec = (gameState.rebirth && gameState.rebirth.elapsed) ? gameState.rebirth.elapsed : 0;
+  var m = Math.max(0, sec) / 60;
+  return isFinite(m) ? m : 0;
+}
+
+/** 升一级所需进度：req(tempLv) = 120 × 1.015^tempLv × (1 + tempLv × 0.08) */
+function tsukuReq(tempLv){
+  var lv = Math.max(0, tempLv || 0);
+  var need = TSUKU_REQ_BASE * Math.pow(TSUKU_REQ_GROW, lv) * (1 + lv * TSUKU_REQ_LIN);
+  return (isFinite(need) && need > 0) ? need : TSUKU_REQ_BASE;
+}
+
+/** beardSpeedMult = 1 + 装备 / 套装的 tsukuSpeedPct / 100 */
+function tsukuSpeedMult(){
+  var eq = equipBonus();
+  var m = 1 + (eq.tsukuSpeedPct || 0) / 100;
+  return (isFinite(m) && m > 0) ? m : 1;
+}
+
+/**
+ * 每秒入池进度（注意：是「进度」，不是「级」）：
+ *   gainPerSec = TSUKU_BASE_SPEED × max(1, 总量)^TSUKU_CAP_POW × beardSpeedMult
+ *
+ * baseSpeed = 2.45e-5 的标定过程：
+ *   1) 需求曲线积分 P(L) = Σ_{l=0}^{L-1} req(l)：
+ *      P(20)=4,993   P(30)=10,131   P(120)=282,994   P(170)=958,888
+ *   2) 恒定 gain 下换算成两个锚点的可行区间：
+ *      「1 小时 15~30 级」 → gain ∈ [P(15)/3600, P(30)/3600] ≈ [0.880, 2.814]
+ *      「24 小时 120~220 级」→ gain ∈ [P(120)/86400, P(220)/86400] ≈ [3.275, 32.71]
+ *      两段不相交：1.015 的指数需求曲线在 24 倍时长里要涨约 190 级，比新稿 120~220 的口径更陡，
+ *      所以单个标量 gain 不可能同时命中两端，必须在两端之间做取舍。
+ *   3) 取「刚解锁 1 小时」为锚点（玩家最先看到的观感，且此时资源上限还没开始膨胀）：
+ *      理论下限 gain ≥ P(30)/3600 = 2.814，留一点取整 / 浮点余量后取 gain(1e23) = 2.951 进度/秒 → 1 小时正好 30 级。
+ *      同一数字下 24 小时 = 116 级（比 120 的下限低 4 级，约 3.3%）。
+ *   4) 0.22 幂次给了它出口：资源上限只要再涨一个数量级（1e23 → 1e24，178 关一天推图的常态），
+ *      gain 变成 2.951 × 10^0.22 = 4.90 → 24 小时 135 级，落回 120~220；两个数量级（1e25）24 小时 156 级。
+ *   5) baseSpeed = 2.951 / (1e23)^0.22 ≈ 2.57e-5（(1e23)^0.22 = 1.148e5）。
+ *   标定假设：178 关刚解锁时 totalCap × power ≈ 1e23（新稿给的 1e22 ~ 1e24 取中）。
+ */
 function tsukuSpeedOf(def){
   if (!def) return 0;
   var total = tsukuTotalOf(def.src);
-  if (!(total > 0)) return 0;
-  var eq = equipBonus();
-  var base = TSUKU_BASE_RATE * Math.pow(total / TSUKU_REF_TOTAL, TSUKU_GROW_POW);
-  var mul = 1 + (eq.tsukuSpeedPct || 0) / 100;
-  if (!isFinite(base) || base <= 0) return 0;
-  return base * mul;
+  var scale = Math.max(1, total);
+  var gain = TSUKU_BASE_SPEED * Math.pow(scale, TSUKU_CAP_POW) * tsukuSpeedMult();
+  if (!isFinite(gain) || gain < 0) return 0;
+  return gain;
 }
 
-/** 每 tick：只长「激活中」的 tempLv */
+/** 当前瞬时「级/秒」= 每秒进度 ÷ 下一级门槛（面板显示用） */
+function tsukuLvPerSec(def, tempLv){
+  var gain = tsukuSpeedOf(def);
+  var need = tsukuReq(tempLv || 0);
+  return (gain > 0 && need > 0) ? gain / need : 0;
+}
+
+/** 每 tick：只给「激活中」的灵气灌进度池，池够一级就升一级（单 tick 最多 TSUKU_MAX_STEPS 级） */
 function stepTsuku(dt){
   if (!tsukuUnlocked()) return;
   if (!(dt > 0)) return;
@@ -2616,11 +2696,20 @@ function stepTsuku(dt){
   for (var i = 0; i < TSUKU_DEFS.length; i++){
     var def = TSUKU_DEFS[i];
     if (!t.active[def.id]) continue;
-    var sp = tsukuSpeedOf(def);
-    if (!(sp > 0)) continue;
+    var gain = tsukuSpeedOf(def);
+    if (!(gain > 0)) continue;
     var st = tsukuLv(def.id);
-    var next = st.temp + sp * dt;
-    st.temp = (isFinite(next) && next < TSUKU_MAX_LV) ? next : TSUKU_MAX_LV;
+    var next = st.prog + gain * dt;
+    st.prog = (isFinite(next) && next < TSUKU_MAX_LV) ? next : TSUKU_MAX_LV;
+    var steps = 0;
+    while (st.temp < TSUKU_MAX_LV){
+      var need = tsukuReq(st.temp);
+      if (!(st.prog >= need)) break;
+      st.prog -= need;
+      st.temp += 1;
+      if (++steps >= TSUKU_MAX_STEPS) break;
+    }
+    if (st.temp >= TSUKU_MAX_LV){ st.temp = TSUKU_MAX_LV; st.prog = 0; }
   }
 }
 
@@ -2643,6 +2732,20 @@ function tsukuMul(id){
   return (isFinite(mul) && mul > 0) ? mul : 1;
 }
 
+/** 六条灵气的合计乘区（轮回拆解单 / 属性分解用） */
+function tsukuTotalMul(){
+  var m = 1;
+  for (var i = 0; i < TSUKU_DEFS.length; i++) m *= tsukuMul(TSUKU_DEFS[i].id);
+  return (isFinite(m) && m > 0) ? m : 1;
+}
+
+/** 六条灵气的永久等级合计（面板与拆解单的「永久 N Lv」） */
+function tsukuPermSum(){
+  var n = 0;
+  for (var i = 0; i < TSUKU_DEFS.length; i++) n += Math.max(0, tsukuLv(TSUKU_DEFS[i].id).perm || 0);
+  return n;
+}
+
 /** 入库比例：基础 10%，misc7 毕业套 +5 个百分点，装备词条再加 */
 function tsukuBankRate(){
   var rate = TSUKU_BANK_RATE;
@@ -2653,8 +2756,32 @@ function tsukuBankRate(){
 }
 
 /**
+ * 纯预览：当前重生会入库多少（不写任何状态，面板与轮回拆解单共用）。
+ *   perId[id] = 本轮满 30 分钟且该灵气激活中 → floor(tempLv × 入库比例)，否则 0
+ *   ready     = 本轮是否已过 30 分钟门槛
+ */
+function tsukuPreviewBank(){
+  var rate = tsukuBankRate();
+  var t = gameState.tsuku;
+  var lvMap = (t && t.lv && typeof t.lv === 'object') ? t.lv : {};
+  var actMap = (t && t.active && typeof t.active === 'object') ? t.active : {};
+  var ready = tsukuRunMinutes() >= TSUKU_MIN_MINUTES;
+  var perId = {}, total = 0;
+  for (var i = 0; i < TSUKU_DEFS.length; i++){
+    var id = TSUKU_DEFS[i].id;
+    var raw = lvMap[id];
+    var temp = (raw && isFinite(raw.temp) && raw.temp > 0) ? Math.min(raw.temp, TSUKU_MAX_LV) : 0;
+    var n = (ready && actMap[id] === true && temp > 0) ? Math.floor(temp * rate) : 0;
+    if (n > 0) total += n;
+    perId[id] = n;
+  }
+  return { perId: perId, total: total, rate: rate, ready: ready };
+}
+
+/**
  * 重生入库（只由 doRebirth 调用）：
- * 本轮 ≥30 分钟才把「激活中」的 tempLv 按比例存进 permLv，随后所有 tempLv 清零。
+ * 本轮 ≥30 分钟才把「激活中」的 tempLv 按比例存进 permLv，随后 tempLv 与进度池一起清零。
+ * 返回 { ok, gained, banked, rate }：gained = 总入库等级，banked = 有入库的灵气条数。
  */
 function tsukuSolidify(minutes){
   var t = tsukuEnsure();
@@ -2673,14 +2800,37 @@ function tsukuSolidify(minutes){
       }
     }
     st.temp = 0;
+    st.prog = 0;
   }
   return { ok: ok, gained: gained, banked: banked, rate: rate };
 }
 
 /* ---------- 界面 ---------- */
-var TSUKU_REFS = { built: false, rows: {} };
+var TSUKU_REFS = { built: false, rows: {}, helpBound: false };
+
+/** 级/秒这类小速率：别被 fmt() 的四舍五入抹成 0.02 */
+function tkRateStr(v){
+  if (!(v > 0) || !isFinite(v)) return '0';
+  if (v >= 1000) return fmt(v);
+  if (v >= 10) return v.toFixed(1);
+  if (v >= 1) return v.toFixed(2);
+  return trimZero(v.toFixed(3));
+}
 
 function buildTsukuList(){
+  /* 右上角 [该怎么做?] —— 纯 CSS/JS 折叠，不依赖全局帮助浮窗 */
+  if (!TSUKU_REFS.helpBound){
+    var hb = E('tk-help-btn');
+    if (hb){
+      TSUKU_REFS.helpBound = true;
+      hb.addEventListener('click', function(){
+        var box = E('tk-help');
+        if (!box) return;
+        box.hidden = !box.hidden;
+        hb.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');
+      });
+    }
+  }
   var host = E('tk-list');
   if (!host || TSUKU_REFS.built) return;
   host.innerHTML = '';
@@ -2691,25 +2841,40 @@ function buildTsukuList(){
     el.className = 'tk-row';
     el.dataset.tk = def.id;
     el.innerHTML =
-      '<button class="btn btn-mini tk-btn" data-tk-on="' + def.id + '">激活</button>' +
+      '<button class="btn btn-mini tk-btn" type="button" data-tk-on="' + def.id + '">激活</button>' +
       '<div class="tk-main">' +
         '<div class="tk-name">' + def.name + '<span class="tk-src">' + (def.src === 'magic' ? '魔力驱动' : '灵力驱动') + '</span>' +
-          '<span class="tk-tag">' + def.tag + '</span></div>' +
+          '<span class="tk-tag">' + def.tag + '</span><span class="tk-k">k=' + def.k.toFixed(3) + '</span></div>' +
         '<div class="tk-desc">' + def.desc + '</div>' +
         '<div class="tk-lv"><span>本轮 <b data-tk-temp>0</b></span>' +
           '<span>永久 <b data-tk-perm>0</b></span>' +
           '<span>倍率 <b data-tk-mul>×1.00</b></span>' +
           '<span class="tk-speed">+<b data-tk-spd>0</b> 级/秒</span></div>' +
+        '<div class="tk-bank"><span>入库 <b data-tk-bank>+0</b></span>' +
+          '<span class="tk-bank-left" data-tk-left>· 还差 30 分钟</span></div>' +
+        '<div class="tk-prog"><i data-tk-fill></i><span data-tk-progtxt>0 / 120</span></div>' +
       '</div>';
     host.appendChild(el);
-    TSUKU_REFS.rows[def.id] = {
+    var refs = {
       el: el,
       btn: el.querySelector('[data-tk-on]'),
       temp: el.querySelector('[data-tk-temp]'),
       perm: el.querySelector('[data-tk-perm]'),
       mul: el.querySelector('[data-tk-mul]'),
-      spd: el.querySelector('[data-tk-spd]')
+      spd: el.querySelector('[data-tk-spd]'),
+      bank: el.querySelector('[data-tk-bank]'),
+      left: el.querySelector('[data-tk-left]'),
+      fill: el.querySelector('[data-tk-fill]'),
+      progTxt: el.querySelector('[data-tk-progtxt]')
     };
+    if (refs.btn){
+      (function(id){
+        refs.btn.addEventListener('click', function(){
+          if (tsukuToggle(id)) updateTsukuView();
+        });
+      })(def.id);
+    }
+    TSUKU_REFS.rows[def.id] = refs;
   }
   TSUKU_REFS.built = true;
 }
@@ -2718,7 +2883,9 @@ function updateTsukuView(){
   buildTsukuList();
   var unlocked = tsukuUnlocked();
   var slots = tsukuSlots();
-  var mins = Math.max(0, gameState.rebirth.elapsed) / 60;
+  var mins = tsukuRunMinutes();
+  var leftMin = Math.max(0, Math.ceil(TSUKU_MIN_MINUTES - mins));
+  var preview = tsukuPreviewBank();
   setText(E('tk-slots'), tsukuActiveCount() + ' / ' + slots + '（上限 ' + TSUKU_SLOT_MAX + ' 槽）');
   setText(E('tk-time'), mmss(gameState.rebirth.elapsed));
   setText(E('tk-rate'), Math.round(tsukuBankRate() * 100) + '%');
@@ -2731,6 +2898,8 @@ function updateTsukuView(){
   }
   setText(E('tk-cur'), fmt(tkCur));
   setText(E('tk-perm'), fmt(tkPerm));
+  /* 顶部「预计入库」：六条激活中的 floor(temp × 入库比例) 之和 */
+  setText(E('tk-bank'), '+' + fmt(preview.total));
   var note = E('tk-note');
   if (note){
     note.hidden = unlocked;
@@ -2748,13 +2917,28 @@ function updateTsukuView(){
     setText(refs.temp, fmt(Math.floor(st.temp || 0)));
     setText(refs.perm, fmt(Math.floor(st.perm || 0)));
     setText(refs.mul, '×' + fmtMult(tsukuMul(def.id)));
-    setText(refs.spd, on ? fmt(tsukuSpeedOf(def)) : '0');
+    setText(refs.spd, on ? tkRateStr(tsukuLvPerSec(def, st.temp)) : '0');
+    /* 入库预览 + 30 分钟门槛倒计时 */
+    var n = preview.perId[def.id] || 0;
+    setText(refs.bank, '+' + fmt(n));
+    if (!on){
+      setText(refs.left, '· 未激活：不生长、重生不入库');
+    } else if (preview.ready){
+      setText(refs.left, '· 本轮已满 ' + TSUKU_MIN_MINUTES + ' 分钟，重生时入库');
+    } else {
+      setText(refs.left, '· 还差 ' + leftMin + ' 分钟（本轮未满 ' + TSUKU_MIN_MINUTES + ' 分钟，不会入库）');
+    }
+    /* 单级进度池 */
+    var need = tsukuReq(st.temp);
+    var pctw = Math.max(0, Math.min(1, (st.prog || 0) / need));
+    if (refs.fill) refs.fill.style.width = (pctw * 100).toFixed(1) + '%';
+    setText(refs.progTxt, fmt(Math.floor(st.prog || 0)) + ' / ' + fmt(Math.floor(need)));
   }
   var warn = E('tk-warn');
   if (warn){
     if (!unlocked) warn.hidden = true;
-    else if (tsukuActiveCount() === 0){ warn.hidden = false; setText(warn, '还没有激活任何灵气 —— 点上面的「激活」才会开始生长。'); }
-    else if (mins < TSUKU_MIN_MINUTES){ warn.hidden = false; setText(warn, '本轮还差 ' + Math.ceil(TSUKU_MIN_MINUTES - mins) + ' 分钟才够入库门槛，现在重生只会清零本轮灵气。'); }
+    else if (tsukuActiveCount() === 0){ warn.hidden = false; setText(warn, '还没有激活任何灵气 —— 点左侧「激活」才会开始生长。'); }
+    else if (mins < TSUKU_MIN_MINUTES){ warn.hidden = false; setText(warn, '本轮还差 ' + leftMin + ' 分钟才够入库门槛，现在重生只会清零本轮灵气与进度池。'); }
     else { warn.hidden = true; }
   }
 }
