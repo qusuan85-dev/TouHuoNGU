@@ -897,3 +897,25 @@
   .trash-zone{ flex-wrap:wrap; gap:4px 8px; min-height:44px; padding:8px 10px; }
   .tz-sub{ flex:1 1 100%; margin-left:0; text-align:left; }
 }
+
+/* v0.20.11：选图改版在窄屏上 */
+@media (max-width: 860px){
+  .titan-quick{ padding:5px 6px 6px; }
+  .tq-head{ flex-wrap:wrap; row-gap:4px; }
+  .tq-head .btn-mini{ min-height:30px; }
+  .tq-list{ gap:4px; }
+  .tq-chip{ padding:3px 7px; font-size:10px; }
+  .tq-chip .tq-n{ font-size:10.5px; }
+
+  .zone-bar{ flex-wrap:wrap; row-gap:5px; }
+  .zone-bar > .btn{ min-width:34px; min-height:32px; }
+  .zone-mid{ order:5; flex:1 1 100%; padding:2px 4px; }
+  .zone-mid b{ font-size:12px; }
+  .btn-expand{ margin-left:auto; min-height:32px; }
+
+  .zd-grid{ grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  .zd-card{ min-height:42px; padding:6px 8px; }
+  .zd-name{ font-size:11px; }
+  .zd-meta{ font-size:10px; }
+}
+

@@ -1513,6 +1513,24 @@ function bindEvents(){
   var zNext = E('btn-zone-next');
   if (zNext) zNext.addEventListener('click', function(){ switchZone(1); updateUI(); });
 
+  /* v0.20.11：安全区直达 / 展开选图 / 返回上次刷宝图 */
+  var zSafe = E('btn-zone-safe');
+  if (zSafe) zSafe.addEventListener('click', function(){ goZone(0); updateUI(); });
+
+  var zExpand = E('btn-zone-expand');
+  if (zExpand) zExpand.addEventListener('click', function(){
+    advZoneOpen = !advZoneOpen;
+    updateUI();
+  });
+
+  var tBack = E('btn-titan-back');
+  if (tBack) tBack.addEventListener('click', function(){
+    var z = lastFarmZone();
+    if (!z){ toast('还没有可返回的刷宝地图'); return; }
+    goZone(z);
+    updateUI();
+  });
+
   var idleBox = E('adv-idle');
   if (idleBox) idleBox.addEventListener('change', function(){
     gameState.adventure.idle = !!idleBox.checked;

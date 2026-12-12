@@ -503,6 +503,7 @@ function defaultState(){
       base: { power: 10, toughness: 10, maxHp: 100, regen: 2 },  // 基础四维
       zone: 0,            // 当前区域 0..15（0 = 安全区；4/6/9/12/15 = 泰坦图）
       lastZone: 1,        // 上次战斗区域（满血自动返图用）
+      lastFarmZone: 1,    // 上次刷宝的普通地图（v0.20.11，「返回上次刷宝图」用）
       hp: 100,            // 当前冒险生命
       idle: true,         // 挂机模式
       autoReturn: true,   // 满血自动返图
@@ -1164,6 +1165,16 @@ function sanitize(raw){
   s.adventure.base.regen     = Math.max(0, numOr(advBase.regen, 2));
   s.adventure.zone           = clampInt(numOr(adv.zone, 0), 0, ZONES.length - 1);
   s.adventure.lastZone       = clampInt(numOr(adv.lastZone, 1), 0, ZONES.length - 1);
+  /* v0.20.11：只记普通刷宝图；老档没这个字段 / 记到安全区或泰坦图就退回第一张普通图 */
+  var lfz = clampInt(numOr(adv.lastFarmZone, 1), 0, ZONES.length - 1);
+  var lfzDef = ZONES[lfz];
+  if (!lfzDef || lfzDef.safe || lfzDef.titan){
+    lfz = 1;
+    for (var lz = 1; lz < ZONES.length; lz++){
+      if (!ZONES[lz].safe && !ZONES[lz].titan){ lfz = lz; break; }
+    }
+  }
+  s.adventure.lastFarmZone   = lfz;
   s.adventure.hp             = Math.max(0, numOr(adv.hp, s.adventure.base.maxHp));
   s.adventure.idle           = (adv.idle !== false);
   s.adventure.autoReturn     = (adv.autoReturn !== false);

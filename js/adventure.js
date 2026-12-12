@@ -353,6 +353,8 @@ function goZone(z){
     toast('「' + ZONES[z].name + '」尚未解锁');
     return;
   }
+  /* v0.20.11：从普通刷宝图切走时记一笔，「返回上次刷宝图」靠它 */
+  if (z !== a.zone && isFarmZone(a.zone)) a.lastFarmZone = a.zone;
   a.zone = z;
   a.monster = null;
   a.respawn = 0;
@@ -368,6 +370,209 @@ function switchZone(dir){
   while (z >= 0 && z < ZONES.length && !zoneUnlocked(z)) z += dir;
   if (z < 0 || z >= ZONES.length) return;
   goZone(z);
+}
+
+/* =========================================================
+   v0.20.11：冒险选图改版
+   —— 泰坦独立快捷区（胶囊 + 实时冷却）、普通地图抽屉（默认收起）。
+      泰坦只出现在快捷区，普通地图只在抽屉里，两处不重复。
+   ========================================================= */
+var TITAN_SHORT = {
+  marisa:'1号·魔理沙', yuyuko:'2号·幽幽子', eternity:'3号·辉夜/妹红',
+  suwako:'4号·诹访子', koishi:'5号·恋恋', nue:'6号·鵺', mamizou:'7号·猯藏'
+};
+
+var advZoneOpen = false;   // 抽屉展开态（只在内存里，不进存档）
+var TQ_REFS = {};          // 泰坦胶囊引用
+var ZD_REFS = [];          // 地图卡引用
+
+/** 普通刷宝图：既不是安全区也不是泰坦图 */
+function isFarmZone(z){
+  var def = ZONES[z];
+  return !!def && !def.safe && !def.titan;
+}
+
+/** 「返回上次刷宝图」的目标：记住的那张，没记录就退回第一张可去的普通图 */
+function lastFarmZone(){
+  var a = gameState.adventure;
+  var z = numOr(a.lastFarmZone, 0) | 0;
+  if (isFarmZone(z) && zoneUnlocked(z)) return z;
+  for (var i = 1; i < ZONES.length; i++){
+    if (isFarmZone(i) && zoneUnlocked(i)) return i;
+  }
+  return 0;
+}
+
+/** 一张图的套装图鉴进度 */
+function zoneCollectInfo(def){
+  var out = { seen:0, maxed:0, total:0, done:false };
+  var set = (def && def.setKey) ? EQUIP_SETS[def.setKey] : null;
+  if (!set || !set.items) return out;
+  out.total = set.items.length;
+  for (var i = 0; i < set.items.length; i++){
+    var lv = gameState.collection[set.items[i].id] | 0;
+    if (lv >= 1) out.seen++;
+    if (lv >= EQUIP_MAX_LEVEL) out.maxed++;
+  }
+  out.done = out.total > 0 && out.maxed >= out.total;
+  return out;
+}
+
+function buildTitanQuick(){
+  var host = E('tq-list');
+  if (!host) return;
+  host.innerHTML = '';
+  TQ_REFS = {};
+
+  for (var i = 0; i < TITANS.length; i++){
+    var def = TITANS[i];
+    var b = document.createElement('button');
+    b.className = 'tq-chip';
+    b.dataset.titan = def.id;
+    b.innerHTML = '<span class="tq-n"></span><span class="tq-s"></span>';
+    host.appendChild(b);
+    TQ_REFS[def.id] = { node: b, name: b.querySelector(".tq-n"), state: b.querySelector(".tq-s") };
+  }
+
+  host.addEventListener('click', function(ev){
+    var btn = ev.target.closest('button[data-titan]');
+    if (!btn || btn.disabled) return;
+    var def = titanById(btn.dataset.titan);
+    if (!def) return;
+    if (!zoneUnlocked(def.zone)){
+      toast('「' + def.name + '」需先击败第 ' + ZONES[def.zone].unlockStage + ' 关');
+      return;
+    }
+    goZone(def.zone);
+    updateUI();
+  });
+}
+
+function updateTitanQuick(){
+  var a = gameState.adventure;
+  var lockedShown = false;
+
+  for (var i = 0; i < TITANS.length; i++){
+    var def = TITANS[i];
+    var refs = TQ_REFS[def.id];
+    if (!refs) continue;
+    var unlocked = zoneUnlocked(def.zone);
+    var name = TITAN_SHORT[def.id] || def.name;
+
+    if (!unlocked){
+      /* 只预览「下一位」待解锁泰坦，再往后的收起来 */
+      if (lockedShown){ refs.node.hidden = true; continue; }
+      lockedShown = true;
+      refs.node.hidden = false;
+      refs.node.disabled = true;
+      if (refs.node.className !== 'tq-chip locked') refs.node.className = 'tq-chip locked';
+      setText(refs.name, name);
+      setText(refs.state, '第 ' + ZONES[def.zone].unlockStage + ' 关解锁');
+      refs.node.title = def.name + ' · 需先击败第 ' + ZONES[def.zone].unlockStage + ' 关';
+      continue;
+    }
+
+    var st = titanState(def);
+    var cur = (a.zone === def.zone);
+    var cls = 'tq-chip' + (cur ? ' cur' : '');
+    if (st.cooldown > 0){
+      cls += ' cooling';
+      setText(refs.state, mmss(st.cooldown));
+      refs.node.title = def.name + ' · 冷却中 ' + mmss(st.cooldown);
+    } else {
+      cls += ' ready';
+      setText(refs.state, '可挑战');
+      refs.node.title = def.name + ' · 可以挑战';
+    }
+    refs.node.hidden = false;
+    refs.node.disabled = false;
+    if (refs.node.className !== cls) refs.node.className = cls;
+    setText(refs.name, name);
+  }
+
+  var back = E('btn-titan-back');
+  if (back){
+    var target = lastFarmZone();
+    var here = a.zone;
+    var usable = target > 0 && target !== here && zoneUnlocked(target);
+    if (back.disabled === usable) back.disabled = !usable;
+    var tip = usable ? ('切回「' + ZONES[target].name + '」继续刷宝') : '还没有可返回的刷宝地图';
+    if (back.title !== tip) back.title = tip;
+  }
+}
+
+function buildZoneDrawer(){
+  var host = E('zd-grid');
+  if (!host) return;
+  host.innerHTML = '';
+  ZD_REFS = [];
+
+  for (var i = 0; i < ZONES.length; i++){
+    var def = ZONES[i];
+    if (def.titan) continue;   // 泰坦只在上面那一排，抽屉里不重复
+    var b = document.createElement('button');
+    b.className = 'zd-card';
+    b.dataset.zone = String(i);
+    b.innerHTML = '<span class="zd-top"><span class="zd-name"></span><span class="zd-tag" data-f="tag"></span></span>' +
+                  '<span class="zd-meta" data-f="meta"></span>';
+    host.appendChild(b);
+    ZD_REFS.push({
+      zone: i,
+      node: b,
+      name: b.querySelector(".zd-name"),
+      tag: b.querySelector('[data-f="tag"]'),
+      meta: b.querySelector('[data-f="meta"]')
+    });
+  }
+
+  host.addEventListener('click', function(ev){
+    var btn = ev.target.closest('button[data-zone]');
+    if (!btn || btn.disabled) return;
+    var z = parseInt(btn.dataset.zone, 10);
+    if (!(z >= 0)) return;
+    goZone(z);
+    advZoneOpen = false;   // 选完自动收起：手机上点完直接看到战斗
+    updateUI();
+  });
+}
+
+function updateZoneDrawer(){
+  var a = gameState.adventure;
+
+  var drawer = E('zone-drawer');
+  if (drawer){
+    var hide = !advZoneOpen;
+    if (drawer.hidden !== hide) drawer.hidden = hide;
+  }
+  var btn = E('btn-zone-expand');
+  if (btn) setText(btn, advZoneOpen ? '收起选图 ▲' : '展开选图 ▼');
+
+  for (var i = 0; i < ZD_REFS.length; i++){
+    var r = ZD_REFS[i];
+    var def = ZONES[r.zone];
+    var unlocked = zoneUnlocked(r.zone);
+    var cur = (a.zone === r.zone);
+    var cls = 'zd-card' + (cur ? ' cur' : '') + (unlocked ? '' : ' locked');
+    if (r.node.className !== cls) r.node.className = cls;
+    if (r.node.disabled === unlocked) r.node.disabled = !unlocked;
+    setText(r.name, def.name);
+
+    if (def.safe){
+      setText(r.tag, '安全区');
+      setText(r.meta, '每秒恢复 10% 生命 · 不掉装备');
+      r.node.title = def.name + ' · ' + def.sub;
+    } else if (!unlocked){
+      setText(r.tag, '未解锁');
+      setText(r.meta, '需击败第 ' + def.unlockStage + ' 关');
+      r.node.title = def.name + ' · 需先击败第 ' + def.unlockStage + ' 关';
+    } else {
+      var info = zoneCollectInfo(def);
+      setText(r.tag, info.total ? (info.seen + '/' + info.total) : '—');
+      setText(r.meta, '掉率 ' + (def.dropRate * 100).toFixed(2) + '%' +
+        (info.done ? ' · 图鉴毕业' : ''));
+      r.node.title = def.name + ' · ' + def.sub;
+    }
+  }
 }
 
 function randRange(pair){
@@ -1967,7 +2172,7 @@ function applyFruitReward(def, t){
 
 /* ---------- 左栏泰坦状态 ---------- */
 function updateTitanStatus(){
-  var labels = { marisa:'1号·魔理沙', yuyuko:'2号·幽幽子', eternity:'3号·辉夜/妹红', suwako:'4号·诹访子', koishi:'5号·恋恋', nue:'6号·鵺', mamizou:'7号·猯藏' };
+  var labels = TITAN_SHORT;
   var readyText = {
     marisa: '魔理沙：上门借东西了！',
     yuyuko: '幽幽子：茶会开始了！',
@@ -2060,6 +2265,10 @@ function buildAdventureUI(){
     }
     if (useSkill(btn.dataset.skill)) updateUI();
   });
+
+  /* v0.20.11：泰坦快捷区与地图抽屉都只建一次，之后只改文字与 class */
+  buildTitanQuick();
+  buildZoneDrawer();
 }
 
 function renderAdvLog(){
@@ -2103,6 +2312,16 @@ function updateAdventureView(){
   }
   setText(E('adv-zone-sub'), zone.sub);
   setText(E('adv-zone-name'), '区域 ' + a.zone + ' / ' + (ZONES.length - 1));
+
+  /* v0.20.11：泰坦胶囊（实时冷却）、地图抽屉（当前/解锁/图鉴）与掉率简览 */
+  updateTitanQuick();
+  updateZoneDrawer();
+  var dropChip = E('adv-drop-short');
+  if (dropChip){
+    if (zone.safe) setText(dropChip, '安全区');
+    else if (zone.titan) setText(dropChip, '泰坦掉落 ' + (zone.dropRate * 100).toFixed(0) + '%');
+    else setText(dropChip, '掉率 ' + (dropChanceOf(zone.id) * 100).toFixed(2) + '%');
+  }
 
   /* 掉落率一行：本图基础 × 总倍率 = 实际（泰坦图走独立掉率） */
   var dropLine = E('adv-drop-line');

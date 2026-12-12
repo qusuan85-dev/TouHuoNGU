@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#121114" />
 <title>幻想乡 NGU · 灵力修行</title>
 <!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
-  <link rel="stylesheet" href="css/base.css?v=0.20.10">
-  <link rel="stylesheet" href="css/panels.css?v=0.20.10">
-  <link rel="stylesheet" href="css/mobile.css?v=0.20.10">
+  <link rel="stylesheet" href="css/base.css?v=0.20.11">
+  <link rel="stylesheet" href="css/panels.css?v=0.20.11">
+  <link rel="stylesheet" href="css/mobile.css?v=0.20.11">
 </head>
 <body>
 <div class="app">
@@ -120,7 +120,7 @@
         <button class="btn btn-info-gear" id="btn-open-info-gear" title="游戏信息 → 设置与存档">⚙</button>
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
-      <div class="ver">v0.20.10 · 幻想乡 NGU</div>
+      <div class="ver">v0.20.11 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -364,14 +364,31 @@
         <p class="panel-sub">刷怪拿装备与 Boost；血量见底就切回「安全区」回血，或开右侧空闲 AI 让它自己挂。</p>
         <div class="adv-drop-line" id="adv-drop-line">掉落率 —</div>
 
+        <!-- 定时泰坦：独立快捷区（v0.20.11，只放泰坦，不跟普通地图混） -->
+        <div class="titan-quick">
+          <div class="tq-head">
+            <span class="tq-title">定时泰坦</span>
+            <button class="btn btn-mini" id="btn-titan-back" title="切回进入泰坦前的刷宝地图">↩ 返回上次刷宝图</button>
+          </div>
+          <div class="tq-list" id="tq-list"></div>
+        </div>
+
         <div class="zone-bar">
+          <button class="btn btn-safe" id="btn-zone-safe" title="回到安全区回血">安全区</button>
           <button class="btn" id="btn-zone-prev" title="上一张地图">‹</button>
           <div class="zone-mid">
-            <b id="adv-zone-title">博丽神社境内</b>
-            <span class="zone-mastery" id="adv-zone-mastery"></span>
+            <div class="zm-top">
+              <b id="adv-zone-title">博丽神社境内</b>
+              <span class="zone-mastery" id="adv-zone-mastery"></span>
+              <span class="zone-drop-chip" id="adv-drop-short">安全区</span>
+            </div>
             <span id="adv-zone-sub">安全区 · 每秒恢复 10% 生命</span>
           </div>
           <button class="btn" id="btn-zone-next" title="下一张地图">›</button>
+          <button class="btn btn-expand" id="btn-zone-expand" title="展开 / 收起全部地图">展开选图 ▼</button>
+        </div>
+        <div class="zone-drawer" id="zone-drawer" hidden>
+          <div class="zd-grid" id="zd-grid"></div>
         </div>
         <div class="zone-rec" id="adv-zone-rec" hidden>推荐无伤挂机韧性：<b id="adv-rec-tough">0</b></div>
 
@@ -865,7 +882,7 @@
 
                 <div class="card">
                   <h2 class="card-title">游戏信息</h2>
-                  <div class="kv"><span>版本</span><b>v0.20.10 满速硬上限</b></div>
+                  <div class="kv"><span>版本</span><b>v0.20.11 冒险选图改版</b></div>
                   <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
                   <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
                   <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
@@ -1201,18 +1218,18 @@
 </div>
 
 <!-- 静态配置数据（挂载到 window.GAME_DATA） -->
-  <script src="data/core.js?v=0.20.10"></script>
-  <script src="data/stages.js?v=0.20.10"></script>
-  <script src="data/adventure.js?v=0.20.10"></script>
-  <script src="data/systems.js?v=0.20.10"></script>
+  <script src="data/core.js?v=0.20.11"></script>
+  <script src="data/stages.js?v=0.20.11"></script>
+  <script src="data/adventure.js?v=0.20.11"></script>
+  <script src="data/systems.js?v=0.20.11"></script>
 
   <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
-  <script src="js/state.js?v=0.20.10"></script>
-  <script src="js/formulas.js?v=0.20.10"></script>
-  <script src="js/training.js?v=0.20.10"></script>
-  <script src="js/adventure.js?v=0.20.10"></script>
-  <script src="js/systems.js?v=0.20.10"></script>
-  <script src="js/info_shop.js?v=0.20.10"></script>
-  <script src="js/main.js?v=0.20.10"></script>
+  <script src="js/state.js?v=0.20.11"></script>
+  <script src="js/formulas.js?v=0.20.11"></script>
+  <script src="js/training.js?v=0.20.11"></script>
+  <script src="js/adventure.js?v=0.20.11"></script>
+  <script src="js/systems.js?v=0.20.11"></script>
+  <script src="js/info_shop.js?v=0.20.11"></script>
+  <script src="js/main.js?v=0.20.11"></script>
 </body>
 </html>
