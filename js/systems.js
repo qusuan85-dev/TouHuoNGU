@@ -47,7 +47,7 @@ function nguMagicCost(id){
   var t = gameState.nguMagic ? gameState.nguMagic[id] : null;
   if (!def || !t) return 1;
   /* 不用 |0：那是 32 位截断，等级/数值一大就翻负 */
-  return Math.floor(def.baseCost * (Math.floor(numOr(t.level, 0)) + 1));
+  return nguLevelCost(def, t.level);
 }
 
 function nguMagicEffects(){
@@ -848,7 +848,7 @@ var NGU_SOFT_CAP2 = 1000;   // 二阶软上限
  *   L <= 1000 ：100 级之后按 0.65 次方（系数 2.2）
  *   L > 1000  ：1000 级之后按 0.40 次方（系数 1.5）
  */
-function getNguBonus(level, rate){
+function getNguBonus(level, rate, lateGrowth){
   var L = Math.max(0, Math.floor(level || 0));
   var r = rate || 0;
   if (L <= NGU_SOFT_CAP) return L * r;
@@ -856,7 +856,9 @@ function getNguBonus(level, rate){
     return NGU_SOFT_CAP * r + 2.2 * r * Math.pow(L - NGU_SOFT_CAP, 0.65);
   }
   var at1000 = NGU_SOFT_CAP * r + 2.2 * r * Math.pow(NGU_SOFT_CAP2 - NGU_SOFT_CAP, 0.65);
-  return at1000 + 1.5 * r * Math.pow(L - NGU_SOFT_CAP2, 0.40);
+  var lateLevels = L - NGU_SOFT_CAP2;
+  var extra = lateGrowth ? 32 * Math.log1p(lateLevels / NGU_SOFT_CAP2) : 0;
+  return at1000 + r * (1.5 * Math.pow(lateLevels, 0.40) + extra);
 }
 
 /** 冷却缩减类（双曲渐近）：maxRed × L / (L + k)，返回小数 */
@@ -871,7 +873,7 @@ function getNguCooldown(level, maxRed, k){
 function nguBonusOfDef(def, level){
   if (!def) return 0;
   if (def.mode === 'cd') return getNguCooldown(level, def.maxRed, def.k);
-  return getNguBonus(level, def.rate || 0);
+  return getNguBonus(level, def.rate || 0, def.lateGrowth);
 }
 
 /** 在两组 NGU 定义里找 id */
@@ -884,8 +886,8 @@ function nguDefAny(id){
 
 /** 某条 NGU 的当前等级（灵力 / 魔力共用） */
 function nguCurrentLevel(id){
-  if (gameState.ngu && gameState.ngu[id]) return gameState.ngu[id].level | 0;
-  if (gameState.nguMagic && gameState.nguMagic[id]) return gameState.nguMagic[id].level | 0;
+  if (gameState.ngu && gameState.ngu[id]) return Math.floor(numOr(gameState.ngu[id].level, 0));
+  if (gameState.nguMagic && gameState.nguMagic[id]) return Math.floor(numOr(gameState.nguMagic[id].level, 0));
   return 0;
 }
 
@@ -899,7 +901,7 @@ function nguPctOf(id, level){
 
 /** 软上限档位：0 = 无，1 = 一阶(>100)，2 = 二阶(>1000) */
 function nguSoftTier(level){
-  var L = level | 0;
+  var L = Math.floor(numOr(level, 0));
   if (L > NGU_SOFT_CAP2) return 2;
   if (L > NGU_SOFT_CAP) return 1;
   return 0;

@@ -1406,10 +1406,16 @@ function tipNguRow(id){
   h += tipLine('单 tick 满速', fmt(nguCap) + (t.alloc >= nguCap ? '（已达上限）' : '（还差 ' + fmt(nguCap - t.alloc) + '）'));
   h += tipLine('当前 ' + t.level + ' 级收益', sign + (Math.round(cur * 10) / 10).toFixed(1) + '%');
   h += tipLine('下一级增量', sign + (Math.round(delta * 1000) / 1000).toFixed(3) + '%');
+  var growth100 = nguBonusOfDef(def, t.level + 100) - nguBonusOfDef(def, t.level);
+  h += tipLine('接下来 100 级', sign + (growth100 * 100).toFixed(3) + ' 个百分点');
   h += tipLine('说明', def.short || '');
 
-  if (tier === 2){
-    h += tipNote('已超过 1000 级二阶软上限：继续升级仍有效，但每级增量按 0.40 次方继续衰减。');
+  if (def.mode === 'cd'){
+    h += tipNote('冷却缩减随等级逐渐接近上限，等级越高，每级缩短的时间越少。');
+  } else if (tier === 2){
+    h += tipNote(def.lateGrowth
+      ? '1000 级后收益递减，后续每级的成本增量降低，并有额外的长期收益。'
+      : '1000 级后仍会增长，每级收益随等级递减。');
   } else if (tier === 1){
     h += tipNote('已超过 100 级一阶软上限：继续升级仍有效但边际收益递减，建议均衡分配。');
   }

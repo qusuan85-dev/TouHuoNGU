@@ -168,14 +168,20 @@ function nguMagicUnlocked(){
   return gameState.incursion.bestStageEver >= MNGU_UNLOCK_STAGE;
 }
 
-/** NGU 单级所需进度 = floor(baseCost × (level + 1)) */
+/** 前 1000 级维持原成本曲线。指定养成项后续每级成本梯度降低至 65%。 */
+function nguLevelCost(def, level){
+  var lv = Math.max(0, Math.floor(numOr(level, 0)));
+  var late = def.lateGrowth ? Math.max(0, lv - NGU_SOFT_CAP2) : 0;
+  return Math.floor(def.baseCost * (lv + 1 - late * 0.35));
+}
+
 function nguCost(id){
   var def = null;
   for (var i = 0; i < NGU_DEFS.length; i++){
     if (NGU_DEFS[i].id === id) def = NGU_DEFS[i];
   }
   if (!def || !gameState.ngu[id]) return 1;
-  return Math.floor(def.baseCost * (Math.floor(numOr(gameState.ngu[id].level, 0)) + 1));
+  return nguLevelCost(def, gameState.ngu[id].level);
 }
 
 /** 全部 NGU 加成（百分比） */
@@ -237,33 +243,29 @@ function nguProgressStep(dt){
 }
 
 /**
- * v0.20.10：一条进度按「每 0.1 秒最多 1 次」结算。
- *  - 本步进度 = min(分配 × 速率 × dt, 成本 × dt / 0.1)，取整多出的零头也不放过；
- *  - 本步完成次数 ≤ dt / 0.1（5 秒补算就是最多 50 次）；
- *  - 升级后成本会变（NGU），循环里每次重取。
+ * 每一级至少需要 0.1 秒，从本级进度继续累计。
+ * 大步长按实际消耗时间扣减，升级后用新成本推进剩余时间。
  */
 function advanceCapped(t, rate, dt, costFn){
-  if (!t || !(dt > 0)) return;
-  var cost = costFn();
-  if (!(cost > 0) || !isFinite(cost)) return;
-
-  var gain = t.alloc * rate * dt;
-  var lim = settleGainCap(cost, dt);
-  if (gain > lim) gain = lim;
-  addProgressRaw(t, gain);
-
-  var maxN = stepMaxCount(dt);
-  var n = 0;
-  while (n < maxN && t.progress >= cost){
-    if (t.level >= FIELD_MAX){ t.progress = cost; break; }
-    t.progress -= cost;
+  if (!t || !(dt > 0) || !Number.isFinite(dt)) return;
+  var inputRate = t.alloc * rate;
+  if (!(inputRate > 0)) return;
+  var remaining = dt;
+  var maxSteps = Math.ceil(dt / TICK_SEC) + 1;
+  for (var n = 0; n < maxSteps && remaining > 0 && t.level < FIELD_MAX; n++){
+    var cost = costFn();
+    if (!(cost > 0) || !Number.isFinite(cost)) return;
+    var effectiveRate = Math.min(inputRate, cost / TICK_SEC);
+    var progress = Math.min(cost, t.progress);
+    var untilLevel = (cost - progress) / effectiveRate;
+    if (untilLevel - remaining > 1e-12){
+      t.progress = Math.min(cost, progress + effectiveRate * remaining);
+      return;
+    }
+    remaining -= untilLevel;
+    t.progress = 0;
     t.level += 1;
-    n++;
-    cost = costFn();
-    if (!(cost > 0) || !isFinite(cost)){ t.progress = 0; break; }
   }
-  /* 余数只能是「不足一次」的量，旧档的超额积压不许留着补发 */
-  if (t.progress > cost) t.progress = cost;
 }
 
 /** 怪物刷新时间（受刷怪提速影响，2.0s → 最低 0.4s） */

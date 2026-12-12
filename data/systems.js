@@ -14,32 +14,36 @@
      mode:'cd'     → 收益 = getNguCooldown(level, maxRed, k)（双曲渐近） */
   var NGU_DEFS = [
     { id:'atk',      name:'符卡增幅', baseCost:2500,  mode:'growth', rate:0.015, label:'主线攻防',
-      short:'主线攻防 +1.5%/级',   effect:'每级永久提升异变推图总攻击与总防御' },
+      lateGrowth:true,
+      short:'主线攻防（前 100 级 +1.5%/级）',   effect:'每级永久提升异变推图总攻击与总防御' },
     { id:'train',    name:'修行悟性', baseCost:3500,  mode:'growth', rate:0.020, label:'修行速度',
-      short:'修行速度 +2.0%/级',   effect:'每级永久提升基础修行速度' },
+      lateGrowth:true,
+      short:'修行速度（前 100 级 +2.0%/级）',   effect:'每级永久提升基础修行速度' },
     { id:'adv',      name:'冒险体魄', baseCost:6000,  mode:'growth', rate:0.010, label:'力量韧性',
-      short:'冒险力量韧性 +1.0%/级', effect:'每级永久提升冒险总力量与总韧性' },
+      lateGrowth:true,
+      short:'冒险力量韧性（前 100 级 +1.0%/级）', effect:'每级永久提升冒险总力量与总韧性' },
     { id:'luck',     name:'寻宝直觉', baseCost:10000, mode:'growth', rate:0.010, label:'掉落率',
-      short:'掉落率 +1.0%/级',     effect:'每级永久提升冒险装备掉率（乘法叠加）' },
+      short:'掉落率（前 100 级 +1.0%/级）',     effect:'每级永久提升冒险装备掉率（乘法叠加）' },
     { id:'spawn',    name:'刷怪提速', baseCost:14000, mode:'cd', maxRed:0.75, k:250, label:'刷怪时间',
       short:'刷怪时间 -75% 上限',  effect:'双曲渐近：刷新时间 = 2.0 × (1 − 缩减)，最高缩减 75%' },
     { id:'resonate', name:'异变共鸣', baseCost:22000, mode:'growth', rate:0.008, label:'重生 Number',
-      short:'重生 Number +0.8%/级', effect:'每级提升异变轮回（重生）的 Number 结算倍率' }
+      short:'重生 Number（前 100 级 +0.8%/级）', effect:'每级提升异变轮回（重生）的 Number 结算倍率' }
   ];
 
 
   /* ---- NGU_MAGIC_DEFS：5 条魔力 NGU ---- */
   var NGU_MAGIC_DEFS = [
     { id:'mBlood',  name:'红雾浓缩', baseCost:3000,  mode:'growth', rate:0.015, label:'红雾产出',
-      short:'红雾产出 +1.5%/级',   effect:'每级永久提升红雾仪式产出' },
+      short:'红雾产出（前 100 级 +1.5%/级）',   effect:'每级永久提升红雾仪式产出' },
     { id:'mBoost',  name:'灵石共鸣', baseCost:5500,  mode:'growth', rate:0.012, label:'灵石强化',
-      short:'灵石强化 +1.2%/级',   effect:'每级永久提升强化石（Boosts）的强化数值' },
+      lateGrowth:true,
+      short:'灵石强化（前 100 级 +1.2%/级）',   effect:'每级永久提升强化石（Boosts）的强化数值' },
     { id:'mSakura', name:'樱花催熟', baseCost:9000,  mode:'growth', rate:0.010, label:'西行妖',
-      short:'西行妖 +1.0%/级',     effect:'每级提升西行妖果实生长速度与种子产量' },
+      short:'西行妖（前 100 级 +1.0%/级）',     effect:'每级提升西行妖果实生长速度与种子产量' },
     { id:'mCd',     name:'时间褶皱', baseCost:15000, mode:'cd', maxRed:0.50, k:300, label:'泰坦冷却',
       short:'泰坦冷却 -50% 上限',  effect:'双曲渐近：所有泰坦刷新冷却最高缩减 50%' },
     { id:'mExp',    name:'境界洞察', baseCost:25000, mode:'growth', rate:0.008, label:'EXP 获取',
-      short:'全局 EXP +0.8%/级',   effect:'每级永久提升全来源 EXP 获取' }
+      short:'全局 EXP（前 100 级 +0.8%/级）',   effect:'每级永久提升全来源 EXP 获取' }
   ];
 
 
