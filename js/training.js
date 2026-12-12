@@ -1050,7 +1050,7 @@ function buildCard(id){
     '<div class="tcell" data-f="allocbox"><b data-f="alloc">0</b><br><span class="tiny">已分配</span></div>' +
     '<button class="btn btn-sq" data-act="add" title="分配灵力">+</button>' +
     '<button class="btn btn-sq" data-act="sub" title="回收灵力">−</button>' +
-    '<button class="btn btn-cap" data-act="cap" data-tip="cap-btn" title="补足到单 tick 满速所需的差额">上限</button>' +
+    '<button class="btn btn-cap" data-act="cap" data-tip="cap-btn" title="补足到每 0.1 秒 1 次所需的差额">上限</button>' +
     '<div class="tcell lock" data-f="lock" hidden></div>';
 
   host.appendChild(node);
@@ -1195,7 +1195,7 @@ function capAllocSync(id){
   var diffB = Math.max(0, needB - b.alloc);
   var total = diffA + diffB;
   if (total <= 0){
-    toast('攻防两侧都已达到单 tick 满速' + (over > 0 ? ('，回收 ' + fmt(over) + ' 点') : ''));
+    toast('攻防两侧都已达到单 tick 达标' + (over > 0 ? ('，回收 ' + fmt(over) + ' 点') : ''));
     return;
   }
 
@@ -1241,7 +1241,7 @@ function stepTrainWaterfall(){
 
         var over = t.alloc - need;
 
-        /* 找下一个「已解锁且还没满速」的条目，已满速的跳过继续往后流 */
+        /* 找下一个「已解锁且还没达标」的条目，已达标的跳过继续往后流 */
         var target = null;
         for (var j = i + 1; j < chain.length; j++){
           var nid = chain[j];
@@ -1249,7 +1249,7 @@ function stepTrainWaterfall(){
           var nt = gameState.training[nid];
           if (!nt) continue;
           var nNeed = tickNeed(levelCost(nid), trainSecRate());
-          if (nNeed > 0 && nt.alloc >= nNeed) continue;   // 已经满速，继续往后找
+          if (nNeed > 0 && nt.alloc >= nNeed) continue;   // 已经达标，继续往后找
           target = nt;
           break;
         }
@@ -1854,7 +1854,7 @@ function fillAllTraining(){
 
   var head = clipped > 0 ? ('已裁剪 ' + fmt(clipped) + ' 点，') : '';
   if (filled === 0 && short === 0){
-    toast(head ? (head + '其余已全部满速') : '所有已解锁修行都已满速');
+    toast(head ? (head + '其余已达标') : '所有已解锁修行都已达标');
   } else if (short > 0){
     toast(head + '拉满 ' + filled + ' 项，' + short + ' 项灵力不足');
   } else {

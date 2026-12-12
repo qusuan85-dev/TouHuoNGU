@@ -413,11 +413,11 @@ function doAlloc(id, dir){
 }
 
 /**
- * Cap：只补足到「单 tick 满速」所需的差额，避免灵力溢出浪费。
+ * Cap：只补足到「单 tick 达标」所需的差额，避免灵力溢出浪费。
  * 所需灵力 = ceil(当前单级所需进度 / (10 × 灵力效率))；闲置不足则全投。
  */
 /**
- * 上限：把已分配精准调到「单 tick 满速所需」
+ * 上限：把已分配精准调到「单 tick 达标所需」（每 0.1 秒 1 次）
  *   已分配 > need → 裁剪多余的，退回闲置池
  *   已分配 < need → 从闲置池补足（不足则全投）
  */
@@ -430,7 +430,7 @@ function applyCapExact(t, need, poolIdle, label, refresh){
     return;
   }
   if (t.alloc === need){
-    toast('「' + label + '」已精准达到单 tick 满速');
+    toast('「' + label + '」已精准达到单 tick 达标');
     return;
   }
 
@@ -445,7 +445,7 @@ function applyCapExact(t, need, poolIdle, label, refresh){
   t.alloc += give;
   refresh();
   toast(t.alloc >= need
-    ? ('「' + label + '」已精准达到单 tick 满速')
+    ? ('「' + label + '」已精准达到单 tick 达标')
     : ('「' + label + '」补入 ' + fmt(give) + ' 点（闲置不足）'));
 }
 
@@ -623,7 +623,7 @@ function syncBloodQol(){
     btn.disabled = !deep;
     if (deep){
       var need = tickNeed(ritualCost(deep.id), ritualSecRate());
-      btn.title = '把闲置魔力灌进「' + deep.name + '」（单 tick 满速需 ' + fmt(need) + '）';
+      btn.title = '把闲置魔力灌进「' + deep.name + '」（单 tick 达标需 ' + fmt(need) + '）';
     } else {
       btn.title = '还没有解锁任何仪式';
     }
