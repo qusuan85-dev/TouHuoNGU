@@ -73,15 +73,7 @@ function nguMagicProgressStep(dt){
     var t = gameState.nguMagic[id];
     if (!t || t.alloc <= 0) continue;
 
-    addProgressRaw(t, t.alloc * rate * dt);
-
-    var guard = 0;
-    var cost = nguMagicCost(id);
-    while (Number.isFinite(cost) && cost > 0 && t.progress >= cost && guard++ < 5000){
-      t.progress -= cost;
-      if (t.level < FIELD_MAX) t.level += 1;
-      cost = nguMagicCost(id);
-    }
+    advanceCapped(t, rate, dt, function(){ return nguMagicCost(id); });
   }
 }
 
@@ -127,9 +119,12 @@ function setNguTarget(id, mode, v){
 /** 每 tick：达标的 NGU 把分配顺流给下一条没达标的 */
 function stepNguTargets(){
   if (!qolNguTarget()) return;
+  var leftOver = 0;
   var chains = [
-    { defs: NGU_DEFS, store: gameState.ngu, refresh: refreshIdle },
-    { defs: NGU_MAGIC_DEFS, store: gameState.nguMagic, refresh: refreshMagicIdle }
+    { defs: NGU_DEFS, store: gameState.ngu, refresh: refreshIdle,
+      capOf: function(id){ return allocCapFor(nguCost(id), nguSecRate()); } },
+    { defs: NGU_MAGIC_DEFS, store: gameState.nguMagic, refresh: refreshMagicIdle,
+      capOf: function(id){ return allocCapFor(nguMagicCost(id), magicNguSecRate()); } }
   ];
 
   for (var c = 0; c < chains.length; c++){
@@ -159,10 +154,17 @@ function stepNguTargets(){
         if (!nt) continue;
         var ntTarget = intOf(nt.target);
         if (ntTarget && intOf(nt.level) >= ntTarget) continue;
-        nt.alloc = numOr(nt.alloc, 0) + give;
+        /* v0.20.10：接收方也只能收到自己的硬上限，多的留在闲置池 */
+        var ntCap = chains[c].capOf(targets[x]);
+        var ntRoom = Math.max(0, ntCap - numOr(nt.alloc, 0));
+        var ntGive = Math.min(give, ntRoom);
+        if (ntGive <= 0) continue;
+        nt.alloc = numOr(nt.alloc, 0) + ntGive;
+        give -= ntGive;
         moved = true;
-        break;
+        if (give <= 0) break;
       }
+      if (give > 0) leftOver += give;   // 全都在上限上：剩下的回闲置池
     }
 
     if (moved) chains[c].refresh();
@@ -269,8 +271,11 @@ function nguMagicAlloc(id, dir){
   if (dir > 0){
     var idle = Math.floor(gameState.magic.idle);
     if (idle < 1){ toast('没有闲置魔力'); return; }
-    var add = Math.min(nguMagicAmountFor(id, 1), idle);
-    if (add < 1) add = Math.min(1, idle);
+    var cap = allocCapFor(nguMagicCost(id), magicNguSecRate());
+    var room = cap - t.alloc;
+    if (room <= 0){ toast('「' + (nguDefAny(id) ? nguDefAny(id).name : '魔力 NGU') + '」已达上限（每 0.1 秒 1 级）'); return; }
+    var add = Math.min(nguMagicAmountFor(id, 1), idle, room);
+    if (add < 1) add = Math.min(1, idle, room);
     t.alloc += add;
   } else {
     if (t.alloc < 1) return;
@@ -315,8 +320,11 @@ function nguAlloc(id, dir){
   if (dir > 0){
     var idle = Math.floor(e.idle);
     if (idle < 1){ toast('没有闲置灵力可分配'); return; }
-    var add = Math.min(nguAmountFor(id, 1), idle);
-    if (add < 1) add = Math.min(1, idle);
+    var cap = allocCapFor(nguCost(id), nguSecRate());
+    var room = cap - t.alloc;
+    if (room <= 0){ toast('「' + (nguDefAny(id) ? nguDefAny(id).name : 'NGU') + '」已达上限（每 0.1 秒 1 级）'); return; }
+    var add = Math.min(nguAmountFor(id, 1), idle, room);
+    if (add < 1) add = Math.min(1, idle, room);
     t.alloc += add;
   } else {
     if (t.alloc < 1) return;
@@ -384,14 +392,16 @@ function updateNguList(defs, mode){
     var cost = isMagic ? nguMagicCost(def.id) : nguCost(def.id);
     var pct = cost > 0 ? Math.min(100, (t.progress / cost) * 100) : 0;
 
-    /* 三态（与修行同一套判定）：≥4 级/秒锁满条，分配够每 tick 1 级才叫「达标」 */
+    /* 三态：≥4 级/秒锁满条；到达分配硬上限时写「单 tick 满速 · 10 级/秒」 */
     var nguRate = nguBaseRate * t.alloc;
+    var nguCap = allocCapFor(cost, nguBaseRate);
+    var nguAtCap = nguCap > 0 && t.alloc >= nguCap;
     var nguState = speedStateOf(cost, nguBaseRate, t.alloc);
     var nguFull = nguState !== 'pct';
     if (nguFull) pct = 100;
 
-    var nguStateTxt = nguState === 'tick' ? '单 tick 达标'
-                    : nguState === 'fast' ? ('高速 · ' + fmtSpeedPerSec(cost > 0 ? nguRate / cost : 0) + ' 级/秒')
+    var nguStateTxt = nguAtCap ? capSpeedLabel('级/秒')
+                    : nguState === 'fast' ? ('高速 · ' + fmtSpeedPerSec(cost > 0 ? Math.min(nguRate, cost / TICK_SEC) / cost : 0) + ' 级/秒')
                     : pct.toFixed(1) + '%';
 
     setText(refs.label, def.name + '　' + def.short + '　' + nguStateTxt);
@@ -411,9 +421,10 @@ function updateNguList(defs, mode){
     setText(refs.alloc, String(t.alloc));
     setBar(refs.fill, pct, nguFull);
 
-    refs.add.disabled = idle < 1;
+    refs.add.disabled = idle < 1 || nguAtCap;
+    refs.add.title = nguAtCap ? '已达上限（每 0.1 秒 1 级）' : '分配灵力';
     refs.sub.disabled = t.alloc < 1;
-    refs.cap.disabled = idle < 1;
+    refs.cap.disabled = idle < 1 || nguAtCap;
   }
 }
 
@@ -1102,8 +1113,11 @@ function ritualAlloc(id, dir){
   if (dir > 0){
     var idle = Math.floor(gameState.magic.idle);
     if (idle < 1){ toast('没有闲置魔力'); return; }
-    var add = Math.min(ritualAmountFor(id, 1), idle);
-    if (add < 1) add = Math.min(1, idle);
+    var cap = allocCapFor(ritualCost(id), ritualSecRate());
+    var room = cap - t.alloc;
+    if (room <= 0){ toast('「' + ritualDef(id).name + '」已达上限（每 0.1 秒 1 次）'); return; }
+    var add = Math.min(ritualAmountFor(id, 1), idle, room);
+    if (add < 1) add = Math.min(1, idle, room);
     t.alloc += add;
   } else {
     if (t.alloc < 1) return;
@@ -1197,19 +1211,24 @@ function updateBloodView(){
     var rFull = rState !== 'pct';
     if (rFull) pct = 100;
 
-    var rStateTxt = rState === 'tick' ? '单 tick 达标'
-                  : rState === 'fast' ? ('高速 · ' + fmtSpeedPerSec(cost > 0 ? rRate / cost : 0) + ' 次/秒')
+    var rCap = allocCapFor(cost, rRateBase);
+    var rAtCap = rCap > 0 && t.alloc >= rCap;
+    var rStateTxt = rAtCap ? capSpeedLabel('次/秒')
+                  : rState === 'fast' ? ('高速 · ' + fmtSpeedPerSec(cost > 0 ? Math.min(rRate, cost / TICK_SEC) / cost : 0) + ' 次/秒')
                   : pct.toFixed(1) + '%';
 
-    setText(refs.label, def.name + '　成本 ' + fmt(cost) + '　' + rStateTxt);
+    /* 满速时省掉成本段：窄屏上「名字 + 成本 + 单 tick 满速 · 10 次/秒」会溢出 */
+    setText(refs.label, rAtCap ? (def.name + '　' + rStateTxt)
+                              : (def.name + '　成本 ' + fmt(cost) + '　' + rStateTxt));
     refs.node.classList.toggle('fullspeed', rFull);
     setText(refs.lv, fmt(t.level) + ' 次');
     setText(refs.alloc, String(t.alloc));
     setBar(refs.fill, pct, rFull);
 
-    refs.add.disabled = !magicOn || idle < 1;
+    refs.add.disabled = !magicOn || idle < 1 || rAtCap;
+    refs.add.title = rAtCap ? '已达上限（每 0.1 秒 1 次）' : '分配魔力';
     refs.sub.disabled = t.alloc < 1;
-    refs.cap.disabled = !magicOn || idle < 1;
+    refs.cap.disabled = !magicOn || idle < 1 || rAtCap;
   }
 
   /* 秘术信息 */

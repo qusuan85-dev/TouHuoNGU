@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#121114" />
 <title>幻想乡 NGU · 灵力修行</title>
 <!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
-  <link rel="stylesheet" href="css/base.css?v=0.20.9">
-  <link rel="stylesheet" href="css/panels.css?v=0.20.9">
-  <link rel="stylesheet" href="css/mobile.css?v=0.20.9">
+  <link rel="stylesheet" href="css/base.css?v=0.20.10">
+  <link rel="stylesheet" href="css/panels.css?v=0.20.10">
+  <link rel="stylesheet" href="css/mobile.css?v=0.20.10">
 </head>
 <body>
 <div class="app">
@@ -120,7 +120,7 @@
         <button class="btn btn-info-gear" id="btn-open-info-gear" title="游戏信息 → 设置与存档">⚙</button>
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
-      <div class="ver">v0.20.9 · 幻想乡 NGU</div>
+      <div class="ver">v0.20.10 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -187,14 +187,14 @@
           <label class="chk chk-mini" title="勾选后点攻击修行的 +/−/上限 会同时对同阶防御修行做同样操作">
             <input type="checkbox" id="train-sync"> 攻防同步
           </label>
-          <span class="train-hint">把已解锁的攻击 / 防御修行依次补到单 tick 达标，直到闲置灵力用尽</span>
+          <span class="train-hint">把已解锁的攻击 / 防御修行依次补到单 tick 满速（硬上限），直到闲置灵力用尽</span>
         </div>
         <p class="panel-sub">投入越多灵力，进度条涨得越快；单级跑满自动加攻防，勾上「自动推进」还能把溢出顺延给下一阶。</p>
 
         <div class="train-block">
           <div class="block-title">
             <span>攻击修行</span>
-            <span class="block-sum"><label class="chk chk-mini train-auto" title="把超过单 tick 达标的灵力顺流给下一阶（瀑布分流）"><input type="checkbox" id="train-auto"> 自动推进</label>　总加成 <b id="sum-atk">0</b></span>
+            <span class="block-sum"><label class="chk chk-mini train-auto" title="把超过单 tick 满速的灵力顺流给下一阶（瀑布分流）"><input type="checkbox" id="train-auto"> 自动推进</label>　总加成 <b id="sum-atk">0</b></span>
           </div>
           <div id="list-atk"></div>
         </div>
@@ -865,7 +865,7 @@
 
                 <div class="card">
                   <h2 class="card-title">游戏信息</h2>
-                  <div class="kv"><span>版本</span><b>v0.20.9 审查修复</b></div>
+                  <div class="kv"><span>版本</span><b>v0.20.10 满速硬上限</b></div>
                   <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
                   <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
                   <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
@@ -1201,18 +1201,18 @@
 </div>
 
 <!-- 静态配置数据（挂载到 window.GAME_DATA） -->
-  <script src="data/core.js?v=0.20.9"></script>
-  <script src="data/stages.js?v=0.20.9"></script>
-  <script src="data/adventure.js?v=0.20.9"></script>
-  <script src="data/systems.js?v=0.20.9"></script>
+  <script src="data/core.js?v=0.20.10"></script>
+  <script src="data/stages.js?v=0.20.10"></script>
+  <script src="data/adventure.js?v=0.20.10"></script>
+  <script src="data/systems.js?v=0.20.10"></script>
 
   <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
-  <script src="js/state.js?v=0.20.9"></script>
-  <script src="js/formulas.js?v=0.20.9"></script>
-  <script src="js/training.js?v=0.20.9"></script>
-  <script src="js/adventure.js?v=0.20.9"></script>
-  <script src="js/systems.js?v=0.20.9"></script>
-  <script src="js/info_shop.js?v=0.20.9"></script>
-  <script src="js/main.js?v=0.20.9"></script>
+  <script src="js/state.js?v=0.20.10"></script>
+  <script src="js/formulas.js?v=0.20.10"></script>
+  <script src="js/training.js?v=0.20.10"></script>
+  <script src="js/adventure.js?v=0.20.10"></script>
+  <script src="js/systems.js?v=0.20.10"></script>
+  <script src="js/info_shop.js?v=0.20.10"></script>
+  <script src="js/main.js?v=0.20.10"></script>
 </body>
 </html>

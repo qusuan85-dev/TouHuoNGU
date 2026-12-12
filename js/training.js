@@ -1101,28 +1101,39 @@ function doAllocSync(id, dir){
     var idle = Math.floor(e.idle);
     if (idle < 1){ toast('没有闲置灵力可分配'); return; }
 
-    /* 本次额度（受顶部预设决定），不会超过闲置总量 */
-    var want = Math.max(1, Math.min(allocAmountFor(id, 1), idle));
+    /* v0.20.10：两侧各自还剩多少空间（硬上限） */
+    var roomA = trainRoomOf(id);
+    var roomB = trainRoomOf(mid);
+    if (roomA + roomB <= 0){ toast('攻防两侧都已满速（每 0.1 秒 1 级）'); return; }
 
-    /* ① 先把落后的一边补平，避免越加越歪 */
+    /* 本次额度（受顶部预设决定），不会超过闲置总量与两侧剩余空间 */
+    var want = Math.max(1, Math.min(allocAmountFor(id, 1), idle, roomA + roomB));
+
+    /* ① 先把落后的一边补平，避免越加越歪；满速的一侧不再增加 */
     var gap = Math.abs(a.alloc - b.alloc);
     if (gap > 0){
-      var lag = (a.alloc < b.alloc) ? a : b;
-      var fix = Math.min(gap, want);
-      lag.alloc += fix;
-      want -= fix;
+      var lagIsA = (a.alloc < b.alloc);
+      var fix = Math.min(gap, want, lagIsA ? roomA : roomB);
+      if (fix > 0){
+        if (lagIsA){ a.alloc += fix; roomA -= fix; }
+        else { b.alloc += fix; roomB -= fix; }
+        want -= fix;
+      }
     }
 
-    /* ② 剩下的再两边平分，奇数多出的 1 点给仍然落后的那边 */
+    /* ② 剩下的再两边平分，多出的给仍有空间的一边 */
     if (want > 0){
       var each = Math.floor(want / 2);
-      var rest = want - each * 2;
-      a.alloc += each;
-      b.alloc += each;
+      var gA = Math.min(each, roomA);
+      var gB = Math.min(each, roomB);
+      a.alloc += gA; roomA -= gA;
+      b.alloc += gB; roomB -= gB;
+      var rest = want - gA - gB;
       if (rest > 0){
-        var lag2 = (a.alloc <= b.alloc) ? a : b;
-        lag2.alloc += rest;
+        var giveA = Math.min(rest, roomA);
+        a.alloc += giveA; rest -= giveA; roomA -= giveA;
       }
+      if (rest > 0) b.alloc += Math.min(rest, roomB);
     }
   } else {
     if (a.alloc < 1 && b.alloc < 1) return;
@@ -1133,6 +1144,9 @@ function doAllocSync(id, dir){
     if (b.alloc > 0) b.alloc = Math.max(0, b.alloc - Math.min(step, b.alloc));
   }
 
+  /* v0.20.10：兜底再压一次，快连点也超不过硬上限 */
+  clampTrainAlloc(id);
+  clampTrainAlloc(mid);
   refreshIdle();
 }
 
@@ -1148,8 +1162,11 @@ function doAllocOne(id, dir){
       toast('没有闲置灵力可分配');
       return;
     }
-    var add = Math.min(allocAmountFor(id, 1), idle);
-    if (add < 1) add = Math.min(1, idle);
+    /* v0.20.10：先按硬上限算还剩多少空间，多一点都不给 */
+    var room = trainRoomOf(id);
+    if (room <= 0){ toast('「' + TRAINING_DEFS[id].name + '」已达上限（每 0.1 秒 1 级）'); return; }
+    var add = Math.min(allocAmountFor(id, 1), idle, room);
+    if (add < 1) add = Math.min(1, idle, room);
     t.alloc += add;
   } else {
     if (t.alloc < 1) return;
@@ -1158,6 +1175,27 @@ function doAllocOne(id, dir){
   }
 
   refreshIdle();
+}
+
+/** 一条修行还剩多少可分配空间 */
+function trainRoomOf(id){
+  var t = gameState.training[id];
+  if (!t) return 0;
+  var cap = allocCapFor(levelCost(id), trainSecRate());
+  return cap > 0 ? Math.max(0, cap - t.alloc) : 0;
+}
+
+/** 把一条修行压回硬上限，返回收回的点数 */
+function clampTrainAlloc(id){
+  var t = gameState.training[id];
+  if (!t) return 0;
+  var cap = allocCapFor(levelCost(id), trainSecRate());
+  if (cap > 0 && t.alloc > cap){
+    var back = t.alloc - cap;
+    t.alloc = cap;
+    return back;
+  }
+  return 0;
 }
 
 function capAlloc(id){
@@ -1195,7 +1233,7 @@ function capAllocSync(id){
   var diffB = Math.max(0, needB - b.alloc);
   var total = diffA + diffB;
   if (total <= 0){
-    toast('攻防两侧都已达到单 tick 达标' + (over > 0 ? ('，回收 ' + fmt(over) + ' 点') : ''));
+    toast('攻防两侧都已达到单 tick 满速（硬上限）' + (over > 0 ? ('，回收 ' + fmt(over) + ' 点') : ''));
     return;
   }
 
@@ -1224,6 +1262,7 @@ function stepTrainWaterfall(){
 
   var chains = [ATK_IDS, DEF_IDS];
   var moved = 0;
+  var trimmed = 0;
 
   /* 多轮级联：A 溢出的部分灌给 B，B 再溢出就继续往 C 流，直到没有可流动的为止 */
   for (var pass = 0; pass < 8; pass++){
@@ -1255,9 +1294,15 @@ function stepTrainWaterfall(){
         }
         if (!target) break;        // 后面全满速：溢出就先留在原地（等解锁）
 
-        t.alloc = need;
-        target.alloc += over;
-        passMoved += over;
+        t.alloc = need;            // 超出硬上限的部分先收回
+        trimmed += over;
+        /* v0.20.10：接收方也按自身上限截断，装不下的留在闲置池 */
+        var room = Math.max(0, nNeed - target.alloc);
+        var move = over < room ? over : room;
+        if (move > 0){
+          target.alloc += move;
+          passMoved += move;
+        }
       }
     }
 
@@ -1265,7 +1310,7 @@ function stepTrainWaterfall(){
     if (!passMoved) break;
   }
 
-  if (moved > 0) refreshIdle();
+  if (moved > 0 || trimmed > 0) refreshIdle();
 }
 
 function updateCards(){
@@ -1313,11 +1358,15 @@ function updateCards(){
     if (fullSpeed) pct = 100;
 
     var tag = '+' + def.perLevel + (def.kind === 'atk' ? ' 攻/级' : ' 防/级');
-    var stateTxt = state === 'tick' ? '单 tick 达标'
-                 : state === 'fast' ? ('高速 · ' + fmtSpeedPerSec(cost > 0 ? (trainRate * t.alloc) / cost : 0) + ' 级/秒')
+    var rowCap = allocCapFor(cost, trainRate);
+    var atCap = rowCap > 0 && t.alloc >= rowCap;
+    var stateTxt = atCap ? capSpeedLabel('级/秒')
+                 : state === 'fast' ? ('高速 · ' + fmtSpeedPerSec(cost > 0 ? Math.min(trainRate * t.alloc, cost / TICK_SEC) / cost : 0) + ' 级/秒')
                  : pct.toFixed(1) + '%';
 
-    setText(refs.label, def.name + '　' + tag + '　' + stateTxt);
+    /* 满速时省掉加成段：窄屏上「名字 + +N 攻/级 + 单 tick 满速 · 10 级/秒」会溢出 */
+    setText(refs.label, atCap ? (def.name + '　' + stateTxt)
+                             : (def.name + '　' + tag + '　' + stateTxt));
     refs.node.classList.toggle('fullspeed', fullSpeed);
     setText(refs.lv, 'Lv.' + t.level);
     setText(refs.cost, '能耗 ' + Math.round((t.capReduction || 1) * 100) + '%');
@@ -1325,8 +1374,9 @@ function updateCards(){
     setBar(refs.fill, pct, fullSpeed);
 
     refs.sub.disabled = t.alloc < 1;
-    refs.add.disabled = idle < 1;
-    refs.cap.disabled = idle < 1;
+    refs.add.disabled = idle < 1 || atCap;
+    refs.add.title = atCap ? '已达上限（每 0.1 秒 1 级）' : '分配灵力';
+    refs.cap.disabled = idle < 1 || atCap;
   }
 }
 
@@ -1854,7 +1904,7 @@ function fillAllTraining(){
 
   var head = clipped > 0 ? ('已裁剪 ' + fmt(clipped) + ' 点，') : '';
   if (filled === 0 && short === 0){
-    toast(head ? (head + '其余已达标') : '所有已解锁修行都已达标');
+    toast(head ? (head + '其余已满速') : '所有已解锁修行都已满速');
   } else if (short > 0){
     toast(head + '拉满 ' + filled + ' 项，' + short + ' 项灵力不足');
   } else {

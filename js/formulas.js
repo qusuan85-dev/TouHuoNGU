@@ -55,6 +55,43 @@ function tickNeed(cost, secRate){
 }
 
 /* =========================================================
+   v0.20.10：满速硬上限（分配封顶 + 结算封顶）
+   —— 每条每 0.1 秒最多完成 1 次，长期 10 次/秒。
+      分配再多也只占闲置，不再提速；任何入口都不得超出本上限。
+   ========================================================= */
+/** 分配硬上限：到这儿正好每 0.1 秒完成 1 次（成本 / 速率非法时返回 0，调用方跳过） */
+function allocCapFor(cost, secRate){
+  if (!(cost > 0) || !(secRate > 0) || !isFinite(cost) || !isFinite(secRate)) return 0;
+  return tickNeed(cost, secRate);
+}
+
+/** 结算封顶：一步最多获得的进度 = 单次成本 × dt / 0.1（取整多出的那一点点也不放过） */
+function settleGainCap(cost, dt){
+  if (!(cost > 0) || !(dt > 0)) return 0;
+  var v = cost * dt / TICK_SEC;
+  return isFinite(v) ? v : 0;
+}
+
+/** 一步最多完成次数（至少 1，避免 98ms 抖动把进度永久卡住） */
+function stepMaxCount(dt){
+  if (!(dt > 0)) return 1;
+  var n = Math.floor(dt / TICK_SEC + 1e-9);
+  return n < 1 ? 1 : n;
+}
+
+/** 封顶后的完成速率（次/秒）：min(分配 × 速率, 成本 × 10) / 成本 */
+function cappedPerSec(cost, secRate, alloc){
+  if (!(cost > 0)) return 0;
+  var raw = (alloc > 0 ? alloc : 0) * (secRate > 0 ? secRate : 0);
+  return Math.min(raw, cost / TICK_SEC) / cost;
+}
+
+/** 封顶速率文案：'单 tick 满速 · 10 级/秒' */
+function capSpeedLabel(unit){
+  return '单 tick 满速 · ' + Math.round(1 / TICK_SEC) + ' ' + unit;
+}
+
+/* =========================================================
    v0.20.7：进度条三态（普通百分比 / 高速 / 单 tick 满速）
    —— 「满速」在本作里专指「分配 ≥ 单 tick 满速所需」，
       而满条锁定从 4 级/秒 就开始了，两者的口径必须分开说。
@@ -65,10 +102,10 @@ function fmtSpeedPerSec(v){
   return v >= 100 ? String(Math.round(v)) : v.toFixed(2);
 }
 
-/** 三态：'tick' 单 tick 满速 / 'fast' 高速（≥4 次每秒） / 'pct' 普通百分比 */
+/** 三态：'tick' 已达硬上限（每 0.1 秒 1 次）/ 'fast' 高速（≥4 次每秒） / 'pct' 普通百分比 */
 function speedStateOf(cost, secRate, alloc){
-  var need = tickNeed(cost, secRate);
-  if (need > 0 && alloc >= need) return 'tick';
+  var cap = allocCapFor(cost, secRate);
+  if (cap > 0 && alloc >= cap) return 'tick';
   if (barLocked(cost, secRate * alloc)) return 'fast';
   return 'pct';
 }
@@ -195,16 +232,38 @@ function nguProgressStep(dt){
     var t = gameState.ngu[id];
     if (!t || t.alloc <= 0) continue;
 
-    addProgressRaw(t, t.alloc * rate * dt);
-
-    var guard = 0;
-    var cost = nguCost(id);
-    while (Number.isFinite(cost) && cost > 0 && t.progress >= cost && guard++ < 5000){
-      t.progress -= cost;
-      if (t.level < FIELD_MAX) t.level += 1;
-      cost = nguCost(id);   // 升级后单价会变；循环外只取一次是错的
-    }
+    advanceCapped(t, rate, dt, function(){ return nguCost(id); });
   }
+}
+
+/**
+ * v0.20.10：一条进度按「每 0.1 秒最多 1 次」结算。
+ *  - 本步进度 = min(分配 × 速率 × dt, 成本 × dt / 0.1)，取整多出的零头也不放过；
+ *  - 本步完成次数 ≤ dt / 0.1（5 秒补算就是最多 50 次）；
+ *  - 升级后成本会变（NGU），循环里每次重取。
+ */
+function advanceCapped(t, rate, dt, costFn){
+  if (!t || !(dt > 0)) return;
+  var cost = costFn();
+  if (!(cost > 0) || !isFinite(cost)) return;
+
+  var gain = t.alloc * rate * dt;
+  var lim = settleGainCap(cost, dt);
+  if (gain > lim) gain = lim;
+  addProgressRaw(t, gain);
+
+  var maxN = stepMaxCount(dt);
+  var n = 0;
+  while (n < maxN && t.progress >= cost){
+    if (t.level >= FIELD_MAX){ t.progress = cost; break; }
+    t.progress -= cost;
+    t.level += 1;
+    n++;
+    cost = costFn();
+    if (!(cost > 0) || !isFinite(cost)){ t.progress = 0; break; }
+  }
+  /* 余数只能是「不足一次」的量，旧档的超额积压不许留着补发 */
+  if (t.progress > cost) t.progress = cost;
 }
 
 /** 怪物刷新时间（受刷怪提速影响，2.0s → 最低 0.4s） */
@@ -827,7 +886,7 @@ function bloodRate(){
     if (!t || t.alloc <= 0 || !ritualUnlocked(def.id)) continue;
     var cost = ritualCost(def.id);
     if (!(cost > 0) || !isFinite(cost)) continue;
-    rate += (t.alloc * secRate * def.yield * yieldMul) / cost;
+    rate += (cappedPerSec(cost, secRate, t.alloc) * def.yield * yieldMul);
   }
   return rate;
 }
@@ -890,16 +949,20 @@ function stepBlood(dt){
     if (!t || t.alloc <= 0) continue;
     if (!ritualUnlocked(def.id)){ t.alloc = 0; continue; }
 
-    addProgressRaw(t, t.alloc * secRate * dt);
-
-    /* 批量结算：一次算出完成了多少次，余数留在进度里。
-       旧版逐次 while（上限 5000 次）在离线 5 秒大步长下会被静默截断。 */
+    /* 批量结算 + 结算封顶（v0.20.10）：本步进度 ≤ 成本 × dt / 0.1，次数 ≤ dt / 0.1 */
     var rCost = ritualCost(def.id);
     if (!(rCost > 0) || !isFinite(rCost)) continue;
     var perGain = def.yield * yieldMul;
     if (!(perGain > 0) || !isFinite(perGain)) continue;
+
+    var rGain = t.alloc * secRate * dt;
+    var rLim = settleGainCap(rCost, dt);
+    addProgressRaw(t, rGain > rLim ? rLim : rGain);
+
     var times = Math.floor(t.progress / rCost);
-    if (!isFinite(times) || times < 1) continue;
+    if (!isFinite(times) || times < 1){ if (t.progress > rCost) t.progress = rCost; continue; }
+    var maxN = stepMaxCount(dt);
+    if (times > maxN) times = maxN;
     if (times > FIELD_MAX) times = FIELD_MAX;   // 坏档兜底：次数不超过字段上限
 
     t.progress = Math.max(0, t.progress - times * rCost);
@@ -1093,4 +1156,84 @@ function multRows(totals){
     row('寻宝队效率', [eq.diggerPct, pct(misc5Mul(1.5))],
       diggerStrengthMul(), '运行等级 × 本倍率为有效运行等级', undefined, undefined, pct(macMul('gold'))),
   ];
+}
+
+/* =========================================================
+   v0.20.10：把三条链的分配压回硬上限（每 0.1 秒 1 次）
+   任何入口之后都可以调用；超出的回闲置池，旧档的超额进度裁到
+   「不足一次」的范围，绝不兑现成等级。
+   ========================================================= */
+function enforceAllocCaps(){
+  var changed = false;
+  var i, id, t, cost, cap;
+
+  /* 基础修行 */
+  if (gameState.training && typeof levelCost === 'function'){
+    var tr = trainSecRate();
+    for (i = 0; i < ALL_IDS.length; i++){
+      id = ALL_IDS[i];
+      t = gameState.training[id];
+      if (!t) continue;
+      if (!isUnlocked(id)){
+        if (t.alloc > 0){ t.alloc = 0; changed = true; }
+        continue;
+      }
+      cost = levelCost(id);
+      cap = allocCapFor(cost, tr);
+      if (cap > 0 && t.alloc > cap){ t.alloc = cap; changed = true; }
+      if (cost > 0 && t.progress > cost){ t.progress = cost; changed = true; }
+    }
+  }
+
+  /* 灵力 NGU */
+  if (gameState.ngu && nguUnlocked()){
+    var nr = nguSecRate();
+    for (i = 0; i < NGU_DEFS.length; i++){
+      id = NGU_DEFS[i].id;
+      t = gameState.ngu[id];
+      if (!t) continue;
+      cost = nguCost(id);
+      cap = allocCapFor(cost, nr);
+      if (cap > 0 && t.alloc > cap){ t.alloc = cap; changed = true; }
+      if (cost > 0 && t.progress > cost){ t.progress = cost; changed = true; }
+    }
+  }
+
+  /* 魔力 NGU */
+  if (gameState.nguMagic && nguMagicUnlocked()){
+    var mr = magicNguSecRate();
+    for (i = 0; i < NGU_MAGIC_DEFS.length; i++){
+      id = NGU_MAGIC_DEFS[i].id;
+      t = gameState.nguMagic[id];
+      if (!t) continue;
+      cost = nguMagicCost(id);
+      cap = allocCapFor(cost, mr);
+      if (cap > 0 && t.alloc > cap){ t.alloc = cap; changed = true; }
+      if (cost > 0 && t.progress > cost){ t.progress = cost; changed = true; }
+    }
+  }
+
+  /* 红雾仪式 */
+  if (gameState.blood && gameState.blood.rituals && magicUnlocked()){
+    var rr = ritualSecRate();
+    for (i = 0; i < BLOOD_RITUALS.length; i++){
+      id = BLOOD_RITUALS[i].id;
+      t = gameState.blood.rituals[id];
+      if (!t) continue;
+      if (!ritualUnlocked(id)){
+        if (t.alloc > 0){ t.alloc = 0; changed = true; }
+        continue;
+      }
+      cost = ritualCost(id);
+      cap = allocCapFor(cost, rr);
+      if (cap > 0 && t.alloc > cap){ t.alloc = cap; changed = true; }
+      if (cost > 0 && t.progress > cost){ t.progress = cost; changed = true; }
+    }
+  }
+
+  if (changed){
+    refreshIdle();
+    refreshMagicIdle();
+  }
+  return changed;
 }

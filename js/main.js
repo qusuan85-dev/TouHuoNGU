@@ -126,6 +126,8 @@ function loop(){
 function stepGame(dt){
   gameState.stats.totalPlaySeconds = (gameState.stats.totalPlaySeconds || 0) + dt;
   challengeStep();
+  /* v0.20.10：结算前先把超额分配收回（换装 / 挑战 / 读档 / 轮回都可能把门槛压低） */
+  enforceAllocCaps();
   var e = gameState.energy;
   var capEff = energyCapEff();
   var powEff = energyPowerEff();
@@ -172,14 +174,16 @@ function stepGame(dt){
 
   refreshIdle();
 
-  /* 每秒进度增加量 = 已分配灵力 × 有效效率 × (1 + NGU 修行悟性) */
+  /* 每秒进度增加量 = 已分配灵力 × 有效效率 × (1 + NGU 修行悟性)，并受硬上限封顶 */
   var trainMul = 1 + nguEffects().trainPct / 100;
   for (var j = 0; j < ALL_IDS.length; j++){
     var id = ALL_IDS[j];
     var t = gameState.training[id];
     if (t.alloc <= 0) continue;
     if (!isUnlocked(id)){ t.alloc = 0; continue; }
-    addProgress(id, t.alloc * powEff * trainMul * dt);
+    var tGain = t.alloc * powEff * trainMul * dt;
+    var tLim = settleGainCap(levelCost(id), dt);
+    addProgress(id, tGain > tLim ? tLim : tGain);
   }
 
   /* 自动推进（瀑布溢出）：把超过单 tick 满速的灵力顺流交给下一阶 */
@@ -413,11 +417,11 @@ function doAlloc(id, dir){
 }
 
 /**
- * Cap：只补足到「单 tick 达标」所需的差额，避免灵力溢出浪费。
+ * Cap：只补足到「单 tick 满速」所需的差额，避免灵力溢出浪费。
  * 所需灵力 = ceil(当前单级所需进度 / (10 × 灵力效率))；闲置不足则全投。
  */
 /**
- * 上限：把已分配精准调到「单 tick 达标所需」（每 0.1 秒 1 次）
+ * 上限：把已分配精准调到「单 tick 满速所需」（每 0.1 秒 1 次，即硬上限）
  *   已分配 > need → 裁剪多余的，退回闲置池
  *   已分配 < need → 从闲置池补足（不足则全投）
  */
@@ -430,7 +434,7 @@ function applyCapExact(t, need, poolIdle, label, refresh){
     return;
   }
   if (t.alloc === need){
-    toast('「' + label + '」已精准达到单 tick 达标');
+    toast('「' + label + '」已精准达到单 tick 满速');
     return;
   }
 
@@ -445,7 +449,7 @@ function applyCapExact(t, need, poolIdle, label, refresh){
   t.alloc += give;
   refresh();
   toast(t.alloc >= need
-    ? ('「' + label + '」已精准达到单 tick 达标')
+    ? ('「' + label + '」已精准达到单 tick 满速')
     : ('「' + label + '」补入 ' + fmt(give) + ' 点（闲置不足）'));
 }
 
@@ -623,7 +627,7 @@ function syncBloodQol(){
     btn.disabled = !deep;
     if (deep){
       var need = tickNeed(ritualCost(deep.id), ritualSecRate());
-      btn.title = '把闲置魔力灌进「' + deep.name + '」（单 tick 达标需 ' + fmt(need) + '）';
+      btn.title = '把闲置魔力灌进「' + deep.name + '」（单 tick 满速需 ' + fmt(need) + '）';
     } else {
       btn.title = '还没有解锁任何仪式';
     }
@@ -985,16 +989,24 @@ function spreadNguIdle(mode){
   var each = Math.floor(idle / n);
   var rest = idle - each * n;
 
+  var leftover = 0;
+  var rate = isMagic ? magicNguSecRate() : nguSecRate();
   for (var i = 0; i < n; i++){
     var tt = store[defs[i].id];
     if (!tt) continue;
     var add = each + (i < rest ? 1 : 0);
-    if (add > 0) tt.alloc = (tt.alloc || 0) + add;
+    /* v0.20.10：每条只均分到自己的硬上限，装不下的留在闲置池 */
+    var capN = allocCapFor(isMagic ? nguMagicCost(defs[i].id) : nguCost(defs[i].id), rate);
+    var room = Math.max(0, capN - (tt.alloc || 0));
+    var put = Math.min(add, room);
+    if (put > 0) tt.alloc = (tt.alloc || 0) + put;
+    leftover += add - put;
   }
 
   if (isMagic) refreshMagicIdle(); else refreshIdle();
   updateUI();
-  toast('已把 ' + fmt(idle) + ' 点' + (isMagic ? '魔力' : '灵力') + '均分到 ' + n + ' 项 NGU');
+  toast('已把 ' + fmt(idle - leftover) + ' 点' + (isMagic ? '魔力' : '灵力') + '均分到 ' + n + ' 项 NGU' +
+        (leftover > 0 ? ('（' + fmt(leftover) + ' 点因各条已满速留在闲置池）') : ''));
 }
 
 /* ---------- 重生前的未收割提醒 ---------- */
@@ -2546,6 +2558,7 @@ function init(){
   /* 启动流程整体兜底：任何一步构造失败都不该让循环与事件绑定一起停摆 */
   try {
   loadGame();
+  enforceAllocCaps();   // v0.20.10：旧档超出硬上限的分配与积压进度先收回来
   checkAchievements(true);   // 旧档补发成就（静默，不刷屏）
   assertDataTables();        // 成就/判定表对齐检查（开发期发现问题，正式运行只打日志）
 

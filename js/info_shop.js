@@ -1321,21 +1321,24 @@ function tipTrainRow(id){
   }
 
   var cost = levelCost(id);
-  var perSec = t.alloc * trainSecRate();   // v0.20.9：与实算/进度条同一口径
+  var secRate = trainSecRate();
+  var need = tickNeed(cost, secRate);
+  /* v0.20.10：速率按硬上限封顶后的实算值显示 */
+  var rawSec = t.alloc * secRate;
+  var perSec = Math.min(rawSec, cost / TICK_SEC);
   var sec = perSec > 0 ? cost / perSec : Infinity;
-  var need = tickNeed(cost, trainSecRate());
 
   h += tipLine('单级所需进度', fmt(cost));
   h += tipLine('已分配灵力', fmt(t.alloc));
   h += tipLine('每秒进度', fmtRate(perSec) + ' / 秒');
   h += tipLine('升级耗时', perSec > 0 ? tipSec(sec) + ' / 级' : '未分配灵力');
   h += tipLine('当前速率', perSec > 0 ? (fmtSpeedPerSec(perSec / cost) + ' 级 / 秒') : '—');
-  h += tipLine('单 tick 达标需', fmt(need) + ' 灵力');
+  h += tipLine('单 tick 满速需', fmt(need) + ' 灵力');
   h += tipLine('当前总加成', '+' + fmt(t.level * def.perLevel) + (def.kind === 'atk' ? ' 攻击' : ' 防御'));
   h += tipLine('能耗系数', Math.round((t.capReduction || 1) * 100) + '%');
   h += tipNote(t.alloc >= need
-    ? '已达「每 0.1 秒 1 级」；继续加点仍会更快，只是会多占闲置灵力。'
-    : '分配越多越快；「单 tick 达标」指每 0.1 秒至少升 1 级，不是速度上限。');
+    ? '已达上限：每 0.1 秒 1 级（10 级/秒）。继续投入不会加速，只会白占闲置灵力。'
+    : '分配越多越快；到「单 tick 满速」就是硬上限（10 级/秒），再投也快不了。');
   return h;
 }
 
@@ -1355,7 +1358,9 @@ function tipNguRow(id){
 
   var t = isMagic ? gameState.nguMagic[id] : gameState.ngu[id];
   var cost = isMagic ? nguMagicCost(id) : nguCost(id);
-  var perSec = t.alloc * (isMagic ? magicNguSecRate() : nguSecRate());   // 与实算同一口径
+  var nguRate = (isMagic ? magicNguSecRate() : nguSecRate());
+  var nguCap = allocCapFor(cost, nguRate);
+  var perSec = Math.min(t.alloc * nguRate, cost / TICK_SEC);   // 封顶后的实算速率
   var sec = perSec > 0 ? cost / perSec : Infinity;
 
   var tier = nguSoftTier(t.level);
@@ -1374,6 +1379,7 @@ function tipNguRow(id){
   h += tipLine('每秒进度', fmtRate(perSec) + ' / 秒');
   h += tipLine('升级耗时', perSec > 0 ? tipSec(sec) + ' / 级' : (isMagic ? '未分配魔力' : '未分配灵力'));
 
+  h += tipLine('单 tick 满速', fmt(nguCap) + (t.alloc >= nguCap ? '（已达上限）' : '（还差 ' + fmt(nguCap - t.alloc) + '）'));
   h += tipLine('当前 ' + t.level + ' 级收益', sign + (Math.round(cur * 10) / 10).toFixed(1) + '%');
   h += tipLine('下一级增量', sign + (Math.round(delta * 1000) / 1000).toFixed(3) + '%');
   h += tipLine('说明', def.short || '');
@@ -1383,6 +1389,7 @@ function tipNguRow(id){
   } else if (tier === 1){
     h += tipNote('已超过 100 级一阶软上限：继续升级仍有效但边际收益递减，建议均衡分配。');
   }
+  h += tipNote('满速 = 每 0.1 秒 1 级（10 级/秒）；继续投入不会加速，只会白占资源。');
   h += tipNote('重生只回收分配的资源，这里的等级永远不归零。');
   return h;
 }
@@ -1403,7 +1410,7 @@ function tipBloodRow(id){
 
   var cost = ritualCost(id);
   var secRate = ritualSecRate();   // v0.20.9：与实算/「上限」同一口径（含仪式充能）
-  var perSec = t.alloc * secRate;
+  var perSec = Math.min(t.alloc * secRate, cost / TICK_SEC);   // v0.20.10：封顶后的实算速率
   var sec = perSec > 0 ? cost / perSec : Infinity;
   var each = def.yield * bloodYieldMul();
   var need = tickNeed(cost, secRate);
@@ -1418,9 +1425,11 @@ function tipBloodRow(id){
   h += tipLine('完成一次', perSec > 0 ? tipSec(sec) : '未分配魔力');
   h += tipLine('当前产速', perSec > 0
     ? (fmtSpeedPerSec(perSec / cost) + ' 次 / 秒 · ' + fmtRate(each / sec) + ' 红雾 / 秒') : '—');
-  h += tipLine('单 tick 目标', fmt(need) + (t.alloc >= need ? '（已达标）' : '（还差 ' + fmt(need - t.alloc) + '）'));
+  h += tipLine('单 tick 满速', fmt(need) + (t.alloc >= need ? '（已达上限）' : '（还差 ' + fmt(need - t.alloc) + '）'));
   h += tipLine('轮回保留', thrift > 0 ? ('红雾 ×' + thrift + '%（红魔馆节流术）') : '清空（未研究节流术）');
-  h += tipNote('继续加点仍会提高完成次数，只是多占闲置魔力；换装降低魔力效率后目标会变高，需要再点一次「上限」。');
+  h += tipNote(t.alloc >= need
+    ? '已达上限：每 0.1 秒 1 次（10 次/秒）。继续投入不会加速，只会白占闲置魔力。'
+    : '到「单 tick 满速」就是硬上限（10 次/秒）；换装降低魔力效率后上限会变高，需要再点一次「上限」。');
   return h;
 }
 
@@ -1459,18 +1468,18 @@ function tipCapBtn(el){
   /* 与按钮共用同一个 tickNeed()，浮窗与点击结果一定一致 */
   var need = tickNeed(cost, secRate);
 
-  var h = tipHeader('上限', name + ' · 单 tick 目标');
+  var h = tipHeader('上限', name + ' · 单 tick 满速');
   h += tipLine('当前单级成本', fmt(cost));
   h += tipLine('单点产出', fmtRate(secRate) + ' / 秒');
   h += tipLine('每个 tick', isBlood ? (TICK_SEC + ' 秒完成 1 次') : (TICK_SEC + ' 秒升 1 级'));
   h += tipLine('所需总量', fmt(need));
   if (need > cur) h += tipLine('还差', fmt(need - cur));
-  else h += tipLine('状态', '已达标');
+  else h += tipLine('状态', '已达上限（10 次/秒）');
   h += tipNote('只补差额，不会多投一点。');
   if (isNgu || isMagicNgu){
     h += tipNote('这一条的成本随等级增长，满速只对应当前等级，升级后要再拉一次。');
   } else if (isBlood){
-    h += tipNote('这是当前魔力效率下每 0.1 秒完成 1 次所需的分配量；继续加点仍会更快。换装降低效率后目标会变高，需要再补一次。');
+    h += tipNote('这是当前魔力效率下每 0.1 秒完成 1 次所需的分配量，也是硬上限：再投不会更快。换装降低效率后上限会变高，需要再补一次。');
   }
   return h;
 }
