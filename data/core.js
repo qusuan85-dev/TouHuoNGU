@@ -132,6 +132,13 @@
   /* ---- SHOP_ITEMS ---- */
   var SHOP_ITEMS = [
     {
+      id:'tsukuSlot', group:'energy', name:'付丧灵气槽', unit:1, unitLabel:'槽 / 次', cost:300,
+      maxBought:5,
+      fmt:function(v){ return v + ' 槽'; },
+      get:function(){ return tsukuSlots(); },
+      apply:function(){ /* 槽位由购买次数派生（tsukuSlots），这里不额外写状态 */ }
+    },
+    {
       id:'cap', group:'energy', name:'灵力上限', unit:25, unitLabel:'上限 / 次', cost:2,
       fmt:function(v){ return fmt(v); },
       get:function(){ return gameState.energy.cap; },

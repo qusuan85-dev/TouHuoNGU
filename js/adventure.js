@@ -97,12 +97,14 @@ function equipBonus(){
       bossAtkPct:0, bossDefPct:0, dropPct:0, diggerPct:0, macPct:0,
       nguSpeedPct:0, expPct:0, bloodPct:0,
       hpRegenPct:0, sakuraSeedPct:0, moneyPct:0, watchPct:0,
-      faithCapPct:0, faithPowerPct:0, faithBarsPct:0, wishPct:0, hackPct:0
+      faithCapPct:0, faithPowerPct:0, faithBarsPct:0, wishPct:0, hackPct:0,
+      tsukuSpeedPct:0, tsukuBankPct:0, macGrowPct:0, allCapPct:0
     };
   }
   var out = {
     power:0, toughness:0,
     mainAtkPct:0, mainDefPct:0,
+    tsukuSpeedPct:0, tsukuBankPct:0, macGrowPct:0, allCapPct:0,   // v0.21.0 付丧灵气相关词条
     capPct:0, powerPct:0, barsPct:0,
     magicCapPct:0, magicPowerPct:0,
     bossAtkPct:0, bossDefPct:0, dropPct:0, diggerPct:0, macPct:0,
@@ -137,6 +139,10 @@ function equipBonus(){
   out.diggerPct     += (g.diggerPct || 0) * k;
   out.macPct        += (g.macPct || 0) * k;
     out.nguSpeedPct   += (g.nguSpeedPct || 0) * k;
+    out.tsukuSpeedPct += (g.tsukuSpeedPct || 0) * k;   // v0.21.0：付丧灵气生长速度
+    out.tsukuBankPct  += (g.tsukuBankPct || 0) * k;    // v0.21.0：付丧灵气入库比例（百分点）
+    out.macGrowPct    += (g.macGrowPct || 0) * k;      // v0.21.0：小神灵成长速度
+    out.allCapPct     += (g.allCapPct || 0) * k;       // v0.21.0：全资源上限
     out.expPct        += (g.expPct || 0) * k;
     out.bloodPct      += (g.bloodPct || 0) * k;
     out.hpRegenPct    += (g.hpRegenPct || 0) * k;
@@ -226,6 +232,18 @@ function equipBonus(){
     out.hackPct += 25;
     out.dropPct += 20;
   }
+  if (gameState.setBonus.misc7){                         // 辉针城收集套装：入库比例在 tsukuBankRate() 里 +5pp；这里只管成长与上限
+    out.macGrowPct += 50;
+    out.allCapPct += 40;
+  }
+
+  /* v0.21.0：全资源上限（灵力 / 魔力 / 信仰上限同时 +%） */
+  var tkAllCap = out.allCapPct || 0;
+  if (tkAllCap > 0){
+    out.capPct += tkAllCap;
+    out.magicCapPct += tkAllCap;
+    out.faithCapPct += tkAllCap;
+  }
 
   return out;
 }
@@ -255,8 +273,10 @@ function adventureStats(){
 
   var wMul = wishAdvMul() * hackMul('h_adv');   // 御柱体魄 × 境界肉体调律
   var dgMul = diggerAdvMul() * macMul('white');   // 寻宝队冒险锚 × 小神灵白欲
-  var power = Math.floor((b.power + eq.power) * m * nguMul * wMul * dgMul);
-  var tough = Math.floor((b.toughness + eq.toughness) * m * nguMul * wMul * dgMul);
+  /* v0.21.0：付丧灵气 · 扫帚之魂（冒险力量 / 韧性） */
+  var tkAdv = (typeof tsukuMul === 'function') ? tsukuMul('broom') : 1;
+  var power = Math.floor((b.power + eq.power) * m * nguMul * wMul * dgMul * tkAdv);
+  var tough = Math.floor((b.toughness + eq.toughness) * m * nguMul * wMul * dgMul * tkAdv);
 
   return {
     power: power,
@@ -889,7 +909,7 @@ function onTitanKilled(def, isAuto){
   pushAdvLog('泰坦掉落了 ' + apGain + ' AP', 'lucky');
 
   var set = EQUIP_SETS[def.setKey];
-  var titanDrop = Math.min(1, (def.dropRate || 0) * selloutDropMul());
+  var titanDrop = Math.min(1, (def.dropRate || 0) * selloutDropMul() * tsukuMul('mallet'));   // v0.21.0 万宝槌余韵也吃泰坦掉落
   if (set && Math.random() < titanDrop){
     var dropId = null;
     if (form && form.dropIds && form.dropIds.length){
@@ -1106,6 +1126,7 @@ function checkSetBonus(){
                  key === 'graveyard' ? 1100 :
                  key === 'mausoleum' ? 1400 :
                  key === 'misc6' ? 2200 :
+                 key === 'misc7' ? 3000 :
                  key === 'tanuki' ? 2400 :
                  key === 'myouren' ? 1100 :
                  key === 'senjin' ? 1300 :

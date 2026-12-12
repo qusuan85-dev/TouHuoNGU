@@ -1943,6 +1943,9 @@ function macguffinDropChance(zoneId){
 function macGrowCur(id, n){
   var st = macState(id);
   if (!(n > 0)) return false;
+  /* v0.21.0：付丧灵气 · 万宝槌余韵 + misc7 套装词条（小神灵成长速度） */
+  n *= tsukuMul('mallet') * (1 + (equipBonus().macGrowPct || 0) / 100);
+  if (!(n > 0) || !isFinite(n)) return false;
   if (st.cur >= MACGUFFIN_MAX_LEVEL) return false;
   var next = st.cur + n;
   if (!isFinite(next) || next > MACGUFFIN_MAX_LEVEL) next = MACGUFFIN_MAX_LEVEL;
@@ -2527,6 +2530,233 @@ function doDailySpin(){
   showSelloutModal(title, body);
   pushLog('御神签：连续签到第 ' + s.streak + ' 天', 'good');
   saveGame(true);
+}
+
+/* =========================================================
+   付丧灵气（Beards of Power）—— 第 178 关解锁，v0.21.0
+   零抢占：激活不扣也不占灵力 / 魔力，按「资源总量」自动生长。
+   ========================================================= */
+function tsukuUnlocked(){ return gameState.incursion.bestStageEver >= TSUKU_UNLOCK_STAGE; }
+
+/** 已解锁的激活槽（1 + 经验商店购买次数，封顶 6） */
+function tsukuSlots(){
+  if (!tsukuUnlocked()) return 0;
+  var n = TSUKU_SLOT_BASE + shopLevel('tsukuSlot');
+  return Math.max(0, Math.min(TSUKU_SLOT_MAX, n));
+}
+
+function tsukuDef(id){
+  for (var i = 0; i < TSUKU_DEFS.length; i++){ if (TSUKU_DEFS[i].id === id) return TSUKU_DEFS[i]; }
+  return null;
+}
+
+function tsukuEnsure(){
+  if (!gameState.tsuku || typeof gameState.tsuku !== 'object') gameState.tsuku = { active: {}, lv: {} };
+  if (!gameState.tsuku.active || typeof gameState.tsuku.active !== 'object') gameState.tsuku.active = {};
+  if (!gameState.tsuku.lv || typeof gameState.tsuku.lv !== 'object') gameState.tsuku.lv = {};
+  return gameState.tsuku;
+}
+
+function tsukuLv(id){
+  var t = tsukuEnsure();
+  var st = t.lv[id];
+  if (!st || typeof st !== 'object') st = t.lv[id] = { temp: 0, perm: 0 };
+  if (!isFinite(st.temp)) st.temp = 0;
+  if (!isFinite(st.perm)) st.perm = 0;
+  return st;
+}
+
+function tsukuIsActive(id){ return !!tsukuEnsure().active[id]; }
+
+function tsukuActiveCount(){
+  var t = tsukuEnsure(), n = 0;
+  for (var i = 0; i < TSUKU_DEFS.length; i++){ if (t.active[TSUKU_DEFS[i].id]) n++; }
+  return n;
+}
+
+/** 点一下激活 / 停用（停用后 permLv 的永久加成照样全额生效） */
+function tsukuToggle(id){
+  if (!tsukuUnlocked()){ toast('历史击败第 ' + TSUKU_UNLOCK_STAGE + ' 关后解锁付丧灵气'); return false; }
+  if (!tsukuDef(id)) return false;
+  var t = tsukuEnsure();
+  if (t.active[id]){ delete t.active[id]; return true; }
+  if (tsukuActiveCount() >= tsukuSlots()){
+    toast('激活槽已满（' + tsukuActiveCount() + '/' + tsukuSlots() + '），去经验商店买「付丧灵气槽」');
+    return false;
+  }
+  t.active[id] = true;
+  return true;
+}
+
+/** 驱动资源总量 = 上限 × 效率（只看规模，一个点都不扣） */
+function tsukuTotalOf(src){
+  var cap = (src === 'magic') ? magicCapEff() : energyCapEff();
+  var pow = (src === 'magic') ? magicPowerEff() : energyPowerEff();
+  var total = cap * pow;
+  return (isFinite(total) && total > 0) ? total : 0;
+}
+
+/** 每秒涨多少级：base × (总量 / 参考总量)^0.25 × 装备与套装加成 */
+function tsukuSpeedOf(def){
+  if (!def) return 0;
+  var total = tsukuTotalOf(def.src);
+  if (!(total > 0)) return 0;
+  var eq = equipBonus();
+  var base = TSUKU_BASE_RATE * Math.pow(total / TSUKU_REF_TOTAL, TSUKU_GROW_POW);
+  var mul = 1 + (eq.tsukuSpeedPct || 0) / 100;
+  if (!isFinite(base) || base <= 0) return 0;
+  return base * mul;
+}
+
+/** 每 tick：只长「激活中」的 tempLv */
+function stepTsuku(dt){
+  if (!tsukuUnlocked()) return;
+  if (!(dt > 0)) return;
+  var t = tsukuEnsure();
+  for (var i = 0; i < TSUKU_DEFS.length; i++){
+    var def = TSUKU_DEFS[i];
+    if (!t.active[def.id]) continue;
+    var sp = tsukuSpeedOf(def);
+    if (!(sp > 0)) continue;
+    var st = tsukuLv(def.id);
+    var next = st.temp + sp * dt;
+    st.temp = (isFinite(next) && next < TSUKU_MAX_LV) ? next : TSUKU_MAX_LV;
+  }
+}
+
+/** 生效等级 = permLv + 激活中的 tempLv */
+function tsukuEffLv(id){
+  var st = tsukuLv(id);
+  var perm = Math.max(0, st.perm || 0);
+  var temp = tsukuIsActive(id) ? Math.max(0, st.temp || 0) : 0;
+  return perm + temp;
+}
+
+/** 该灵气的乘区：1 + k × 生效等级^0.65（未解锁恒 1） */
+function tsukuMul(id){
+  if (!tsukuUnlocked()) return 1;
+  var def = tsukuDef(id);
+  if (!def) return 1;
+  var lv = tsukuEffLv(id);
+  if (!(lv > 0)) return 1;
+  var mul = 1 + def.k * Math.pow(lv, TSUKU_EFF_POW);
+  return (isFinite(mul) && mul > 0) ? mul : 1;
+}
+
+/** 入库比例：基础 10%，misc7 毕业套 +5 个百分点，装备词条再加 */
+function tsukuBankRate(){
+  var rate = TSUKU_BANK_RATE;
+  if (gameState.setBonus && gameState.setBonus.misc7) rate += TSUKU_BANK_RATE_BONUS;
+  rate += (equipBonus().tsukuBankPct || 0) / 100;
+  if (!isFinite(rate) || rate < 0) rate = 0;
+  return Math.min(0.5, rate);
+}
+
+/**
+ * 重生入库（只由 doRebirth 调用）：
+ * 本轮 ≥30 分钟才把「激活中」的 tempLv 按比例存进 permLv，随后所有 tempLv 清零。
+ */
+function tsukuSolidify(minutes){
+  var t = tsukuEnsure();
+  var rate = tsukuBankRate();
+  var ok = (minutes >= TSUKU_MIN_MINUTES);
+  var gained = 0, banked = 0;
+  for (var i = 0; i < TSUKU_DEFS.length; i++){
+    var def = TSUKU_DEFS[i];
+    var st = tsukuLv(def.id);
+    if (ok && t.active[def.id] && st.temp > 0){
+      var g = Math.floor(st.temp * rate);
+      if (g > 0){
+        st.perm = Math.min(TSUKU_MAX_LV, (st.perm || 0) + g);
+        gained += g;
+        banked++;
+      }
+    }
+    st.temp = 0;
+  }
+  return { ok: ok, gained: gained, banked: banked, rate: rate };
+}
+
+/* ---------- 界面 ---------- */
+var TSUKU_REFS = { built: false, rows: {} };
+
+function buildTsukuList(){
+  var host = E('tk-list');
+  if (!host || TSUKU_REFS.built) return;
+  host.innerHTML = '';
+  TSUKU_REFS.rows = {};
+  for (var i = 0; i < TSUKU_DEFS.length; i++){
+    var def = TSUKU_DEFS[i];
+    var el = document.createElement('div');
+    el.className = 'tk-row';
+    el.dataset.tk = def.id;
+    el.innerHTML =
+      '<button class="btn btn-mini tk-btn" data-tk-on="' + def.id + '">激活</button>' +
+      '<div class="tk-main">' +
+        '<div class="tk-name">' + def.name + '<span class="tk-src">' + (def.src === 'magic' ? '魔力驱动' : '灵力驱动') + '</span>' +
+          '<span class="tk-tag">' + def.tag + '</span></div>' +
+        '<div class="tk-desc">' + def.desc + '</div>' +
+        '<div class="tk-lv"><span>本轮 <b data-tk-temp>0</b></span>' +
+          '<span>永久 <b data-tk-perm>0</b></span>' +
+          '<span>倍率 <b data-tk-mul>×1.00</b></span>' +
+          '<span class="tk-speed">+<b data-tk-spd>0</b> 级/秒</span></div>' +
+      '</div>';
+    host.appendChild(el);
+    TSUKU_REFS.rows[def.id] = {
+      el: el,
+      btn: el.querySelector('[data-tk-on]'),
+      temp: el.querySelector('[data-tk-temp]'),
+      perm: el.querySelector('[data-tk-perm]'),
+      mul: el.querySelector('[data-tk-mul]'),
+      spd: el.querySelector('[data-tk-spd]')
+    };
+  }
+  TSUKU_REFS.built = true;
+}
+
+function updateTsukuView(){
+  buildTsukuList();
+  var unlocked = tsukuUnlocked();
+  var slots = tsukuSlots();
+  var mins = Math.max(0, gameState.rebirth.elapsed) / 60;
+  setText(E('tk-slots'), tsukuActiveCount() + ' / ' + slots + '（上限 ' + TSUKU_SLOT_MAX + ' 槽）');
+  setText(E('tk-time'), mmss(gameState.rebirth.elapsed));
+  setText(E('tk-rate'), Math.round(tsukuBankRate() * 100) + '%');
+  var tkCur = 0, tkPerm = 0;
+  for (var i = 0; i < TSUKU_DEFS.length; i++){
+    var d0 = TSUKU_DEFS[i];
+    var s0 = tsukuLv(d0.id);
+    tkCur += Math.floor(s0.temp || 0);
+    tkPerm += Math.floor(s0.perm || 0);
+  }
+  setText(E('tk-cur'), fmt(tkCur));
+  setText(E('tk-perm'), fmt(tkPerm));
+  var note = E('tk-note');
+  if (note){
+    note.hidden = unlocked;
+    setText(note, '历史击败第 ' + TSUKU_UNLOCK_STAGE + ' 关后解锁付丧灵气。');
+  }
+  for (var j = 0; j < TSUKU_DEFS.length; j++){
+    var def = TSUKU_DEFS[j];
+    var refs = TSUKU_REFS.rows[def.id];
+    if (!refs) continue;
+    var st = tsukuLv(def.id);
+    var on = tsukuIsActive(def.id);
+    refs.el.classList.toggle('on', on);
+    refs.btn.textContent = on ? '停用' : '激活';
+    refs.btn.disabled = !unlocked;
+    setText(refs.temp, fmt(Math.floor(st.temp || 0)));
+    setText(refs.perm, fmt(Math.floor(st.perm || 0)));
+    setText(refs.mul, '×' + fmtMult(tsukuMul(def.id)));
+    setText(refs.spd, on ? fmt(tsukuSpeedOf(def)) : '0');
+  }
+  var warn = E('tk-warn');
+  if (warn){
+    if (!unlocked) warn.hidden = true;
+    else if (tsukuActiveCount() === 0){ warn.hidden = false; setText(warn, '还没有激活任何灵气 —— 点上面的「激活」才会开始生长。'); }
+    else if (mins < TSUKU_MIN_MINUTES){ warn.hidden = false; setText(warn, '本轮还差 ' + Math.ceil(TSUKU_MIN_MINUTES - mins) + ' 分钟才够入库门槛，现在重生只会清零本轮灵气。'); }
+    else { warn.hidden = true; }
+  }
 }
 
 /* =========================================================

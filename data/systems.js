@@ -164,6 +164,37 @@
       upWeight:1.1,  drainWeight:1.3, desc:'每级 ×1.30 红雾仪式产出（第 5 级之后 ×1.12）' }
   ];
 
+  /* ---- TSUKU_DEFS：付丧灵气（对应 NGU Idle 的 Beards of Power，第 178 关解锁） ----
+     零抢占：激活不扣也不占灵力 / 魔力，只看「资源总量（上限 × 效率）」的温和幂次自动生长。
+     每条两个等级：tempLv 本轮临时（重生归零）、permLv 永久银行（重生按比例入库）。
+     生效倍率 = 1 + k × (permLv + 激活中的 tempLv)^0.65，双段温和，后期不会炸。 */
+  var TSUKU_UNLOCK_STAGE = 178;        // 击败第 178 关解锁
+  var TSUKU_SLOT_BASE = 1;             // 初始激活槽
+  var TSUKU_SLOT_MAX = 6;              // 最多 6 槽
+  var TSUKU_MIN_MINUTES = 30;          // 本轮 ≥30 分钟才入库（防秒刷）
+  var TSUKU_BANK_RATE = 0.10;          // 入库比例 10%
+  var TSUKU_BANK_RATE_BONUS = 0.05;    // misc7 毕业套再 +5 个百分点
+  var TSUKU_REF_TOTAL = 1e18;          // 「1 级/秒」对应的资源总量
+  var TSUKU_BASE_RATE = 1;             // 参考规模下的每秒等级
+  var TSUKU_GROW_POW = 0.25;           // 生长幂次
+  var TSUKU_EFF_POW = 0.65;            // 生效倍率幂次
+  var TSUKU_MAX_LV = 1e15;             // 等级护栏
+
+  var TSUKU_DEFS = [
+    { id:'gohei',    name:'御币之魂',   src:'energy', k:0.030, tag:'攻防',
+      desc:'那柄被你拿去敲了十年毛玉的博丽御币。它终于想通了：与其造反，不如帮你涨点攻击防御。' },
+    { id:'broom',    name:'扫帚之魂',   src:'energy', k:0.025, tag:'冒险',
+      desc:'扫了半辈子神社台阶的老扫帚，飞起来比你还稳。它只负责让冒险力量与韧性好看一点。' },
+    { id:'teacup',   name:'茶杯之魂',   src:'energy', k:0.020, tag:'NGU 速度',
+      desc:'灵梦喝了十年茶的那只缺角杯子。茶凉了，灵气还在，于是它决定去给 NGU 加速。' },
+    { id:'grimoire', name:'魔导书之魂', src:'magic',  k:0.020, tag:'Number',
+      desc:'魔理沙借走不还的那本魔导书。它偷偷记住了你的异变倍率，并决定往上再加一层。' },
+    { id:'furnace',  name:'八卦炉之魂', src:'magic',  k:0.018, tag:'赛钱 / 寻宝',
+      desc:'迷你八卦炉里那点核反应堆余温。它负责烧钱——这次是帮你多烧点赛钱出来。' },
+    { id:'mallet',   name:'万宝槌余韵', src:'magic',  k:0.015, tag:'掉落 / 小神灵',
+      desc:'万宝槌掉下来的那点残魔。敲不动世界了，但还能让掉落和小神灵稍微变大一点点。' }
+  ];
+
   /* ---- MACGUFFIN_DEFS：小神灵挂件（第 153 关解锁，对应 NGU Idle 的 MacGuffins） ----
      本轮等级 cur 只在「装备进槽位」时参与计算；永久等级 perm 重生固化后一直生效。
      倍率：mul = 1 + ((cur + perm) × rate)^0.75（幂次平滑，防后期爆炸） */
@@ -257,6 +288,18 @@
   window.GAME_DATA.SAKURA_FRUITS = SAKURA_FRUITS;
   window.GAME_DATA.BLOOD_RITUALS = BLOOD_RITUALS;
   window.GAME_DATA.BLOOD_PERKS = BLOOD_PERKS;
+  window.GAME_DATA.TSUKU_DEFS = TSUKU_DEFS;
+  window.GAME_DATA.TSUKU_UNLOCK_STAGE = TSUKU_UNLOCK_STAGE;
+  window.GAME_DATA.TSUKU_SLOT_BASE = TSUKU_SLOT_BASE;
+  window.GAME_DATA.TSUKU_SLOT_MAX = TSUKU_SLOT_MAX;
+  window.GAME_DATA.TSUKU_MIN_MINUTES = TSUKU_MIN_MINUTES;
+  window.GAME_DATA.TSUKU_BANK_RATE = TSUKU_BANK_RATE;
+  window.GAME_DATA.TSUKU_BANK_RATE_BONUS = TSUKU_BANK_RATE_BONUS;
+  window.GAME_DATA.TSUKU_REF_TOTAL = TSUKU_REF_TOTAL;
+  window.GAME_DATA.TSUKU_BASE_RATE = TSUKU_BASE_RATE;
+  window.GAME_DATA.TSUKU_GROW_POW = TSUKU_GROW_POW;
+  window.GAME_DATA.TSUKU_EFF_POW = TSUKU_EFF_POW;
+  window.GAME_DATA.TSUKU_MAX_LV = TSUKU_MAX_LV;
   window.GAME_DATA.MACGUFFIN_DEFS = MACGUFFIN_DEFS;
   window.GAME_DATA.MACGUFFIN_SLOT_BASE = MACGUFFIN_SLOT_BASE;
   window.GAME_DATA.MACGUFFIN_SLOT_MAX = MACGUFFIN_SLOT_MAX;

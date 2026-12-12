@@ -26,10 +26,16 @@ function buildBossTables(){
       if (s === 151){ hp *= 25; atk *= 15;  }   // 神灵庙地下跳档（×2.5 平摊到 152~155）
       if ((s > 101 && s <= 105) || (s > 126 && s <= 130) || (s > 151 && s <= 155)){ hp *= spread; atk *= spread; }
       /* 77~100 由 2.02 / 1.95 放缓到 1.96 / 1.90，压缩风神录段约一半血量增幅 */
-      var hpStep  = s <= 50 ? 1.85 : s <= 75 ? 1.92 : s <= 100 ? 1.96 : s <= 125 ? 2.15 : s <= 150 ? 2.25 : 2.28;
-      var atkStep = s <= 50 ? 1.80 : s <= 75 ? 1.86 : s <= 100 ? 1.90 : s <= 125 ? 2.08 : s <= 150 ? 2.16 : 2.18;
+      /* v0.21.0：176~200《辉针城篇》的步进比神灵庙段再抬一档（2.28 / 2.18 → 2.32 / 2.22） */
+      var hpStep  = s <= 50 ? 1.85 : s <= 75 ? 1.92 : s <= 100 ? 1.96 : s <= 125 ? 2.15 : s <= 150 ? 2.25 : s <= 175 ? 2.28 : 2.32;
+      var atkStep = s <= 50 ? 1.80 : s <= 75 ? 1.86 : s <= 100 ? 1.90 : s <= 125 ? 2.08 : s <= 150 ? 2.16 : s <= 175 ? 2.18 : 2.22;
       hp  *= hpStep;
       atk *= atkStep;
+
+      /* 辉针城跨章墙：176 关的「上一关 ×25（血）/ ×15（攻）」是含本关步进在内的总量，
+         所以先除掉自己那一步，再乘目标值；剩下的 ×2.5 / ×2.0 拆成 ×1.257 / ×1.189 平摊到 177~180。 */
+      if (s === 176){ hp *= 25 / hpStep; atk *= 15 / atkStep; }
+      if (s > 176 && s <= 180){ hp *= 1.257; atk *= 1.189; }
     }
     BOSS_HP_CACHE[s]  = Math.floor(hp);
     BOSS_ATK_CACHE[s] = Math.floor(atk);
@@ -648,6 +654,9 @@ function doRebirth(){
     macSolid = macguffinSolidify(minutes);
   }
 
+  /* v0.21.0：付丧灵气入库（本轮 ≥30 分钟才存；tempLv 无论如何清零） */
+  var tsukuRes = (typeof tsukuSolidify === 'function') ? tsukuSolidify(minutes) : null;
+
   /* 存一份「上次重生」快照，供面板拆解单对比 */
   var bestNow = intOf(gameState.incursion.bestStageThisRebirth);
   gameState.lastRebirth = {
@@ -747,6 +756,7 @@ function doRebirth(){
   toast(inChal ? ('挑战内重生完成 ×' + fmtMult(mult) + '（本轮推图归零，Number 结束后恢复）')
                : ('轮回完成，Number 增长 ×' + fmtMult(mult)));
   macSolidToast(macSolid);
+  if (tsukuRes && tsukuRes.gained > 0) toast('付丧灵气入库 +' + fmt(tsukuRes.gained) + ' 永久等级');
 }
 
 /**

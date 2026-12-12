@@ -214,7 +214,8 @@ function nguSpeedBonus(){
   b += bloodPerkEffects().nguSpeedPct;   // 红雾科技：血雾反哺 NGU
   b += wishNguPct();                     // 祈愿增幅 NGU
   b += (hackMul('h_ngu') - 1) * 100;     // 境界·数值加速
-  return b / 100;
+  /* v0.21.0：付丧灵气 · 茶杯之魂（乘在最终速度上，所以换算成「等效百分比」） */
+  return (1 + b / 100) * tsukuMul('teacup') - 1;
 }
 
 /**
@@ -359,6 +360,7 @@ function moneyPerSec(){
          Math.pow(num, 0.22) * equipMoneyMul() * hackMul('h_money') *
          misc5Mul(3) *   // 毗沙门天的财务庇佑：赛钱 ×3.0
          macMul('gold') *     // 小神灵：金欲（赛钱 + 寻宝队）
+         tsukuMul('furnace') * // 付丧灵气：八卦炉之魂（赛钱产出）
          shopMoneyIncomeMul(); // 经验商店：赛钱增产 +8% / 级
 }
 
@@ -391,7 +393,7 @@ function misc5Mul(multiplier){
 
 function diggerStrengthMul(){
   var e = 1 + (equipBonus().diggerPct || 0) / 100;
-  return e * misc5Mul(1.5) * macMul('gold');   // 小神灵：金欲同时加成寻宝队效率
+  return e * misc5Mul(1.5) * macMul('gold') * tsukuMul('furnace');   // 小神灵：金欲 + 付丧灵气：八卦炉之魂
 }
 
 /** 有效运行等级（效率按等级放大 + 经验商店设备调校，单台最多 +2 级） */
@@ -458,7 +460,8 @@ function adventureDropModifiers(eq, ngu){
 /** 掉落总倍率（已含加点折算）：界面显示用 */
 function dropTotalMul(){
   var d = adventureDropModifiers();
-  return d.total;
+  /* v0.21.0：付丧灵气 · 万宝槌余韵 */
+  return d.total * tsukuMul('mallet');
 }
 
 /** 某张图的实际装备掉率（0~1，已封顶） */
@@ -988,6 +991,8 @@ function getNumberMult(){
   if (gameState.incursion && isFinite(gameState.incursion.numberMult)) n *= Math.max(1, gameState.incursion.numberMult);
   if (gameState.blood && isFinite(gameState.blood.numberMult)) n *= Math.max(1, gameState.blood.numberMult);
   if (gameState.sakura && isFinite(gameState.sakura.voidMult)) n *= Math.max(1, gameState.sakura.voidMult);
+  /* v0.21.0：付丧灵气 · 魔导书之魂（Number 额外乘区） */
+  n *= tsukuMul('grimoire');
   return Math.min(Number.MAX_VALUE, n);
 }
 
@@ -1011,13 +1016,14 @@ function getTotals(){
   var coreMul = 1;
   if (gameState.setBonus.misc4 && !cb.gearDisabled) coreMul *= 2.5;   // 地底核能红利：全攻防 ×2.5（无装挑战屏蔽）
   if (gameState.setBonus.misc6 && !cb.gearDisabled) coreMul *= 3.0;   // 十七条宪法的数值红利：全攻防 ×3.0
+  if (gameState.setBonus.misc7 && !cb.gearDisabled) coreMul *= 3.5;   // 辉针城「下克上的数值逆转」：全攻防 ×3.5
   coreMul *= misc5Mul(2.5);   // 毗沙门天的财务庇佑：全攻防 ×2.5
   coreMul *= diggerStatsMul();                    // 寻宝队：毗沙门攻防炉
   coreMul *= macMul('red');                       // 小神灵：赤欲（攻防）
   var atkMul = (1 + ngu.atkPct / 100) * (1 + (eq.mainAtkPct + cb.mainAtkPct) / 100) * wishA *
-               (1 + wealthAtkPct() / 100) * coreMul;
+               (1 + wealthAtkPct() / 100) * coreMul * tsukuMul('gohei');   // v0.21.0 付丧灵气：御币之魂
   var defMul = (1 + ngu.atkPct / 100) * (1 + (eq.mainDefPct + cb.mainDefPct) / 100) * wishA *
-               (1 + wealthDefPct() / 100) * coreMul;
+               (1 + wealthDefPct() / 100) * coreMul * tsukuMul('gohei');   // v0.21.0 付丧灵气：御币之魂
   return {
     rawAtk: rawAtk,
     rawDef: rawDef,

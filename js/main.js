@@ -208,6 +208,7 @@ function stepGame(dt){
   /* 信仰（紫条）/ 守矢奇迹 / 隙间微调 */
   stepFaith(dt);
   stepWishes(dt);
+  stepTsuku(dt);   // v0.21.0：付丧灵气按资源规模自己长
   stepHacks(dt);
   if (wishAutoMergeOn() && (gameState.stats.totalPlaySeconds % 3) < dt) mergeAllItemsSilent();
 
@@ -261,6 +262,7 @@ function isNavLocked(id){
   if (id === 'money') return gameState.incursion.bestStageEver < MONEY_UNLOCK_STAGE;
   if (id === 'diggers') return !diggersUnlocked();
   if (id === 'macguffins') return !macguffinsUnlocked();
+  if (id === 'tsuku') return !tsukuUnlocked();
   if (id === 'rebirth') return !rebirthUnlocked();
   return false;
 }
@@ -579,6 +581,7 @@ function updateUI(){
   else if (view === 'money') updateMoneyView();
   else if (view === 'diggers') updateDiggerView();
   else if (view === 'macguffins') updateMacguffinView();
+else if (view === 'tsuku') updateTsukuView();
   else if (view === 'wish') updateWishView();
   else if (view === 'info') updateInfoView();
 
@@ -877,6 +880,7 @@ function showView(name){
   if (name === 'money') updateMoneyView();
   if (name === 'diggers') updateDiggerView();
   if (name === 'macguffins') updateMacguffinView();
+if (name === 'tsuku') updateTsukuView();
   if (name === 'wish') updateWishView();
   if (name === 'rebirth'){ buildChallengeUI(); updateRebirthView(); updateChallengeUI(); }
   updateNavDots();

@@ -19,7 +19,8 @@
     { tier:6, base:300, name:'Ⅵ级灵石', desc:'御柱祭坛底下挖出来的神代矿石，据说压过一整座山。拿它往装备上一拍，你会听见远处有神明在抱怨。' },
     { tier:7, base:1000, name:'Ⅶ级灵石', desc:'灼热地狱迹冷却后留下的核聚变残渣，摸上去还是烫的。八云紫说这是“新能源副产品”，你只想确认它会不会炸。' },
     { tier:8, base:3000, name:'Ⅷ级灵石', desc:'从魔界法界裂缝里捡回来的星尘结晶，摸上去像一块冻住的星空。法界的物理常数在这里不太管事，反正拍上去就是能加属性。' },
-    { tier:9, base:10000, name:'Ⅸ级灵石', desc:'大祀庙地基里挖出来的十七条宪法碎石，每一块都刻着“以肝为贵”。灵梦拿它砸装备时，隐约听见有人在念条文。' }
+    { tier:9, base:10000, name:'Ⅸ级灵石', desc:'大祀庙地基里挖出来的十七条宪法碎石，每一块都刻着“以肝为贵”。灵梦拿它砸装备时，隐约听见有人在念条文。' },
+    { tier:10, base:30000, name:'Ⅹ级灵石', desc:'雷鼓把和太鼓敲裂时崩出来的雷灵石，握在手里还在按 4/4 拍发抖。外世界电源供的电，确实比万宝槌稳当多了。' }
   ];
 
 /* v0.20.14：所有定时泰坦的「自动退治」前置手动击杀次数统一为 2 杀（攻防门槛不变）
@@ -121,6 +122,17 @@ var TITANS = [
       expBase:520, expStep:26, expCap:480,
       dropRate:0.25, setKey:'tanuki', ap:35,
       awayText:'猯藏叼着烟斗回佐渡喝茶去了'
+    },
+    {
+      id:'raiko', zone:24, name:'堀川雷鼓', title:'和太鼓的付丧神 · 外世界电源',
+      hp:2.4e30, power:8.0e29, toughness:5.0e29,
+      cooldown:90 * 60,
+      skillEvery:4, skillMult:2.3, skillHeal:0.04,
+      skillLog:'「雷符·蓝色雷霆的原始节拍！」四拍砸下来，连你的界面边框都跟着抖。',
+      autoKills:TITAN_AUTO_KILLS, autoPower:1.3e30, autoTough:1.0e30,
+      expBase:620, expStep:30, expCap:560,
+      dropRate:0.12, setKey:'raiko', ap:40,
+      awayText:'雷鼓甩了甩鼓槌回和太鼓异空间调音去了'
     }
   ];
 
@@ -393,6 +405,38 @@ var TITANS = [
         { id:'misc3_optics',name:'荷取的光学迷彩服', short:'迷彩服', slot:'body',    zone:10, base:{ power:48000, toughness:76000 }, gb:{ faithCapPct:15.0, nguSpeedPct:10.0 }, desc:'穿上之后你会和背景融为一体，包括和背景里的显卡风扇融为一体。' },
         { id:'misc3_film',  name:'文文的相机胶卷',   short:'胶卷',   slot:'trinket', zone:11, base:{ power:90000, toughness:88000 }, gb:{ expPct:14.0, moneyPct:12.0 }, desc:'一卷还没冲洗的胶卷，透过光能看见你被打飞的那张照片。' }
       ]
+    },
+    wakai: {
+      name:'逆转溪流套', zone:22,
+      items:[
+        { id:'wakasagi_scale', name:'若鹭姬的闪亮鱼鳞', short:'鱼鳞', slot:'trinket', base:{ power: 1.2e26, toughness: 1.8e26 }, gb:{ capPct:42.0, hpRegenPct:32.0, tsukuSpeedPct:26.0 }, desc:'若鹭姬拼命装凶时甩下来的鳞片，擦干净还能照见自己的脸。她反复强调这不是换皮钱，是灵气结晶。' },
+        { id:'sekibanki_cape', name:'赤蛮奇的飞头斗篷', short:'飞头氅', slot:'head', base:{ power: 8.0e26, toughness: 1.8e27 }, gb:{ mainDefPct:44.0, hpRegenPct:34.0, magicCapPct:38.0 }, desc:'赤蛮奇那件永远挂在肩上的红白格子斗篷。风一大就只剩斗篷在原地飘，脑袋在别处开弹幕会议。' }
+      ]
+    },
+    keijou: {
+      name:'倒悬辉针城套', zone:23,
+      items:[
+        { id:'benben_koto', name:'破音的九十九古筝', short:'古筝', slot:'trinket', base:{ power: 4.0e28, toughness: 3.0e28 }, gb:{ faithCapPct:52.0, wishPct:44.0, hackPct:38.0 }, desc:'弁弁那把古筝，一弹起来整条街的音准都归她管。你说音稍微有点破，她说那叫“手工温度”。' },
+        { id:'seija_arrow', name:'正邪的逆转箭头', short:'逆转箭', slot:'weapon', base:{ power: 2.6e29, toughness: 7.0e28 }, gb:{ mainAtkPct:54.0, bossAtkPct:46.0, moneyPct:40.0 }, desc:'正邪随手折的逆转箭头，指哪儿反哪儿。拿去捅怪时，它先把你自己的士气反了一遍。' }
+      ]
+    },
+    misc7: {
+      name:'辉针城收集套装', zone:0,
+      items:[
+        { id:'kagerou_fur', name:'影狼的满月狼毛披肩', short:'狼毛氅', slot:'body', zone:22, base:{ power: 1.0e27, toughness: 3.0e27 }, gb:{ mainDefPct:42.0, hpRegenPct:34.0, dropPct:24.0 }, desc:'影狼在满月夜梳理了三个小时才攒下的狼毛。披上之后，你也会忍不住想对着月亮梳理点什么。' },
+        { id:'tsukumogami_lute', name:'暴走的九十九琵琶', short:'琵琶', slot:'weapon', zone:22, base:{ power: 2.4e27, toughness: 6.0e26 }, gb:{ mainAtkPct:44.0, nguSpeedPct:36.0, tsukuSpeedPct:28.0 }, desc:'没人弹也能自己开演唱会的琵琶，音量大到隔壁存档都听得见。它坚称这叫“按需伴奏”。' },
+        { id:'shinmyoumaru_bowl', name:'针妙丸的御椀头盔', short:'御椀盔', slot:'head', zone:23, base:{ power: 1.2e29, toughness: 1.6e29 }, gb:{ allCapPct:44.0, mainAtkPct:48.0, mainDefPct:48.0, expPct:40.0 }, desc:'针妙丸那顶御椀头盔的复刻品，扣上去之后看谁都得仰头。小人族公主管这叫“视角压制”。' },
+        { id:'miracle_mallet_replica', name:'万宝槌仿制品（残魔版）', short:'残魔槌', slot:'trinket', zone:23, base:{ power: 8.0e28, toughness: 8.0e28 }, gb:{ tsukuBankPct:5.0, macGrowPct:48.0, hackPct:42.0 }, desc:'辉针城量贩版万宝槌，敲一下能把钱包变大、魔力变小。“残魔版”的意思是余韵归你，债也归你。' }
+      ]
+    },
+    raiko: {
+      name:'和太鼓至尊套', zone:24,
+      items:[
+        { id:'raiko_drumstick', name:'雷霆和太鼓槌', short:'雷鼓槌', slot:'weapon', base:{ power: 4.0e30, toughness: 8.0e29 }, gb:{ mainAtkPct:60.0, bossAtkPct:52.0, tsukuSpeedPct:44.0 }, desc:'雷鼓双手那对鼓槌，槌头上缠着还在跳电的雷。她说节奏感比力度重要，你觉得两样都很要命。' },
+        { id:'raiko_taiko', name:'梦幻和太鼓战甲', short:'和太鼓甲', slot:'body', base:{ power: 6.0e29, toughness: 3.0e30 }, gb:{ mainDefPct:60.0, hpRegenPct:48.0, capPct:52.0 }, desc:'八面发光和太鼓熔成的战甲。挨打时它会自己“咚”一声回敬，物理意义上的回声护甲。' },
+        { id:'raiko_tie', name:'雷红西装领带', short:'雷红领带', slot:'trinket', base:{ power: 1.2e30, toughness: 1.0e30 }, gb:{ capPct:46.0, magicCapPct:46.0, faithCapPct:46.0, expPct:50.0, dropPct:46.0 }, desc:'雷鼓那条雷红色西装领带，系紧了会自动打拍子。开会时它负责踩点，你负责走神。' },
+        { id:'pristine_beat_amp', name:'原始节拍音箱', short:'音响', slot:'head', base:{ power: 1.5e30, toughness: 1.2e30 }, gb:{ nguSpeedPct:52.0, wishPct:46.0, hackPct:46.0, diggerPct:46.0 }, desc:'把 Pristine Beat 整个装进箱子里的音箱。一开机，全幻想乡的付丧神都跟着点头——包括你的装备。' }
+      ]
     }
   };
 
@@ -497,7 +541,19 @@ var TITANS = [
     { id:21, name:'狸猫之森 · 泰坦', sub:'佐渡老狸猫的地盘', safe:false, titan:true,
       hp:[1.5e27, 1.5e27], power:[5e26, 5e26], tough:[3e26, 3e26],
       monsters:['二岩猯藏'],
-      setKey:'tanuki', dropRate:0.25, unlockStage:175, stoneTier:9 }
+      setKey:'tanuki', dropRate:0.25, unlockStage:175, stoneTier:9 },
+    { id:22, name:'逆转溪流', sub:'水往高处流、鱼往上游摔的怪溪谷', safe:false,
+      hp:[1.2e27, 3.0e27], power:[4.0e26, 1.0e27], tough:[2.4e26, 6.0e26],
+      monsters:['逆流人鱼', '满月狼影', '湿透的九十九琴', '溪谷辘轳首'],
+      setKey:'wakai', dropRate:0.0015, unlockStage:182, stoneTier:9 },
+    { id:23, name:'倒悬辉针城', sub:'地板长在天花板上的和风巨城', safe:false,
+      hp:[2.4e29, 6.0e29], power:[8.0e28, 2.0e29], tough:[4.8e28, 1.2e29],
+      monsters:['茶碗护卫兵', '缝衣针哨兵', '倒挂瓦片妖', '反重力人偶'],
+      setKey:'keijou', dropRate:0.0012, unlockStage:191, stoneTier:9 },
+    { id:24, name:'和太鼓异空间 · 泰坦', sub:'雷鼓专属的摇滚鼓房，隔 90 分钟开一场', safe:false, titan:true,
+      hp:[8.0e29, 8.0e29], power:[2.4e29, 2.4e29], tough:[1.6e29, 1.6e29],
+      monsters:['堀川雷鼓'],
+      setKey:'raiko', dropRate:0.12, unlockStage:200, stoneTier:9 }
   ];
 
 

@@ -47,6 +47,30 @@ var ADV_SKILLS    = GAME_DATA.ADV_SKILLS;
 
 var HELP_TEXTS    = GAME_DATA.HELP_TEXTS;
 var MACGUFFIN_DEFS   = GAME_DATA.MACGUFFIN_DEFS;
+
+var TSUKU_DEFS            = GAME_DATA.TSUKU_DEFS;
+
+var TSUKU_UNLOCK_STAGE    = GAME_DATA.TSUKU_UNLOCK_STAGE;
+
+var TSUKU_SLOT_BASE       = GAME_DATA.TSUKU_SLOT_BASE;
+
+var TSUKU_SLOT_MAX        = GAME_DATA.TSUKU_SLOT_MAX;
+
+var TSUKU_MIN_MINUTES     = GAME_DATA.TSUKU_MIN_MINUTES;
+
+var TSUKU_BANK_RATE       = GAME_DATA.TSUKU_BANK_RATE;
+
+var TSUKU_BANK_RATE_BONUS = GAME_DATA.TSUKU_BANK_RATE_BONUS;
+
+var TSUKU_REF_TOTAL       = GAME_DATA.TSUKU_REF_TOTAL;
+
+var TSUKU_BASE_RATE       = GAME_DATA.TSUKU_BASE_RATE;
+
+var TSUKU_GROW_POW        = GAME_DATA.TSUKU_GROW_POW;
+
+var TSUKU_EFF_POW         = GAME_DATA.TSUKU_EFF_POW;
+
+var TSUKU_MAX_LV          = GAME_DATA.TSUKU_MAX_LV;
 var MACGUFFIN_SLOT_BASE = GAME_DATA.MACGUFFIN_SLOT_BASE;
 var MACGUFFIN_SLOT_MAX  = GAME_DATA.MACGUFFIN_SLOT_MAX;
 var MACGUFFIN_SOLIDIFY_MIN_MINUTES = GAME_DATA.MACGUFFIN_SOLIDIFY_MIN_MINUTES;
@@ -329,6 +353,7 @@ var NAV_ITEMS = [
   { id:'money', label:'怀表与赛钱', hint:'历史击败第 55 关后解锁' },
   { id:'diggers', label:'寻宝队',   hint:'历史击败第 128 关「娜兹玲」后解锁' },
   { id:'macguffins', label:'小神灵', hint:'历史击败第 153 关「响子·山谷回声」后解锁' },
+  { id:'tsuku', label:'付丧灵气', hint:'历史击败第 178 关「若鹭姬·水符」后解锁' },
   { id:'wish', label:'信仰与奇迹', hint:'通关第 100 关 · 进入《地灵殿篇》第 102 关后解锁信仰' },
   { id:'adventure', label:'幻想乡冒险', hint:'历史击败第 10 关「琪露诺·完美冻结」后解锁' },
   { id:'inventory', label:'物品栏',     hint:'历史击败第 10 关「琪露诺·完美冻结」后解锁' }
@@ -1542,6 +1567,21 @@ function sanitize(raw){
   }
 
   /* —— 东方挑战模式 —— */
+  /* —— 付丧灵气（v0.21.0）：只认定义里的 6 条，未定义的 id 直接丢弃 —— */
+  s.tsuku = { active: {}, lv: {} };
+  var tkSrc = (raw.tsuku && typeof raw.tsuku === 'object') ? raw.tsuku : {};
+  var tkActive = (tkSrc.active && typeof tkSrc.active === 'object') ? tkSrc.active : {};
+  var tkLv = (tkSrc.lv && typeof tkSrc.lv === 'object') ? tkSrc.lv : {};
+  for (var tki = 0; tki < TSUKU_DEFS.length; tki++){
+    var tkid = TSUKU_DEFS[tki].id;
+    var tkOne = (tkLv[tkid] && typeof tkLv[tkid] === 'object') ? tkLv[tkid] : {};
+    s.tsuku.lv[tkid] = {
+      temp: Math.max(0, Math.min(TSUKU_MAX_LV, numOr(tkOne.temp, 0))),
+      perm: Math.max(0, Math.min(TSUKU_MAX_LV, numOr(tkOne.perm, 0)))
+    };
+    if (tkActive[tkid] === true) s.tsuku.active[tkid] = true;
+  }
+
   var chSrc = (raw.challenge && typeof raw.challenge === 'object') ? raw.challenge : {};
   s.challenge.active = null;                 // 读档不恢复挑战状态，避免卡死
   /* 挑战会把 rebirth.number 压回 1，原值存在 savedNumber：

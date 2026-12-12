@@ -2098,3 +2098,32 @@
   background-repeat:no-repeat;
 }
 .reb-cell{ padding-left:12px; padding-right:12px; }
+
+/* ---- v0.21.0：付丧灵气面板 ---- */
+.tk-list{ display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+
+.tk-row{ display:flex; gap:8px; align-items:stretch; padding:6px 8px;
+  background:#B9B4A6; border:2px solid #6E6A5E; border-radius:2px; box-shadow:var(--shadow-in); }
+
+.tk-row.on{ background:#C9C3B2; border-color:#3D6B2E; }
+
+.tk-btn{ align-self:flex-start; min-width:52px; }
+
+.tk-main{ flex:1 1 auto; min-width:0; }
+
+.tk-name{ display:flex; flex-wrap:wrap; align-items:baseline; gap:6px; font-size:12px; font-weight:700; }
+
+.tk-src{ font-size:10px; font-weight:400; color:#3C3C3C; }
+
+.tk-tag{ font-size:10px; font-weight:400; color:#0A4A6B; }
+
+.tk-desc{ font-size:10.5px; color:#3C3C3C; line-height:1.5; margin-top:2px; }
+
+.tk-lv{ display:flex; flex-wrap:wrap; gap:10px; margin-top:4px; font-size:10.5px; color:#2E2E2E; }
+
+.tk-lv b{ font-size:11px; }
+
+.tk-speed{ color:#5A5A5A; }
+
+.tk-warn{ margin-top:8px; padding:4px 8px; font-size:11px; color:#6B2E0A;
+  background:#E8DFC0; border:2px solid #A98A3E; border-radius:2px; }
