@@ -58,11 +58,26 @@
       short:'双上限 +15% / NGU 速度 +15%',
       flavor:'⑨＋⑨＝⑨⑨，这就是幻想乡的数学。' },
 
-    { id:'noBlood', name:'无红雾极速挑战', runMax:3, targets:[26, 36, 48], timeLimit:20 * 60,
-      limit:'禁用红雾仪式与核爆，20 分钟内必须推完目标关卡',
+    { id:'noBlood', name:'无红雾极速挑战', runMax:3, targets:[26, 36, 48], timeLimit:30 * 60,
+      limit:'禁用红雾仪式与核爆，30 分钟内必须推完目标关卡',
       reward:'所有泰坦刷新冷却 -10%；全局 EXP 获取 +15%',
       short:'泰坦冷却 -10% / EXP +15%',
       flavor:'帕秋莉把红茶壶收走了，只能靠灵力硬肝。' }
+  ];
+
+  /* ---- CHALLENGE_REBIRTH：挑战内「轮內重生」加速曲线（v0.20.17） ----
+     普通模式的时间系数是「5 → 60 分钟二次曲线」（前 5 分钟恒 0，防秒重生套利），
+     限时挑战只有 20~30 分钟，撑不起这条曲线：20 分钟才 0.0744，10 分钟只有 ×1.01，
+     于是挑战内单开一条曲线 + 一层挑战专属加速倍率。
+     两张表都是 [分钟, 值] 折线：区间内线性插值，超出两端取端点（单调不降）。
+     - 时间系数：1.5 分钟起涨，5 分钟 0.78，10 分钟 1.85，12 分钟 2.30，20 分钟封顶 2.90
+     - 加速倍率：1.00 起，5 分钟 1.15，10 分钟 1.20，12 分钟 1.24，20 分钟封顶 1.35
+     两者相乘后，第 15 关 5 分钟约 ×2.75、10 分钟约 ×5.33；第 21 关 5 分钟约 ×2.98、10 分钟约 ×5.94。 */
+  var CHALLENGE_TF_STOPS = [
+    [0, 0], [1.5, 0], [3, 0.45], [5, 0.78], [10, 1.85], [12, 2.30], [20, 2.90]
+  ];
+  var CHALLENGE_ACCEL_STOPS = [
+    [0, 1], [1.5, 1], [3, 1.06], [5, 1.15], [10, 1.20], [12, 1.24], [20, 1.35]
   ];
 
 
@@ -231,6 +246,8 @@
   window.GAME_DATA.NGU_DEFS = NGU_DEFS;
   window.GAME_DATA.NGU_MAGIC_DEFS = NGU_MAGIC_DEFS;
   window.GAME_DATA.CHALLENGES = CHALLENGES;
+  window.GAME_DATA.CHALLENGE_TF_STOPS = CHALLENGE_TF_STOPS;
+  window.GAME_DATA.CHALLENGE_ACCEL_STOPS = CHALLENGE_ACCEL_STOPS;
   window.GAME_DATA.SAKURA_GROWTH = SAKURA_GROWTH;
   window.GAME_DATA.SAKURA_MAX_TIER = SAKURA_MAX_TIER;
   window.GAME_DATA.SAKURA_FRUITS = SAKURA_FRUITS;

@@ -568,6 +568,14 @@ function newbieLambda(best){
   return 0;
 }
 
+/** 面板与实际结算共用的「有效时间系数」：挑战内取挑战曲线（越陡的那条） */
+function rebirthTfShown(best, minutes){
+  var tf = rebirthTfEff(best, minutes);
+  var chal = (typeof challengeRebirthCurve === 'function') ? challengeRebirthCurve(minutes) : null;
+  if (chal && chal.tf > tf) tf = chal.tf;
+  return tf;
+}
+
 function rebirthMult(){
   var minutes = rebirthMinutes();
   var best = gameState.incursion.bestStageThisRebirth;
@@ -576,8 +584,12 @@ function rebirthMult(){
   /* 共鸣乘在时间系数「内部」：高共鸣不能靠秒重生刷 Number。
      新手期（5~24 关）额外叠加一个极小的启动系数，让前 5 分钟也能看到系数在跳。 */
   var lambda = newbieLambda(best);
-  var tfEff = rebirthTfEff(best, minutes);
-  return Math.max(1, 1 + bossBonus * tfEff * reso * (1 + lambda));
+  var tfEff = rebirthTfShown(best, minutes);
+  /* v0.20.17：挑战进行中额外乘「挑战加速倍率」；不在挑战里 accel 恒为 1、
+     tfEff 就是原来的 rebirthTfEff，因此非挑战数值逐位与旧版相同。 */
+  var chal = (typeof challengeRebirthCurve === 'function') ? challengeRebirthCurve(minutes) : null;
+  var accel = chal ? chal.accel : 1;
+  return Math.max(1, 1 + bossBonus * tfEff * reso * (1 + lambda) * accel);
 }
 
 /** 轮回减耗倍率：本轮该修行项等级越高，永久能耗越低（预览与实际结算共用） */
@@ -608,7 +620,10 @@ function macSolidToast(res){
 }
 
 function doRebirth(){
-  if (challengeActiveChallenge()){ toast('挑战进行中，请先完成或放弃挑战'); return; }
+  /* v0.20.17：限时挑战里允许「轮內重生」—— Number 只滚在挑战这一轮里，
+     完成 / 失败 / 放弃后一律恢复开战前的永久 Number（见 finishChallenge）。 */
+  var chalAct = (typeof challengeActiveChallenge === 'function') ? challengeActiveChallenge() : null;
+  var inChal = !!chalAct;
   var inc = gameState.incursion;
   var reb = gameState.rebirth;
   var mult = rebirthMult();
@@ -624,10 +639,12 @@ function doRebirth(){
     return;
   }
 
-  /* 小神灵挂件：本轮 ≥30 分钟才固化，否则本轮等级清零（防秒重刷） */
+  var minutes = Math.max(0, reb.elapsed) / 60;
+
+  /* 小神灵挂件：本轮 ≥30 分钟才固化，否则本轮等级清零（防秒重刷）。
+     挑战内重生既不固化也不清零 —— 挑战只借一条临时 Number，不产生任何永久收益。 */
   var macSolid = null;
-  if (typeof macguffinSolidify === 'function'){
-    var minutes = Math.max(0, reb.elapsed) / 60;
+  if (!inChal && typeof macguffinSolidify === 'function'){
     macSolid = macguffinSolidify(minutes);
   }
 
@@ -635,22 +652,25 @@ function doRebirth(){
   var bestNow = intOf(gameState.incursion.bestStageThisRebirth);
   gameState.lastRebirth = {
     best: bestNow,
-    tf: rebirthTfEff(bestNow, minutes),
+    tf: rebirthTfShown(bestNow, minutes),
     mult: mult,
     minutes: minutes,
     upgraded: upgradedCount(),
+    chal: inChal,
     at: Date.now()
   };
 
   reb.number = newNumber;
-  reb.count += 1;
+  /* 挑战内的重生只滚临时倍率，不计入永久「异变轮回次数」 */
+  if (!inChal) reb.count += 1;
   reb.elapsed = 0;
 
   /* 修行重置 + 减耗 */
   for (var i = 0; i < ALL_IDS.length; i++){
     var t = gameState.training[ALL_IDS[i]];
-    if (t.level > 0){
-      /* 本轮等级越高，永久减耗越猛：50 / 500 / 2000 级三档（与预览共用 rebirthReduceMul） */
+    if (t.level > 0 && !inChal){
+      /* 本轮等级越高，永久减耗越猛：50 / 500 / 2000 级三档（与预览共用 rebirthReduceMul）。
+         挑战内重生不结算减耗：挑战只借一条临时 Number，不产生任何永久收益。 */
       var mul = rebirthReduceMul(t.level);
       if (mul < 1) t.capReduction = Math.max(0.0001, t.capReduction * mul);
     }
@@ -712,14 +732,20 @@ function doRebirth(){
   c.bossHp = bossMaxHp(1);
   c.playerHp = Math.min(c.playerHp, playerMaxHp());
 
-  pushLog('异变轮回：Number ×' + fmtMult(oldNumber) + ' → ×' + fmtMult(newNumber), 'good');
+  if (inChal){
+    pushLog('【挑战】轮內重生：Number ×' + fmtMult(oldNumber) + ' → ×' + fmtMult(newNumber) +
+            '（结束后恢复 ×' + fmtMult(gameState.challenge.savedNumber || 1) + '）', 'good');
+  } else {
+    pushLog('异变轮回：Number ×' + fmtMult(oldNumber) + ' → ×' + fmtMult(newNumber), 'good');
+  }
 
-  /* v0.20.5：轮回初始资源保底（经验商店，只对普通轮回发放） */
-  applyRebirthStartBonus();
+  /* v0.20.5：轮回初始资源保底（经验商店，只对普通轮回发放）；挑战内不发，免得刷保底 */
+  if (!inChal) applyRebirthStartBonus();
 
   updateUI();
   saveGame(true);
-  toast('轮回完成，Number 增长 ×' + fmtMult(mult));
+  toast(inChal ? ('挑战内重生完成 ×' + fmtMult(mult) + '（本轮推图归零，Number 结束后恢复）')
+               : ('轮回完成，Number 增长 ×' + fmtMult(mult)));
   macSolidToast(macSolid);
 }
 
@@ -1583,6 +1609,8 @@ function renderReductionPreview(){
 var REB_ROWS = [
   { k:'best',   label:'首领关卡加成',        last:true },
   { k:'tf',     label:'时间系数 TimeFactor', last:true, mono:true },
+  { k:'chal',   label:'挑战加速倍率',       last:true,
+    on:function(){ return !!challengeRebirthCurve(rebirthMinutes()); } },
   { k:'reso',   label:'异变共鸣（NGU）',     last:true,
     on:function(){ return nguEffects().resonatePct > 0 || (gameState.ngu.resonate && gameState.ngu.resonate.level > 0); } },
   { k:'newbie', label:'新手加速系数 λ',
@@ -1667,7 +1695,8 @@ function updateRebirthView(){
 
   var minutes = rebirthMinutes();
   var best = intOf(inc.bestStageThisRebirth);
-  var tf = rebirthTfEff(best, minutes);                 // 面板显示与实际生效同一口径
+  var tf = rebirthTfShown(best, minutes);               // 面板显示与实际生效同一口径（挑战内取挑战曲线）
+  var chalCurve = challengeRebirthCurve(minutes);
   var mult = rebirthMult();
   /* v0.16.0：结算只对「永久」rebirth.number 乘增长倍率，血月 / 虚数之果 / 推图倍率会被清零。
      所以预览必须用永久倍率，否则会把马上要清掉的临时乘区算给玩家（曾差出 6 倍）。 */
@@ -1741,8 +1770,12 @@ function updateRebirthView(){
       curText = best + ' 关 → ×' + fmtMult(bossBase);
       if (last) lastText = last.best + ' 关 → ×' + fmtMult(0.08 * Math.pow(last.best, 1.05));
     } else if (def.k === 'tf'){
-      curText = tf.toFixed(8);
-      if (last) lastText = last.tf.toFixed(8);
+      curText = tf.toFixed(8) + (chalCurve ? '（挑战曲线）' : '');
+      if (last) lastText = last.tf.toFixed(8) + (last.chal ? '（挑战）' : '');
+    } else if (def.k === 'chal'){
+      curText = chalCurve
+        ? ('×' + chalCurve.accel.toFixed(2) + '（挑战 TF ' + chalCurve.tf.toFixed(3) + '）')
+        : '—';
     } else if (def.k === 'reso'){
       curText = '×' + fmtMult(reso);
       if (last) lastText = '×1.00';
@@ -1776,7 +1809,8 @@ function updateRebirthView(){
   var btn = E('btn-rebirth');
   if (btn){
     btn.disabled = !ok;
-    setText(btn, armed ? '再次点击确认轮回' : '开启新一轮异变');
+    setText(btn, armed ? '再次点击确认轮回'
+                      : (chalCurve ? '挑战内重生（本轮推图归零）' : '开启新一轮异变'));
   }
 
   var chBtn = E('btn-challenge-jump');
@@ -1787,7 +1821,10 @@ function updateRebirthView(){
   }
 
   setText(E('r-hint'), ok
-    ? '确认后将清空本轮修行等级、进度、已分配灵力与推图进度；Number、EXP 与经验商店强化保留。'
+    ? (chalCurve
+        ? ('挑战内重生：Number 只在挑战这一轮里临时滚动（结束后恢复开战前的 ×' +
+           fmtMult(gameState.challenge.savedNumber || 1) + '），本轮修行等级与推图进度照常清零。')
+        : '确认后将清空本轮修行等级、进度、已分配灵力与推图进度；Number、EXP 与经验商店强化保留。')
     : '当前增长倍数不足 ×1.00，先推进更多关卡或延长本轮时间。');
 
   renderReductionPreview();

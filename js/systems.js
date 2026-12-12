@@ -2595,6 +2595,46 @@ function challengeBonus(){
   return out;
 }
 
+/* ---------- v0.20.17：挑战内「轮內重生」加速 ---------- */
+
+/** 折线查表：stops = [[分钟, 值], ...]，区间内线性插值，两端取端点 */
+function challengeStopsAt(stops, minutes){
+  var m = Math.max(0, minutes || 0);
+  if (!stops || !stops.length) return 0;
+  if (m <= stops[0][0]) return stops[0][1];
+  for (var i = 0; i < stops.length - 1; i++){
+    var a = stops[i], b = stops[i + 1];
+    if (m <= b[0]){
+      var span = b[0] - a[0];
+      if (!(span > 0)) return b[1];
+      return a[1] + (b[1] - a[1]) * ((m - a[0]) / span);
+    }
+  }
+  return stops[stops.length - 1][1];
+}
+
+/** 挑战专属时间系数（0 → 2.40） */
+function challengeTimeFactor(minutes){
+  return challengeStopsAt(CHALLENGE_TF_STOPS, minutes);
+}
+
+/** 挑战加速倍率（1.00 → 1.30） */
+function challengeRebirthAccel(minutes){
+  return challengeStopsAt(CHALLENGE_ACCEL_STOPS, minutes);
+}
+
+/**
+ * 挑战内轮回曲线。不在挑战里返回 null —— 调用方据此完全不改原公式
+ * （乘 1、加 0 都是位级无损，非挑战数值一位不动）。
+ */
+function challengeRebirthCurve(minutes){
+  if (!challengeActiveChallenge()) return null;
+  return {
+    tf: challengeTimeFactor(minutes),
+    accel: challengeRebirthAccel(minutes)
+  };
+}
+
 /** 挑战起手：等价于一次特殊重生（不动 Number 以外的战果） */
 function resetRunForChallenge(){
   var inc = gameState.incursion;
@@ -2699,9 +2739,9 @@ function finishChallenge(win){
     runsAfter = runsBefore + 1;
   }
 
-  /* 恢复备份的 Number（取更高值） */
+  /* v0.20.17：挑战内滚出来的 Number 一律不带出，恢复开战前的永久 Number。
+     挑战期间 rebirth.number 只是「这一轮的临时倍数」，挑战内重生也不再写回主线。 */
   var keep = Math.max(1, gameState.challenge.savedNumber || 1);
-  if ((gameState.rebirth.number || 1) > keep) keep = gameState.rebirth.number;
   gameState.rebirth.number = keep;
   gameState.challenge.active = null;
   gameState.challenge.savedNumber = 1;
@@ -2810,8 +2850,10 @@ function updateChallengeUI(){
     return;
   }
   host.hidden = false;
-  note.textContent = '挑战会临时把 Number 压回 ×1.00 并重置本轮进度，完成后原样奉还（取更高值）。当前已恢复 ×' +
-                     fmtMult(gameState.rebirth.number) + '。';
+  note.textContent = '挑战会临时把 Number 压回 ×1.00 并重置本轮进度；挑战内可以反复「轮內重生」，' +
+                     '把临时 Number 按挑战专属曲线滚起来（1.5 分钟起涨，20 分钟封顶约 ×7.9）。' +
+                     '结束（完成 / 失败 / 放弃）后一律恢复开战前的永久 Number，挑战里滚出来的不带出。' +
+                     '当前永久 Number ×' + fmtMult(gameState.rebirth.number) + '。';
 
   var act = challengeActiveChallenge();
   var def = act ? challengeById(act.id) : null;
@@ -2854,7 +2896,7 @@ function updateChallengeBanner(){
 
   var txt = '【挑战中】' + (def ? def.name : act.id) +
             ' — 目标：击败第 ' + act.target + ' 关' +
-            '（已用时 ' + timeTxt + '）';
+            '（已用时 ' + timeTxt + ' · 临时 Number ×' + fmtMult(gameState.rebirth.number) + '）';
   if (def && def.timeLimit){
     var left = Math.max(0, def.timeLimit - used);
     txt += ' 剩余 ' + mmss(left);

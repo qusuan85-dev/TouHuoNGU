@@ -2741,7 +2741,7 @@ function canDropAt(src, dst){
 }
 
 /** 执行放置，返回是否真的改动了数据 */
-function handleItemDrop(src, dst){
+function handleItemDrop(src, dst, tapMove){
   if (!canDropAt(src, dst)) return false;
 
   var inv = gameState.inventory;
@@ -2776,6 +2776,11 @@ function handleItemDrop(src, dst){
 
     /* ③ 装备（背包里或已穿戴）：v0.20.13 一次灌到该方向的上限，多余灵石留在原格 */
     var bulk = injectStoneBulk(b, a);
+    if (tapMove && dst.where === 'bag' && (!bulk || bulk.capped)){
+      inv.bag[dst.key] = a;
+      inv.bag[src.key] = b;
+      return true;
+    }
     if (!bulk){
       toast('「' + itemLabel(b) + '」无法注入「' + stoneLabel(a) + '」');
       return false;
@@ -2795,7 +2800,7 @@ function handleItemDrop(src, dst){
     if (!b){
       inv.bag[dst.key] = a;
       inv.bag[src.key] = null;
-    } else if (b.id === a.id && b.level < EQUIP_MAX_LEVEL){
+    } else if (b.id === a.id && b.level < EQUIP_MAX_LEVEL && (!tapMove || !a.locked)){
       if (a.locked){ toast('「' + itemLabel(a) + '」已锁定，不能当作材料'); return false; }
       mergeLevels(b, a);
       inv.bag[src.key] = null;
@@ -2813,7 +2818,7 @@ function handleItemDrop(src, dst){
       return false;
     }
     var worn = inv.equipped[dst.key];
-    if (worn && worn.id === a.id && worn.level < EQUIP_MAX_LEVEL){
+    if (!tapMove && worn && worn.id === a.id && worn.level < EQUIP_MAX_LEVEL){
       if (a.locked){ toast('「' + itemLabel(a) + '」已锁定，不能当作材料'); return false; }
       mergeLevels(worn, a);
       inv.bag[src.key] = null;
@@ -2968,6 +2973,11 @@ function normalizeSelection(){
 }
 
 /** 点击兜底（触屏 / 不想拖的时候）：先点选中，再点目标格完成移动 · 合并 · 强化 */
+function inventoryUsesTap(ev){
+  return isTouchUI() || ev.pointerType === 'touch' ||
+    !!(ev.sourceCapabilities && ev.sourceCapabilities.firesTouchEvents);
+}
+
 function onInventoryClick(ev){
   if (dragActive) return;
   var cell = ev.target.closest('.slot, .bag-cell');
@@ -2989,6 +2999,18 @@ function onInventoryClick(ev){
   if (sel && samePos(sel, pos)){
     inv.selected = null;
     updateUI();
+    return;
+  }
+
+  /* 触屏背包点选只按目标格执行，失败也不会落入另一条点击动作。 */
+  if (sel && sel.where === 'bag' && itemAt(sel) && inventoryUsesTap(ev)){
+    ev.stopPropagation();
+    if (handleItemDrop(sel, pos, true)){
+      inv.selected = null;
+      invSigCache = '';
+      hideTooltip();
+      updateUI();
+    }
     return;
   }
 
@@ -3019,6 +3041,8 @@ function onInventoryClick(ev){
 }
 
 function onItemDblClick(ev){
+  /* 触屏的合成双击不能在点选搬家后再触发一次快捷穿戴。 */
+  if (inventoryUsesTap(ev)) return;
   var cell = ev.target.closest('.slot, .bag-cell');
   if (!cell) return;
   var pos = cellPos(cell);
