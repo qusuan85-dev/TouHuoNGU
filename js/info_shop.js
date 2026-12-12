@@ -1321,8 +1321,7 @@ function tipTrainRow(id){
   }
 
   var cost = levelCost(id);
-  var mul = 1 + nguEffects().trainPct / 100;
-  var perSec = t.alloc * energyPowerEff() * mul;
+  var perSec = t.alloc * trainSecRate();   // v0.20.9：与实算/进度条同一口径
   var sec = perSec > 0 ? cost / perSec : Infinity;
   var need = tickNeed(cost, trainSecRate());
 
@@ -1331,12 +1330,12 @@ function tipTrainRow(id){
   h += tipLine('每秒进度', fmtRate(perSec) + ' / 秒');
   h += tipLine('升级耗时', perSec > 0 ? tipSec(sec) + ' / 级' : '未分配灵力');
   h += tipLine('当前速率', perSec > 0 ? (fmtSpeedPerSec(perSec / cost) + ' 级 / 秒') : '—');
-  h += tipLine('单 tick 满速需', fmt(need) + ' 灵力');
+  h += tipLine('单 tick 达标需', fmt(need) + ' 灵力');
   h += tipLine('当前总加成', '+' + fmt(t.level * def.perLevel) + (def.kind === 'atk' ? ' 攻击' : ' 防御'));
   h += tipLine('能耗系数', Math.round((t.capReduction || 1) * 100) + '%');
   h += tipNote(t.alloc >= need
-    ? '已经达到单 tick 满速：再往上加也不会更快了（除非等级或成本变了）。'
-    : '分配越多越快，但灵力是和大家共用的；分到「单 tick 满速」这一档就到底了。');
+    ? '已达「每 0.1 秒 1 级」；继续加点仍会更快，只是会多占闲置灵力。'
+    : '分配越多越快；「单 tick 达标」指每 0.1 秒至少升 1 级，不是速度上限。');
   return h;
 }
 
@@ -1356,8 +1355,7 @@ function tipNguRow(id){
 
   var t = isMagic ? gameState.nguMagic[id] : gameState.ngu[id];
   var cost = isMagic ? nguMagicCost(id) : nguCost(id);
-  var power = isMagic ? magicPowerEff() : energyPowerEff();
-  var perSec = t.alloc * power * (1 + nguSpeedBonus());
+  var perSec = t.alloc * (isMagic ? magicNguSecRate() : nguSecRate());   // 与实算同一口径
   var sec = perSec > 0 ? cost / perSec : Infinity;
 
   var tier = nguSoftTier(t.level);
@@ -1404,10 +1402,12 @@ function tipBloodRow(id){
   }
 
   var cost = ritualCost(id);
-  var perSec = t.alloc * magicPowerEff();
+  var secRate = ritualSecRate();   // v0.20.9：与实算/「上限」同一口径（含仪式充能）
+  var perSec = t.alloc * secRate;
   var sec = perSec > 0 ? cost / perSec : Infinity;
   var each = def.yield * bloodYieldMul();
-  var need = tickNeed(cost, ritualSecRate());
+  var need = tickNeed(cost, secRate);
+  var thrift = bloodPerkEffects().thriftPct;
 
   h += tipLine('本轮已完成', fmt(t.level) + ' 次');
   h += tipLine('单次所需进度', fmt(cost) + '（固定）');
@@ -1416,9 +1416,11 @@ function tipBloodRow(id){
   h += tipLine('已分配魔力', fmt(t.alloc));
   h += tipLine('每秒进度', fmtRate(perSec) + ' / 秒');
   h += tipLine('完成一次', perSec > 0 ? tipSec(sec) : '未分配魔力');
-  h += tipLine('满速所需魔力', fmt(need) + (t.alloc >= need ? '（已满速）' : '（还差 ' + fmt(need - t.alloc) + '）'));
-  h += tipLine('预估产速', perSec > 0 ? fmtRate(each / sec) + ' 红雾 / 秒' : '—');
-  h += tipNote('单次进度固定：点一次「上限」就一直满速，不会再掉速。红雾是本轮的爆发货币，重生会清空存量。');
+  h += tipLine('当前产速', perSec > 0
+    ? (fmtSpeedPerSec(perSec / cost) + ' 次 / 秒 · ' + fmtRate(each / sec) + ' 红雾 / 秒') : '—');
+  h += tipLine('单 tick 目标', fmt(need) + (t.alloc >= need ? '（已达标）' : '（还差 ' + fmt(need - t.alloc) + '）'));
+  h += tipLine('轮回保留', thrift > 0 ? ('红雾 ×' + thrift + '%（红魔馆节流术）') : '清空（未研究节流术）');
+  h += tipNote('继续加点仍会提高完成次数，只是多占闲置魔力；换装降低魔力效率后目标会变高，需要再点一次「上限」。');
   return h;
 }
 
@@ -1457,18 +1459,18 @@ function tipCapBtn(el){
   /* 与按钮共用同一个 tickNeed()，浮窗与点击结果一定一致 */
   var need = tickNeed(cost, secRate);
 
-  var h = tipHeader('上限', name + ' · 单 tick 满速');
+  var h = tipHeader('上限', name + ' · 单 tick 目标');
   h += tipLine('当前单级成本', fmt(cost));
   h += tipLine('单点产出', fmtRate(secRate) + ' / 秒');
   h += tipLine('每个 tick', isBlood ? (TICK_SEC + ' 秒完成 1 次') : (TICK_SEC + ' 秒升 1 级'));
   h += tipLine('所需总量', fmt(need));
   if (need > cur) h += tipLine('还差', fmt(need - cur));
-  else h += tipLine('状态', '已满速');
+  else h += tipLine('状态', '已达标');
   h += tipNote('只补差额，不会多投一点。');
   if (isNgu || isMagicNgu){
     h += tipNote('这一条的成本随等级增长，满速只对应当前等级，升级后要再拉一次。');
   } else if (isBlood){
-    h += tipNote('仪式单次所需进度固定，拉满一次就永久满速，升级也不会掉速。');
+    h += tipNote('这是当前魔力效率下每 0.1 秒完成 1 次所需的分配量；继续加点仍会更快。换装降低效率后目标会变高，需要再补一次。');
   }
   return h;
 }
@@ -2744,6 +2746,7 @@ function infoDetailMetrics(){
     { key:'wish',   name:'奇迹研发速度', base:'三资源研究池', row: by['奇迹研发速度'] },
     { key:'hack',   name:'隙间微调速度', base:'信仰效率', row: by['隙间微调速度'] },
     { key:'blood',  name:'红雾仪式产出', base:'各仪式基础产出', row: by['红雾仪式产出'] },
+    { key:'bloodspd', name:'红雾仪式充能', base: fmtRate(magicPowerEff()) + ' 魔力效率', row: by['红雾仪式充能'] },
     { key:'digger', name:'寻宝队效率',   base:'各寻宝机运行等级', row: by['寻宝队效率'] }
   ];
 }

@@ -816,14 +816,18 @@ function bloodYieldRaw(){
 function bloodRate(){
   if (!magicUnlocked()) return 0;
   if (challengeBonus().bloodDisabled) return 0;
+  /* v0.20.9：与「上限」/进度条共用 ritualSecRate()（含经验商店的仪式充能），
+     两个公共倍率每帧只求一次 */
+  var secRate = ritualSecRate();
+  var yieldMul = bloodYieldMul();
   var rate = 0;
   for (var i = 0; i < BLOOD_RITUALS.length; i++){
     var def = BLOOD_RITUALS[i];
     var t = gameState.blood.rituals[def.id];
     if (!t || t.alloc <= 0 || !ritualUnlocked(def.id)) continue;
     var cost = ritualCost(def.id);
-    if (cost <= 0) continue;
-    rate += (t.alloc * magicPowerEff() * def.yield * bloodYieldMul()) / cost;
+    if (!(cost > 0) || !isFinite(cost)) continue;
+    rate += (t.alloc * secRate * def.yield * yieldMul) / cost;
   }
   return rate;
 }
@@ -876,7 +880,9 @@ function stepBlood(dt){
 
   if (!magicUnlocked()) return;
   if (challengeBonus().bloodDisabled) return;   // 无红雾挑战：仪式停摆
-  var power = magicPowerEff();
+  /* v0.20.9：进度速率用 ritualSecRate()，和「上限」/进度条/浮窗同一个口径 */
+  var secRate = ritualSecRate();
+  var yieldMul = bloodYieldMul();
 
   for (var i = 0; i < BLOOD_RITUALS.length; i++){
     var def = BLOOD_RITUALS[i];
@@ -884,19 +890,24 @@ function stepBlood(dt){
     if (!t || t.alloc <= 0) continue;
     if (!ritualUnlocked(def.id)){ t.alloc = 0; continue; }
 
-    addProgressRaw(t, t.alloc * power * dt);
+    addProgressRaw(t, t.alloc * secRate * dt);
 
-    /* v0.20.8：成本固定，一次算好即可；产出倍率同理，别在循环里反复求 */
+    /* 批量结算：一次算出完成了多少次，余数留在进度里。
+       旧版逐次 while（上限 5000 次）在离线 5 秒大步长下会被静默截断。 */
     var rCost = ritualCost(def.id);
     if (!(rCost > 0) || !isFinite(rCost)) continue;
-    var perGain = def.yield * bloodYieldMul();
-    var guard = 0;
-    while (t.progress >= rCost && guard++ < 5000){
-      t.progress -= rCost;
-      if (t.level < FIELD_MAX) t.level += 1;   // 只当「已完成次数」用，不参与成本
-      b.total += perGain;
-      b.ever  += perGain;
-    }
+    var perGain = def.yield * yieldMul;
+    if (!(perGain > 0) || !isFinite(perGain)) continue;
+    var times = Math.floor(t.progress / rCost);
+    if (!isFinite(times) || times < 1) continue;
+    if (times > FIELD_MAX) times = FIELD_MAX;   // 坏档兜底：次数不超过字段上限
+
+    t.progress = Math.max(0, t.progress - times * rCost);
+    t.level = Math.min(FIELD_MAX, t.level + times);   // 只当「已完成次数」用，不参与成本
+    var gain = perGain * times;
+    if (!isFinite(gain)) continue;
+    b.total += gain;
+    b.ever  += gain;
   }
 }
 
@@ -1073,6 +1084,11 @@ function multRows(totals){
 
     row('红雾仪式产出', [eq.bloodPct, 0, mngu.bloodPct],
       cb.bloodDisabled ? 0 : bloodYieldMul(), '仅作用于红雾仪式', cb.bloodDisabled ? 0 : pct(diggerBloodMul())),
+
+    /* v0.20.9：充能是「进度速率」不是「产出」，单独一行，免得被当成产出加成 */
+    row('红雾仪式充能', [0, 0, 0, 0, 0, 0, 0, 0, 0, pct(shopRitualSpeedMul())],
+      cb.bloodDisabled ? 0 : shopRitualSpeedMul(),
+      '经验商店「红雾仪式充能」每级 +5%；仪式每秒进度 = 魔力效率 × 本条（与「上限」同一口径）'),
 
     row('寻宝队效率', [eq.diggerPct, pct(misc5Mul(1.5))],
       diggerStrengthMul(), '运行等级 × 本倍率为有效运行等级', undefined, undefined, pct(macMul('gold'))),

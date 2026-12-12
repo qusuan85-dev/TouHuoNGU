@@ -761,15 +761,24 @@ function shopBought(id){
   return (typeof n === 'number' && isFinite(n)) ? Math.max(0, Math.floor(n)) : 0;
 }
 
+/** 商品等级上限索引：只建一次（v0.20.9，别每帧遍历商品表） */
+var SHOP_LV_CAP = null;
+function shopLvCapOf(id){
+  if (!SHOP_LV_CAP){
+    SHOP_LV_CAP = {};
+    for (var i = 0; i < SHOP_ITEMS.length; i++){
+      var it = SHOP_ITEMS[i];
+      if (it && it.id) SHOP_LV_CAP[it.id] = it.maxBought || 0;
+    }
+  }
+  return SHOP_LV_CAP[id] || 0;
+}
+
 /** 商品当前等级：已买次数，按该商品自己的上限裁一次（派生加成统一读这个） */
 function shopLevel(id){
   var lv = shopBought(id);
-  for (var i = 0; i < SHOP_ITEMS.length; i++){
-    if (SHOP_ITEMS[i].id === id && SHOP_ITEMS[i].maxBought){
-      return Math.min(lv, SHOP_ITEMS[i].maxBought);
-    }
-  }
-  return lv;
+  var cap = shopLvCapOf(id);
+  return cap > 0 ? Math.min(lv, cap) : lv;
 }
 
 /** 第（已买 + offset + 1）次的单价：支持阶梯价 */
@@ -1304,7 +1313,7 @@ function updateCards(){
     if (fullSpeed) pct = 100;
 
     var tag = '+' + def.perLevel + (def.kind === 'atk' ? ' 攻/级' : ' 防/级');
-    var stateTxt = state === 'tick' ? '单 tick 满速'
+    var stateTxt = state === 'tick' ? '单 tick 达标'
                  : state === 'fast' ? ('高速 · ' + fmtSpeedPerSec(cost > 0 ? (trainRate * t.alloc) / cost : 0) + ' 级/秒')
                  : pct.toFixed(1) + '%';
 
@@ -1353,7 +1362,9 @@ function renderStageStrip(){
   var start = vol ? vol.start : (ch - 1) * 10 + 1;
   var end = vol ? vol.end : (start + 9);
 
-  var sig = ch + '|' + inc.stage + '|';
+  /* v0.20.9：没遇到的关卡不剧透 Boss 名，发现边界与剧情档案共用 storySeenMax() */
+  var seenMax = storySeenMax();
+  var sig = ch + '|' + inc.stage + '|' + seenMax + '|';
   for (var i = start; i <= end; i++) sig += inc.killsThisRebirth[i] ? '1' : '0';
   if (host.__sig === sig) return;
   host.__sig = sig;
@@ -1365,7 +1376,8 @@ function renderStageStrip(){
     var cls = 'cell';
     if (inc.killsThisRebirth[n]) cls += ' done';
     if (n === inc.stage) cls += ' cur';
-    html += '<span class="' + cls + '" title="第 ' + n + ' 关 · ' + BOSSES[n - 1].name + '"></span>';
+    var cellTip = n <= seenMax ? ('第 ' + n + ' 关 · ' + BOSSES[n - 1].name) : ('第 ' + n + ' 关');
+    html += '<span class="' + cls + '" title="' + cellTip + '"></span>';
   }
   host.innerHTML = html;
 

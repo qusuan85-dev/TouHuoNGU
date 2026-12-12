@@ -196,7 +196,7 @@ function buildNguList(hostId, defs, mode){
       '<div class="tcell" data-f="allocbox"><b data-f="alloc">0</b><br><span class="tiny">已分配</span></div>' +
       '<button class="btn btn-sq" data-act="add" title="分配' + resName + '">+</button>' +
       '<button class="btn btn-sq" data-act="sub" title="回收' + resName + '">−</button>' +
-      '<button class="btn btn-cap" data-act="cap" data-tip="cap-btn" title="补足到单 tick 满速">上限</button>';
+      '<button class="btn btn-cap" data-act="cap" data-tip="cap-btn" title="补足到每 0.1 秒 1 次">上限</button>';
     host.appendChild(node);
 
     NGU_REFS[def.id] = {
@@ -361,6 +361,8 @@ function updateNguList(defs, mode){
   var state = isMagic ? gameState.nguMagic : gameState.ngu;
 
   var qolTarget = qolNguTarget();
+  /* v0.20.9：基础速率每帧只求一次，别逐行重复计算 */
+  var nguBaseRate = isMagic ? magicNguSecRate() : nguSecRate();
 
   for (var i = 0; i < defs.length; i++){
     var def = defs[i];
@@ -382,14 +384,13 @@ function updateNguList(defs, mode){
     var cost = isMagic ? nguMagicCost(def.id) : nguCost(def.id);
     var pct = cost > 0 ? Math.min(100, (t.progress / cost) * 100) : 0;
 
-    /* 三态（与修行同一套判定）：≥4 级/秒锁满条，单 tick 满速才叫「满速」 */
-    var nguBaseRate = isMagic ? magicNguSecRate() : nguSecRate();
+    /* 三态（与修行同一套判定）：≥4 级/秒锁满条，分配够每 tick 1 级才叫「达标」 */
     var nguRate = nguBaseRate * t.alloc;
     var nguState = speedStateOf(cost, nguBaseRate, t.alloc);
     var nguFull = nguState !== 'pct';
     if (nguFull) pct = 100;
 
-    var nguStateTxt = nguState === 'tick' ? '单 tick 满速'
+    var nguStateTxt = nguState === 'tick' ? '单 tick 达标'
                     : nguState === 'fast' ? ('高速 · ' + fmtSpeedPerSec(cost > 0 ? nguRate / cost : 0) + ' 级/秒')
                     : pct.toFixed(1) + '%';
 
@@ -1047,7 +1048,7 @@ function buildBloodUI(){
       '<div class="tcell" data-f="allocbox"><b data-f="alloc">0</b><br><span class="tiny">已分配</span></div>' +
       '<button class="btn btn-sq" data-act="add" title="分配魔力">+</button>' +
       '<button class="btn btn-sq" data-act="sub" title="回收魔力">−</button>' +
-      '<button class="btn btn-cap" data-act="cap" data-tip="cap-btn" title="补足到单 tick 满速">上限</button>';
+      '<button class="btn btn-cap" data-act="cap" data-tip="cap-btn" title="补足到每 0.1 秒 1 次">上限</button>';
     host.appendChild(node);
 
     BLOOD_REFS[def.id] = {
@@ -1117,7 +1118,7 @@ function ritualCap(id){
   var need = tickNeed(ritualCost(id), ritualSecRate());
   var diff = need - t.alloc;
 
-  if (diff <= 0){ toast('已达到单 tick 满速'); return; }
+  if (diff <= 0){ toast('已经达到单 tick 目标（继续加点仍会更快）'); return; }
   var idle = Math.floor(gameState.magic.idle);
   if (idle < 1){ toast('没有闲置魔力'); return; }
 
@@ -1156,6 +1157,8 @@ function updateBloodView(){
   var b = gameState.blood;
   var magicOn = magicUnlocked();
   var idle = Math.floor(gameState.magic.idle);
+  /* v0.20.9：每帧只求一次基础充能速率，8 条仪式共用 */
+  var secRate = ritualSecRate();
 
   setText(E('blood-total'), fmt(b.total));
   setText(E('blood-rate'), fmtRate(bloodRate()));
@@ -1188,13 +1191,13 @@ function updateBloodView(){
     var cost = ritualCost(def.id);
     var pct = cost > 0 ? Math.min(100, (t.progress / cost) * 100) : 0;
 
-    var rRateBase = ritualSecRate();
+    var rRateBase = secRate;
     var rRate = rRateBase * t.alloc;
     var rState = speedStateOf(cost, rRateBase, t.alloc);
     var rFull = rState !== 'pct';
     if (rFull) pct = 100;
 
-    var rStateTxt = rState === 'tick' ? '单 tick 满速'
+    var rStateTxt = rState === 'tick' ? '单 tick 达标'
                   : rState === 'fast' ? ('高速 · ' + fmtSpeedPerSec(cost > 0 ? rRate / cost : 0) + ' 次/秒')
                   : pct.toFixed(1) + '%';
 
@@ -1272,7 +1275,7 @@ function fillDeepestRitual(){
   refreshMagicIdle();
   updateUI();
   toast('已把 ' + fmt(give) + ' 点魔力灌进「' + def.name + '」' +
-        (give >= need ? '（已达单 tick 满速）' : '（闲置不足，已全投）'));
+        (give >= need ? '（已达单 tick 目标）' : '（闲置不足，已全投）'));
 }
 
 /* ---------- 红雾秘术 ---------- */
