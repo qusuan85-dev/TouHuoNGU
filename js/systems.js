@@ -271,11 +271,9 @@ function nguMagicAlloc(id, dir){
   if (dir > 0){
     var idle = Math.floor(gameState.magic.idle);
     if (idle < 1){ toast('没有闲置魔力'); return; }
-    var cap = allocCapFor(nguMagicCost(id), magicNguSecRate());
-    var room = cap - t.alloc;
-    if (room <= 0){ toast('「' + (nguDefAny(id) ? nguDefAny(id).name : '魔力 NGU') + '」已达上限（每 0.1 秒 1 级）'); return; }
-    var add = Math.min(nguMagicAmountFor(id, 1), idle, room);
-    if (add < 1) add = Math.min(1, idle, room);
+    /* v0.20.12：同灵力 NGU —— 允许超额预投，只有「上限」按钮做精准截断 */
+    var add = Math.min(nguMagicAmountFor(id, 1), idle);
+    if (add < 1) add = Math.min(1, idle);
     t.alloc += add;
   } else {
     if (t.alloc < 1) return;
@@ -320,11 +318,10 @@ function nguAlloc(id, dir){
   if (dir > 0){
     var idle = Math.floor(e.idle);
     if (idle < 1){ toast('没有闲置灵力可分配'); return; }
-    var cap = allocCapFor(nguCost(id), nguSecRate());
-    var room = cap - t.alloc;
-    if (room <= 0){ toast('「' + (nguDefAny(id) ? nguDefAny(id).name : 'NGU') + '」已达上限（每 0.1 秒 1 级）'); return; }
-    var add = Math.min(nguAmountFor(id, 1), idle, room);
-    if (add < 1) add = Math.min(1, idle, room);
+    /* v0.20.12：+ 只受「输入框数值」与「闲置灵力」限制，不再被当前等级的单 tick 上限截断。
+       NGU 的成本随等级涨，超额预投的灵力会在升级后自动变成满速，这是原版的玩法核心。 */
+    var add = Math.min(nguAmountFor(id, 1), idle);
+    if (add < 1) add = Math.min(1, idle);
     t.alloc += add;
   } else {
     if (t.alloc < 1) return;
@@ -421,10 +418,11 @@ function updateNguList(defs, mode){
     setText(refs.alloc, String(t.alloc));
     setBar(refs.fill, pct, nguFull);
 
-    refs.add.disabled = idle < 1 || nguAtCap;
-    refs.add.title = nguAtCap ? '已达上限（每 0.1 秒 1 级）' : '分配灵力';
+    /* v0.20.12：满速也照样能加（预投），只有「上限」负责精准截断 */
+    refs.add.disabled = idle < 1;
+    refs.add.title = nguAtCap ? '已满速，仍可预投（升级后自动用上）' : '分配灵力';
     refs.sub.disabled = t.alloc < 1;
-    refs.cap.disabled = idle < 1 || nguAtCap;
+    refs.cap.disabled = idle < 1;
   }
 }
 

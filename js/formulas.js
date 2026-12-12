@@ -1193,8 +1193,7 @@ function enforceAllocCaps(){
       t = gameState.ngu[id];
       if (!t) continue;
       cost = nguCost(id);
-      cap = allocCapFor(cost, nr);
-      if (cap > 0 && t.alloc > cap){ t.alloc = cap; changed = true; }
+      /* v0.20.12：NGU 允许超额预投（成本随等级涨，升级后自动用上），这里只收进度积压 */
       if (cost > 0 && t.progress > cost){ t.progress = cost; changed = true; }
     }
   }
@@ -1207,8 +1206,7 @@ function enforceAllocCaps(){
       t = gameState.nguMagic[id];
       if (!t) continue;
       cost = nguMagicCost(id);
-      cap = allocCapFor(cost, mr);
-      if (cap > 0 && t.alloc > cap){ t.alloc = cap; changed = true; }
+      /* v0.20.12：同灵力 NGU，不收回预投 */
       if (cost > 0 && t.progress > cost){ t.progress = cost; changed = true; }
     }
   }

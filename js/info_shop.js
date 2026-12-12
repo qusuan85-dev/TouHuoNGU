@@ -1389,7 +1389,9 @@ function tipNguRow(id){
   } else if (tier === 1){
     h += tipNote('已超过 100 级一阶软上限：继续升级仍有效但边际收益递减，建议均衡分配。');
   }
-  h += tipNote('满速 = 每 0.1 秒 1 级（10 级/秒）；继续投入不会加速，只会白占资源。');
+  h += tipNote(t.alloc >= nguCap
+    ? '已到当前等级的满速（每 0.1 秒 1 级）。再多投的灵力不会让「现在」更快，但会留在这条上——升级后成本变高，这些预投会立刻接上满速。'
+    : '满速 = 每 0.1 秒 1 级（10 级/秒）。可以一次投超过满速的量做预投：等级涨上去后自动接上，不用反复补。');
   h += tipNote('重生只回收分配的资源，这里的等级永远不归零。');
   return h;
 }
@@ -1475,9 +1477,9 @@ function tipCapBtn(el){
   h += tipLine('所需总量', fmt(need));
   if (need > cur) h += tipLine('还差', fmt(need - cur));
   else h += tipLine('状态', '已达上限（10 次/秒）');
-  h += tipNote('只补差额，不会多投一点。');
+  h += tipNote('只校准到「每 0.1 秒 1 次」这一档：不足就补差额，超出就退回闲置池。');
   if (isNgu || isMagicNgu){
-    h += tipNote('这一条的成本随等级增长，满速只对应当前等级，升级后要再拉一次。');
+    h += tipNote('这一条的成本随等级增长，所以「满速」只对应当前等级；想省事就直接用 + 多投一截做预投。');
   } else if (isBlood){
     h += tipNote('这是当前魔力效率下每 0.1 秒完成 1 次所需的分配量，也是硬上限：再投不会更快。换装降低效率后上限会变高，需要再补一次。');
   }
@@ -1602,12 +1604,15 @@ var TIP_REFRESH_MS = 250;
 
 var tipPointer = { x:0, y:0 };
 
-/** 悬停期间定时刷新内容（鼠标不动也能看到实时数值） */
-function tickTooltip(){
-  if (isTouchUI()){ hideTooltip(); return; }
+/**
+ * v0.20.12：立刻重算当前打开着的悬停浮窗。
+ * 点击 + / − / 上限、主循环 tick、以及任何会改数值的操作都可以直接调它，
+ * 不再被 250ms 节流挡住（旧的节流让「点了 + 浮窗还是 0」）。
+ */
+function refreshTooltipNow(){
+  if (isTouchUI()) return;
   if (!tooltipNode || tooltipNode.hidden || !tipState.el || dragSrc) return;
   if (!document.body.contains(tipState.el)){ hideTooltip(); return; }
-  if (Date.now() - tipState.at < TIP_REFRESH_MS) return;
 
   var html = tipHtmlFor(tipState.key, tipState.el);
   tipState.at = Date.now();
@@ -1616,8 +1621,13 @@ function tickTooltip(){
   if (html !== tipState.html){
     tipState.html = html;
     tooltipNode.innerHTML = html;
-    moveTooltip(tipPointer);
   }
+  moveTooltip(tipPointer);
+}
+
+/** 悬停期间定时刷新内容（鼠标不动也能看到实时数值） */
+function tickTooltip(){
+  refreshTooltipNow();
 }
 
 /** 绑定静态元素 + 全局监听 */
@@ -1663,6 +1673,13 @@ function initTooltips(){
   document.addEventListener('mousemove', onDocMouseMove);
   document.addEventListener('mouseleave', hideTooltip);
   window.addEventListener('blur', hideTooltip);
+
+  /* v0.20.12：任何点击之后都重算一次当前浮窗 —— 分配、购买、切换都算，
+     即使那个按钮没走 updateUI()，浮窗也不会停在点击前的旧数字上 */
+  document.addEventListener('click', function(){
+    if (!tipState.el) return;
+    setTimeout(refreshTooltipNow, 0);
+  }, false);
 
   /* 触屏设备直接收起浮窗（详情改看物品栏右侧面板） */
   if (isTouchUI()) hideTooltip();
