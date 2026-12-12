@@ -1395,7 +1395,7 @@ function tipBloodRow(id){
 
   var t = gameState.blood.rituals[id];
   var unlocked = ritualUnlocked(id);
-  var h = tipHeader(def.name, '红雾仪式 · Lv.' + t.level);
+  var h = tipHeader(def.name, '红雾仪式');
 
   if (!unlocked){
     h += tipLine('解锁条件', '累计红雾 ' + fmt(def.reqBlood));
@@ -1407,13 +1407,18 @@ function tipBloodRow(id){
   var perSec = t.alloc * magicPowerEff();
   var sec = perSec > 0 ? cost / perSec : Infinity;
   var each = def.yield * bloodYieldMul();
+  var need = tickNeed(cost, ritualSecRate());
 
-  h += tipLine('单次所需进度', fmt(cost));
+  h += tipLine('本轮已完成', fmt(t.level) + ' 次');
+  h += tipLine('单次所需进度', fmt(cost) + '（固定）');
+  h += tipLine('每次产出', fmt(each) + ' 红雾');
+  h += tipLine('每点魔力产出', (cost > 0 ? each / cost : 0).toFixed(4) + ' 红雾');
   h += tipLine('已分配魔力', fmt(t.alloc));
   h += tipLine('每秒进度', fmtRate(perSec) + ' / 秒');
-  h += tipLine('完成一次', perSec > 0 ? tipSec(sec) + '（+' + fmt(each) + ' 红雾）' : '未分配魔力');
+  h += tipLine('完成一次', perSec > 0 ? tipSec(sec) : '未分配魔力');
+  h += tipLine('满速所需魔力', fmt(need) + (t.alloc >= need ? '（已满速）' : '（还差 ' + fmt(need - t.alloc) + '）'));
   h += tipLine('预估产速', perSec > 0 ? fmtRate(each / sec) + ' 红雾 / 秒' : '—');
-  h += tipNote('红雾是本轮的爆发货币，重生会清空存量。');
+  h += tipNote('单次进度固定：点一次「上限」就一直满速，不会再掉速。红雾是本轮的爆发货币，重生会清空存量。');
   return h;
 }
 
@@ -1455,13 +1460,15 @@ function tipCapBtn(el){
   var h = tipHeader('上限', name + ' · 单 tick 满速');
   h += tipLine('当前单级成本', fmt(cost));
   h += tipLine('单点产出', fmtRate(secRate) + ' / 秒');
-  h += tipLine('每个 tick', TICK_SEC + ' 秒升 1 级');
+  h += tipLine('每个 tick', isBlood ? (TICK_SEC + ' 秒完成 1 次') : (TICK_SEC + ' 秒升 1 级'));
   h += tipLine('所需总量', fmt(need));
   if (need > cur) h += tipLine('还差', fmt(need - cur));
   else h += tipLine('状态', '已满速');
   h += tipNote('只补差额，不会多投一点。');
-  if (isNgu || isMagicNgu || isBlood){
+  if (isNgu || isMagicNgu){
     h += tipNote('这一条的成本随等级增长，满速只对应当前等级，升级后要再拉一次。');
+  } else if (isBlood){
+    h += tipNote('仪式单次所需进度固定，拉满一次就永久满速，升级也不会掉速。');
   }
   return h;
 }

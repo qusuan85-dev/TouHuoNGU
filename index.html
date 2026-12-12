@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#121114" />
 <title>幻想乡 NGU · 灵力修行</title>
 <!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
-  <link rel="stylesheet" href="css/base.css?v=0.20.7">
-  <link rel="stylesheet" href="css/panels.css?v=0.20.7">
-  <link rel="stylesheet" href="css/mobile.css?v=0.20.7">
+  <link rel="stylesheet" href="css/base.css?v=0.20.8">
+  <link rel="stylesheet" href="css/panels.css?v=0.20.8">
+  <link rel="stylesheet" href="css/mobile.css?v=0.20.8">
 </head>
 <body>
 <div class="app">
@@ -120,7 +120,7 @@
         <button class="btn btn-info-gear" id="btn-open-info-gear" title="游戏信息 → 设置与存档">⚙</button>
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
-      <div class="ver">v0.20.7 · 幻想乡 NGU</div>
+      <div class="ver">v0.20.8 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -309,9 +309,9 @@
           <span>红雾仪式</span>
           <span class="block-sum">红雾 <b id="blood-total">0</b> · 预估 <b id="blood-rate">0</b> / 秒</span>
         </div>
-        <p class="panel-sub">用魔力换红雾，红雾再换本轮的血月增幅与永久红雾秘术；重生会清空红雾与仪式等级，记得先炼灵丹。</p>
+        <p class="panel-sub">用魔力换红雾，红雾再换本轮的血月增幅与永久红雾秘术；重生会清空红雾与仪式进度，记得先炼灵丹。</p>
 
-        <div class="ngu-note">什么是红雾仪式？帕秋莉坚称这只是加了色素的红茶，但把「魔力」灌进下方仪式就能持续产出红雾。你可以把红雾一口气烧掉换取本轮的「血月增幅（拉高异变倍率）」或「红雾寻宝（提高掉率）」；攒够 500 点后更可以炼制「猩红灵丹」，永久增加你的冒险基础力量与韧性（重生绝不重置！）。</div>
+        <div class="ngu-note">什么是红雾仪式？帕秋莉坚称这只是加了色素的红茶，但把「魔力」灌进下方仪式就能持续产出红雾——每个仪式的单次所需进度是固定的，点一次「上限」拉满后就永久满速。你可以把红雾一口气烧掉换取本轮的「血月增幅（拉高异变倍率）」或「红雾寻宝（提高掉率）」；攒够 500 点后更可以炼制「猩红灵丹」，永久增加你的冒险基础力量与韧性（重生绝不重置！）。</div>
 
         <div class="row-actions" id="blood-tools" style="margin-bottom:8px">
           <button class="btn btn-gold" id="btn-blood-fill-deepest" hidden title="把闲置魔力全部灌进当前能维持的最深层仪式">一键分配最深仪式</button>
@@ -865,7 +865,7 @@
 
                 <div class="card">
                   <h2 class="card-title">游戏信息</h2>
-                  <div class="kv"><span>版本</span><b>v0.20.7 修行三态标签</b></div>
+                  <div class="kv"><span>版本</span><b>v0.20.8 仪式固定成本</b></div>
                   <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
                   <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
                   <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
@@ -1201,18 +1201,18 @@
 </div>
 
 <!-- 静态配置数据（挂载到 window.GAME_DATA） -->
-  <script src="data/core.js?v=0.20.7"></script>
-  <script src="data/stages.js?v=0.20.7"></script>
-  <script src="data/adventure.js?v=0.20.7"></script>
-  <script src="data/systems.js?v=0.20.7"></script>
+  <script src="data/core.js?v=0.20.8"></script>
+  <script src="data/stages.js?v=0.20.8"></script>
+  <script src="data/adventure.js?v=0.20.8"></script>
+  <script src="data/systems.js?v=0.20.8"></script>
 
   <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
-  <script src="js/state.js?v=0.20.7"></script>
-  <script src="js/formulas.js?v=0.20.7"></script>
-  <script src="js/training.js?v=0.20.7"></script>
-  <script src="js/adventure.js?v=0.20.7"></script>
-  <script src="js/systems.js?v=0.20.7"></script>
-  <script src="js/info_shop.js?v=0.20.7"></script>
-  <script src="js/main.js?v=0.20.7"></script>
+  <script src="js/state.js?v=0.20.8"></script>
+  <script src="js/formulas.js?v=0.20.8"></script>
+  <script src="js/training.js?v=0.20.8"></script>
+  <script src="js/adventure.js?v=0.20.8"></script>
+  <script src="js/systems.js?v=0.20.8"></script>
+  <script src="js/info_shop.js?v=0.20.8"></script>
+  <script src="js/main.js?v=0.20.8"></script>
 </body>
 </html>

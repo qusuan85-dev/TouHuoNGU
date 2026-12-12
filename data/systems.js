@@ -85,17 +85,20 @@
       desc:'幽幽子说这是西行妖最好吃的一颗果子，味道像指数函数。' }
   ];
 
-  /* ---- BLOOD_RITUALS ---- */
-  /* ---- BLOOD_RITUALS：8 阶（按累计红雾解锁，重生重置等级） ---- */
+  /* ---- BLOOD_RITUALS：8 阶（按累计红雾解锁，重生清空本轮次数） ----
+     v0.20.8：单次所需进度是固定常量（对齐原版 NGU Idle 的 Blood Magic），
+     不再随完成次数递增 —— 「上限」拉满一次就永久满速，不会几秒后又掉速。
+     阶梯：序号越大单次进度与单次产出同步拉高，且「产出 ÷ 进度」逐阶递增
+     （0.0033 → 0.1000 红雾每点魔力），魔力够用时应尽量往高阶灌。 */
   var BLOOD_RITUALS = [
-    { id:'r1', name:'红茶萃取',       baseCost:300,     yield:1,      reqBlood:0 },
-    { id:'r2', name:'蝙蝠低语',       baseCost:1200,    yield:6,      reqBlood:10 },
-    { id:'r3', name:'红雾扩散',       baseCost:5000,    yield:35,     reqBlood:100 },
-    { id:'r4', name:'猩红月蚀',       baseCost:20000,   yield:220,    reqBlood:1500 },
-    { id:'r5', name:'绯红晚宴',       baseCost:85000,   yield:1500,   reqBlood:20000 },
-    { id:'r6', name:'血色尖塔',       baseCost:350000,  yield:10000,  reqBlood:250000 },
-    { id:'r7', name:'永恒鲜红之月',   baseCost:1500000, yield:75000,  reqBlood:3000000 },
-    { id:'r8', name:'红魔馆终焉仪式', baseCost:6000000, yield:600000, reqBlood:40000000 }
+    { id:'r1', name:'红茶萃取',       cost:300,         yield:1,      reqBlood:0 },
+    { id:'r2', name:'蝙蝠低语',       cost:1200,        yield:6,      reqBlood:10 },
+    { id:'r3', name:'红雾扩散',       cost:5000,        yield:35,     reqBlood:100 },
+    { id:'r4', name:'猩红月蚀',       cost:20000,       yield:220,    reqBlood:1500 },
+    { id:'r5', name:'绯红晚宴',       cost:85000,       yield:1500,   reqBlood:20000 },
+    { id:'r6', name:'血色尖塔',       cost:350000,      yield:10000,  reqBlood:250000 },
+    { id:'r7', name:'永恒鲜红之月',   cost:1500000,     yield:75000,  reqBlood:3000000 },
+    { id:'r8', name:'红魔馆终焉仪式', cost:6000000,      yield:600000, reqBlood:40000000 }
   ];
 
   /* ---- BLOOD_PERKS：红雾永久科技树（重生保留） ----

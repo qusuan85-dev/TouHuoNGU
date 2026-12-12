@@ -1037,13 +1037,13 @@ function buildBloodUI(){
     node.className = 'trow blood';
     node.dataset.id = def.id;
     node.setAttribute('data-tip', 'blood-row');
-    node.title = '每次完成产出 ' + def.yield + ' 红雾';
+    node.title = '单次需 ' + fmt(def.cost) + ' 进度 · 每次产出 ' + def.yield + ' 红雾（成本固定）';
     node.innerHTML =
       '<div class="pbar">' +
         '<i data-f="fill"></i>' +
         '<span class="plabel"><span data-f="label">' + def.name + '</span></span>' +
       '</div>' +
-      '<div class="tcell" data-f="lvbox"><b data-f="lv">Lv.0</b><br><span class="tiny">+' + def.yield + ' / 次</span></div>' +
+      '<div class="tcell" data-f="lvbox"><b data-f="lv">0 次</b><br><span class="tiny">+' + def.yield + ' / 次</span></div>' +
       '<div class="tcell" data-f="allocbox"><b data-f="alloc">0</b><br><span class="tiny">已分配</span></div>' +
       '<button class="btn btn-sq" data-act="add" title="分配魔力">+</button>' +
       '<button class="btn btn-sq" data-act="sub" title="回收魔力">−</button>' +
@@ -1195,12 +1195,12 @@ function updateBloodView(){
     if (rFull) pct = 100;
 
     var rStateTxt = rState === 'tick' ? '单 tick 满速'
-                  : rState === 'fast' ? ('高速 · ' + fmtSpeedPerSec(cost > 0 ? rRate / cost : 0) + ' 级/秒')
+                  : rState === 'fast' ? ('高速 · ' + fmtSpeedPerSec(cost > 0 ? rRate / cost : 0) + ' 次/秒')
                   : pct.toFixed(1) + '%';
 
     setText(refs.label, def.name + '　成本 ' + fmt(cost) + '　' + rStateTxt);
     refs.node.classList.toggle('fullspeed', rFull);
-    setText(refs.lv, 'Lv.' + t.level);
+    setText(refs.lv, fmt(t.level) + ' 次');
     setText(refs.alloc, String(t.alloc));
     setBar(refs.fill, pct, rFull);
 

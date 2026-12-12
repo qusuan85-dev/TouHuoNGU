@@ -1285,7 +1285,8 @@ function sanitize(raw){
     var rid = BLOOD_RITUALS[ri].id;
     var rr = (ritualSrc[rid] && typeof ritualSrc[rid] === 'object') ? ritualSrc[rid] : {};
     s.blood.rituals[rid] = {
-      level: clampInt(numOr(rr.level, 0), 0, 999999),
+      /* v0.20.8：改成「本轮完成次数」后不再是成本因子，上限放宽到 FIELD_MAX */
+      level: clampInt(numOr(rr.level, 0), 0, FIELD_MAX),
       progress: Math.max(0, numOr(rr.progress, 0)),
       alloc: Math.max(0, Math.floor(numOr(rr.alloc, 0)))
     };

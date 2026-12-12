@@ -794,12 +794,11 @@ function ritualUnlocked(id){
   return numOr(gameState.blood.ever, 0) >= def.reqBlood;
 }
 
-/** 仪式单次成本 = floor(baseCost × (level + 1)) */
+/** 仪式单次所需进度：固定常量，不随完成次数增长（v0.20.8 对齐原版 NGU Idle Blood Magic） */
 function ritualCost(id){
   var def = ritualDef(id);
-  var t = gameState.blood.rituals[id];
-  if (!def || !t) return 1;
-  return Math.floor(def.baseCost * (Math.floor(numOr(t.level, 0)) + 1));
+  if (!def) return 1;
+  return Math.max(1, Math.floor(def.cost));
 }
 
 /** 红雾产出加成（白玉楼庭师套 / 便当盒等） */
@@ -887,14 +886,16 @@ function stepBlood(dt){
 
     addProgressRaw(t, t.alloc * power * dt);
 
-    var guard = 0;
+    /* v0.20.8：成本固定，一次算好即可；产出倍率同理，别在循环里反复求 */
     var rCost = ritualCost(def.id);
-    while (Number.isFinite(rCost) && rCost > 0 && t.progress >= rCost && guard++ < 5000){
+    if (!(rCost > 0) || !isFinite(rCost)) continue;
+    var perGain = def.yield * bloodYieldMul();
+    var guard = 0;
+    while (t.progress >= rCost && guard++ < 5000){
       t.progress -= rCost;
-      if (t.level < FIELD_MAX) t.level += 1;
-      b.total += def.yield * bloodYieldMul();
-      b.ever  += def.yield * bloodYieldMul();
-      rCost = ritualCost(def.id);
+      if (t.level < FIELD_MAX) t.level += 1;   // 只当「已完成次数」用，不参与成本
+      b.total += perGain;
+      b.ever  += perGain;
     }
   }
 }
