@@ -378,6 +378,115 @@ function buildShop(){
   markShopTabs();
 }
 
+var SHOP_RATIO_IDS = {
+  energy:['cap','power','bars'], magic:['mcap','mpower','mbars'], faith:['fcap','fpower','fbars']
+};
+var ratioControls;
+
+// 只针对九个固定单价商品。预算中间值用整数计算，存档仍只写普通数字。
+function shopRatioPlan(tab, percent){
+  var weights = gameState.ui.shopRatios[tab];
+  var exp = gameState.exp.current;
+  if (!weights || !SHOP_RATIO_IDS[tab] || (tab === 'magic' && !magicUnlocked()) ||
+      (tab === 'faith' && !faithUnlocked()) || ![25,50,100].includes(percent))
+    return {error:'资源尚未解锁'};
+  var sum = weights[0] + weights[1] + weights[2];
+  if (!sum) return {error:'至少一项权重需大于 0'};
+  if (!Number.isFinite(exp) || exp < 0) return {error:'EXP 余额异常'};
+  var balance = BigInt(Math.floor(exp));
+  var budget = balance * BigInt(percent) / 100n;
+  var spent = 0, rows = [];
+  for (var i = 0; i < 3; i++){
+    var item = shopItemById(SHOP_RATIO_IDS[tab][i]);
+    if (!item || !stageRequirementMet(item) || item.costOf || !Number.isSafeInteger(item.cost) || item.cost <= 0)
+      return {error:'商品暂不可购买'};
+    var share = budget * BigInt(weights[i]) / BigInt(sum);
+    var limit = i === 0 ? FIELD_MAX : POWER_MAX;
+    var room = Math.floor((limit - item.get()) / item.unit);
+    var count = Math.max(0, Math.min(Number(share / BigInt(item.cost)), room,
+      shopRemaining(item), Number.MAX_SAFE_INTEGER - shopBought(item.id)));
+    var gain = Number((count * item.unit).toFixed(2));
+    rows.push({id:item.id, field:['cap','power','bars'][i], count:count, gain:gain});
+    spent += count * item.cost;
+  }
+  if (!spent) return {error:'EXP 不足或所选属性已满'};
+  if (!Number.isSafeInteger(spent) || spent > exp || balance - BigInt(Math.floor(exp - spent)) !== BigInt(spent))
+    return {error:'余额过大，无法精确扣费'};
+  return {spent:spent, rows:rows};
+}
+
+function buyShopRatio(percent){
+  var tab = gameState.ui.shopTab;
+  var plan = shopRatioPlan(tab, percent);
+  if (plan.error) return;
+  gameState.exp.current -= plan.spent;
+  gameState.stats.totalExpSpent = (gameState.stats.totalExpSpent || 0) + plan.spent;
+  plan.rows.forEach(function(row){
+    if (!row.count) return;
+    var resource = gameState[tab];
+    var next = resource[row.field] + row.gain;
+    resource[row.field] = row.field === 'power' ? Number(next.toFixed(10)) : next;
+    gameState.expShop.purchased[row.id] = shopBought(row.id) + row.count;
+  });
+  invSigCache = invShellSig = '';
+  refreshIdle();
+  if (tab === 'magic') refreshMagicIdle();
+  if (tab === 'faith') refreshFaithIdle();
+  updateUI();
+  saveGame(true);
+  toast('按比例购买完成，消耗 ' + plan.spent.toLocaleString() + ' EXP');
+}
+
+function bindShopRatio(){
+  var panel = E('shop-ratio-buy');
+  ratioControls = {panel:panel, inputs:panel.querySelectorAll('[data-ratio-weight]'),
+    buttons:panel.querySelectorAll('[data-ratio-buy]')};
+  ratioControls.inputs.forEach(function(input, i){
+    input.addEventListener('input', function(){
+      var weights = gameState.ui.shopRatios[gameState.ui.shopTab];
+      if (!weights) return;
+      weights[i] = clampInt(numOr(input.valueAsNumber, 0), 0, 999);
+      if (input.value !== '') input.value = weights[i];
+      updateShopRatio();
+    });
+    input.addEventListener('blur', function(){
+      var weights = gameState.ui.shopRatios[gameState.ui.shopTab];
+      if (weights) input.value = weights[i];
+      saveGame(true);
+    });
+  });
+  ratioControls.buttons.forEach(function(button){
+    button.addEventListener('click', function(){ buyShopRatio(Number(button.dataset.ratioBuy)); });
+  });
+}
+
+function updateShopRatio(){
+  var ui = ratioControls;
+  if (!ui) return;
+  var tab = gameState.ui.shopTab, weights = gameState.ui.shopRatios[tab];
+  ui.panel.hidden = !weights;
+  if (!weights) return;
+  var r = gameState[tab];
+  var key = [tab,weights,gameState.exp.current,r.cap,r.power,r.bars].join('|');
+  if (key === ui.key) return;
+  ui.key = key;
+  ui.inputs.forEach(function(input, i){
+    if (document.activeElement !== input) input.value = weights[i];
+  });
+  ui.buttons.forEach(function(button){
+    var percent = Number(button.dataset.ratioBuy);
+    var plan = shopRatioPlan(tab, percent);
+    button.disabled = !!plan.error;
+    button.title = plan.error || '预计消耗 ' + plan.spent.toLocaleString() + ' EXP';
+    if (percent !== 100) return;
+    var details = plan.error || button.title + ' → ' + plan.rows.map(function(row, i){
+      return ['上限','效率','恢复'][i] + ' +' + (i === 1 ? row.gain.toFixed(2) : row.gain.toLocaleString()) +
+        '（' + row.count.toLocaleString() + '次）';
+    }).join(' · ');
+    setText(E('shop-ratio-preview'), '全部投入预览：' + details);
+  });
+}
+
 function updateShopView(){
   var exp = gameState.exp.current;
   setText(E('shop-exp'), fmt(exp));
@@ -388,6 +497,7 @@ function updateShopView(){
   if (sAtkBox && sAtkBox.checked !== !!gameState.ui.shopSyncAtkDef) sAtkBox.checked = !!gameState.ui.shopSyncAtkDef;
 
   markShopTabs();
+  updateShopRatio();
 
   SHOP_ITEMS.forEach(function(item){
     var refs = SHOP_REFS[item.id];

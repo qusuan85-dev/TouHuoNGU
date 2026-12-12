@@ -288,6 +288,21 @@
   border-radius:2px;
 }
 
+.shop-ratio-buy{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px 12px;
+  padding:7px 8px;
+  margin-bottom:8px;
+  border:1px solid var(--line, #303030);
+  background:rgba(0,0,0,.04);
+}
+.shop-ratio-weights, .shop-ratio-actions{ display:flex; flex-wrap:wrap; gap:5px; min-width:0; }
+.shop-ratio-weights label{ display:flex; align-items:center; gap:3px; white-space:nowrap; }
+.shop-ratio-weights input{ width:4.2em; max-width:100%; }
+#shop-ratio-preview{ flex:1 1 100%; min-width:0; overflow-wrap:anywhere; }
+
 .shop-mult-lbl{ font-size:11px; letter-spacing:.06em; }
 
 .shop-mult .btn.on{ background:var(--gold); }

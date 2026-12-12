@@ -271,6 +271,9 @@
 
   /* v0.20.3：五个倍率按钮 + 输入框在窄屏上分摊一行，别把自定义框挤没 */
   .shop-mult{ gap:4px; padding:5px 6px; }
+  .shop-ratio-buy{ align-items:stretch; gap:5px; }
+  .shop-ratio-weights, .shop-ratio-actions{ flex:1 1 100%; }
+  .shop-ratio-actions .btn{ flex:1 1 80px; white-space:normal; }
   .shop-mult .btn{ min-width:0; flex:1 1 52px; padding:3px 4px; font-size:11px; }
   .shop-qty-wrap{ flex:1 1 100%; }
   .shop-qty{ width:auto; flex:1 1 auto; min-height:30px; }

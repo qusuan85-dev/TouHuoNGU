@@ -643,6 +643,7 @@ function defaultState(){
       stepIndex: 0,
       shopTab: 'energy',     // 经验商店分类：energy / magic / faith / adv / sys / misc / special
       shopQty: 0,            // 自定义购买数量（0 = 未启用）
+      shopRatios: { energy:[4, 4, 2], magic:[4, 4, 2], faith:[4, 4, 2] },
       shopSyncAdv: false,    // 力量 / 韧性同步购买
       shopSyncAtkDef: false, // 土豪攻防同步购买
       selloutHideOwned: false,   // 圈钱小店：隐藏已购满项（v0.20.3）
@@ -1620,6 +1621,13 @@ function sanitize(raw){
     var tabOk = ['energy', 'magic', 'faith', 'adv', 'sys', 'misc', 'special'];
     s.ui.shopTab = (tabOk.indexOf(raw.ui.shopTab) >= 0) ? raw.ui.shopTab : 'energy';
     s.ui.shopQty = clampInt(numOr(raw.ui.shopQty, 0), 0, SHOP_BATCH_LIMIT);
+    for (var ratioTab of Object.keys(s.ui.shopRatios)){
+      var savedRatio = raw.ui.shopRatios && raw.ui.shopRatios[ratioTab];
+      if (!Array.isArray(savedRatio)) continue;
+      s.ui.shopRatios[ratioTab] = s.ui.shopRatios[ratioTab].map(function(fallback, index){
+        return clampInt(numOr(savedRatio[index], fallback), 0, 999);
+      });
+    }
     s.ui.shopSyncAdv = (raw.ui.shopSyncAdv === true);
     s.ui.shopSyncAtkDef = (raw.ui.shopSyncAtkDef === true);
     s.ui.selloutHideOwned = (raw.ui.selloutHideOwned === true);   // 老档没有这个字段 → false

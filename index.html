@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#121114" />
 <title>幻想乡 NGU · 灵力修行</title>
 <!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
-  <link rel="stylesheet" href="css/base.css?v=0.20.18">
-  <link rel="stylesheet" href="css/panels.css?v=0.20.18">
-  <link rel="stylesheet" href="css/mobile.css?v=0.20.18">
+  <link rel="stylesheet" href="css/base.css?v=0.20.19">
+  <link rel="stylesheet" href="css/panels.css?v=0.20.19">
+  <link rel="stylesheet" href="css/mobile.css?v=0.20.19">
 </head>
 <body>
 <div class="app">
@@ -120,7 +120,7 @@
         <button class="btn btn-info-gear" id="btn-open-info-gear" title="游戏信息 → 设置与存档">⚙</button>
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
-      <div class="ver">v0.20.18 · 幻想乡 NGU</div>
+      <div class="ver">v0.20.19 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -675,6 +675,21 @@
           <span class="hint" id="shop-sync-hint"></span>
         </div>
 
+        <section class="shop-ratio-buy" id="shop-ratio-buy" aria-label="一键按比例购买三项" hidden>
+          <strong>一键按比例购买三项</strong>
+          <span class="small">按 EXP 分配，填 0 跳过，零头保留。独立于单项购买倍率。</span>
+          <div class="shop-ratio-weights">
+            <label>上限 <input type="number" inputmode="numeric" min="0" max="999" step="1" data-ratio-weight="0"></label>
+            <label>效率 <input type="number" inputmode="numeric" min="0" max="999" step="1" data-ratio-weight="1"></label>
+            <label>恢复 <input type="number" inputmode="numeric" min="0" max="999" step="1" data-ratio-weight="2"></label>
+          </div>
+          <div class="shop-ratio-actions">
+            <button type="button" class="btn btn-mini" data-ratio-buy="25">投入 25% EXP</button>
+            <button type="button" class="btn btn-mini" data-ratio-buy="50">投入 50% EXP</button>
+            <button type="button" class="btn btn-mini" data-ratio-buy="100">投入全部 EXP</button>
+          </div>
+          <div class="small" id="shop-ratio-preview"></div>
+        </section>
         <div class="shop-grid" id="shop-grid"></div>
       </section>
 
@@ -884,7 +899,7 @@
 
                 <div class="card">
                   <h2 class="card-title">游戏信息</h2>
-                  <div class="kv"><span>版本</span><b>v0.20.18 NGU 数值优化</b></div>
+                  <div class="kv"><span>版本</span><b>v0.20.19 EXP 比例购买</b></div>
                   <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
                   <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
                   <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
@@ -1221,18 +1236,18 @@
 </div>
 
 <!-- 静态配置数据（挂载到 window.GAME_DATA） -->
-  <script src="data/core.js?v=0.20.18"></script>
-  <script src="data/stages.js?v=0.20.18"></script>
-  <script src="data/adventure.js?v=0.20.18"></script>
-  <script src="data/systems.js?v=0.20.18"></script>
+  <script src="data/core.js?v=0.20.19"></script>
+  <script src="data/stages.js?v=0.20.19"></script>
+  <script src="data/adventure.js?v=0.20.19"></script>
+  <script src="data/systems.js?v=0.20.19"></script>
 
   <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
-  <script src="js/state.js?v=0.20.18"></script>
-  <script src="js/formulas.js?v=0.20.18"></script>
-  <script src="js/training.js?v=0.20.18"></script>
-  <script src="js/adventure.js?v=0.20.18"></script>
-  <script src="js/systems.js?v=0.20.18"></script>
-  <script src="js/info_shop.js?v=0.20.18"></script>
-  <script src="js/main.js?v=0.20.18"></script>
+  <script src="js/state.js?v=0.20.19"></script>
+  <script src="js/formulas.js?v=0.20.19"></script>
+  <script src="js/training.js?v=0.20.19"></script>
+  <script src="js/adventure.js?v=0.20.19"></script>
+  <script src="js/systems.js?v=0.20.19"></script>
+  <script src="js/info_shop.js?v=0.20.19"></script>
+  <script src="js/main.js?v=0.20.19"></script>
 </body>
 </html>

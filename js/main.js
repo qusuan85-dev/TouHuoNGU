@@ -1403,6 +1403,7 @@ function downloadSaveFile(str){
 }
 
 function bindEvents(){
+  bindShopRatio();
 
   /* —— NGU 标签切换 —— */
   var nguTabs = document.querySelectorAll('.ngu-tab');
