@@ -1931,8 +1931,71 @@ function boostFull(item){
   return itemBoostP(item) >= cap.power && itemBoostT(item) >= cap.toughness;
 }
 
+/**
+ * v0.20.13：把整堆灵石一次灌进一件装备，直到该方向满上限。
+ * 只扣「刚好用得掉」的颗数，多余的留在原格；已满上限时一颗都不扣。
+ * 返回 { used, gain, full, miss, left, capped }；不能注入（不是装备 / 空堆）返回 null。
+ */
+function injectStoneBulk(item, stone){
+  if (!item || isStone(item) || !stone) return null;
+  if (!ITEM_MAP[item.id]) return null;
+  var left = stoneCount(stone);
+  if (left < 1) return null;
+
+  var cap = boostCapOf(item);
+  var isT = (stone.type === 'tough');
+  var capV = isT ? cap.toughness : cap.power;
+  var cur = isT ? itemBoostT(item) : itemBoostP(item);
+  var remaining = Math.max(0, capV - cur);
+
+  /* 已经满上限：拦截，不消耗任何一颗 */
+  if (remaining <= 0) return { used:0, gain:0, full:true, miss:0, left:left, capped:true };
+
+  var per = stoneValue(stone);
+  if (!(per > 0)) return null;
+
+  var need = Math.ceil(remaining / per);
+  var used = Math.min(left, need);
+  var gain = Math.min(remaining, used * per);
+  if (!(gain > 0)) return null;
+
+  if (isT) item.boostToughness = Math.min(capV, cur + gain);
+  else item.boostPower = Math.min(capV, cur + gain);
+  stone.count = left - used;
+
+  return {
+    used: used,
+    gain: gain,
+    full: (cur + gain) >= capV,
+    miss: remaining - gain,
+    left: stoneCount(stone),
+    capped: false
+  };
+}
+
+/** 批量注入的战报文案 */
+function injectStoneMsg(item, stone, res, where){
+  var isT = (stone.type === 'tough');
+  return '已向「' + itemLabel(item) + '」' + (where || '') + '注入 ' + res.used + ' 颗 ' + stoneLabel(stone) +
+         '（+' + res.gain + ' ' + (isT ? '韧性' : '力量') +
+         (res.full ? '，已达上限）' : ('，还差 ' + res.miss + ' 点）')) +
+         (res.left > 0 ? ('　剩 ' + res.left + ' 颗') : '');
+}
+
+/** 自动：把整堆灌进第一件还没满的已穿戴装备 */
+function autoInjectStoneBulk(stone){
+  var eq = gameState.inventory.equipped;
+  for (var slot in eq){
+    var it = eq[slot];
+    if (!it) continue;
+    var res = injectStoneBulk(it, stone);
+    if (res && !res.capped && res.used > 0) return { item: it, res: res };
+  }
+  return null;
+}
+
 /** 把一颗灵石注入装备；返回是否成功 */
-/** 注入 1 颗灵石；成功则 stone.count -= 1 */
+/** 注入 1 颗灵石；成功则 stone.count -= 1（掉落自动注入等旧调用仍在用） */
 function injectStone(item, stone){
   if (!item || isStone(item) || !stone) return false;
   var def = ITEM_MAP[item.id];
@@ -2084,18 +2147,23 @@ function injectSelectedStoneToSlot(slot){
   }
   if (!target){ toast(slotName + '还没有装备'); return; }
 
-  if (!injectStone(target, stone)){
-    toast('「' + itemLabel(target) + '」的' + (stone.type === 'tough' ? '韧性' : '力量') + '已经强化满了');
+  /* v0.20.13：整堆灌到这件装备该方向的上限 */
+  var bulk = injectStoneBulk(target, stone);
+  if (!bulk){
+    toast('「' + itemLabel(target) + '」无法注入「' + stoneLabel(stone) + '」');
+    return;
+  }
+  if (bulk.capped){
+    toast('「' + itemLabel(target) + '」的' + (stone.type === 'tough' ? '韧性' : '力量') + '已达强化上限，灵石没有消耗');
     return;
   }
 
-  var label = stoneLabel(stone);
-  var left = stoneCount(stone);
+  var left = bulk.left;
   if (left <= 0) inv.bag[inv.selected.key] = null;
   inv.selected = left > 0 ? { where:'bag', key:inv.selected.key } : null;
   invSigCache = '';
   hideTooltip();
-  toast('已把「' + label + '」注入' + slotName + (left > 0 ? ('（剩 ' + left + ' 颗）') : ''));
+  toast(injectStoneMsg(target, stone, bulk, '（' + slotName + '）'));
   updateUI();
 }
 
@@ -2105,18 +2173,18 @@ function injectSelectedStoneAuto(){
   var stone = currentSelectedStone();
   if (!stone){ toast('请先在背包里点选强化石'); return; }
 
-  if (!autoInjectStone(stone)){
+  var hit = autoInjectStoneBulk(stone);
+  if (!hit){
     toast('身上没有可强化的未满装备，可试试「一键注入灵石」顺延到背包');
     return;
   }
 
-  var label = stoneLabel(stone);
   var left = stoneCount(stone);
   if (left <= 0) inv.bag[inv.selected.key] = null;
   inv.selected = left > 0 ? { where:'bag', key:inv.selected.key } : null;
   invSigCache = '';
   hideTooltip();
-  toast('已把「' + label + '」注入已穿戴装备' + (left > 0 ? ('（剩 ' + left + ' 颗）') : ''));
+  toast(injectStoneMsg(hit.item, stone, hit.res, '（已穿戴）'));
   updateUI();
 }
 
@@ -2617,16 +2685,18 @@ function handleItemDrop(src, dst){
       return true;
     }
 
-    /* ③ 装备（背包里或已穿戴）：消耗 1 颗注入绿字 */
-    var bp0 = itemBoostP(b), bt0 = itemBoostT(b);
-    if (!injectStone(b, a)){
-      toast('「' + itemLabel(b) + '」的' + (a.type === 'tough' ? '韧' : '力') + '强化已满，石头没有消耗');
+    /* ③ 装备（背包里或已穿戴）：v0.20.13 一次灌到该方向的上限，多余灵石留在原格 */
+    var bulk = injectStoneBulk(b, a);
+    if (!bulk){
+      toast('「' + itemLabel(b) + '」无法注入「' + stoneLabel(a) + '」');
       return false;
     }
-    var gain = a.type === 'tough' ? itemBoostT(b) - bt0 : itemBoostP(b) - bp0;
-    toast('已强化「' + itemLabel(b) + '」' + (dst.where === 'bag' ? '（背包）' : '（已穿戴）') +
-          ' +' + gain + ' ' + (a.type === 'tough' ? '韧' : '力'));
-    if (stoneCount(a) <= 0) inv.bag[src.key] = null;
+    if (bulk.capped){
+      toast('「' + itemLabel(b) + '」的' + (a.type === 'tough' ? '韧性' : '力量') + '已达强化上限，灵石没有消耗');
+      return false;
+    }
+    toast(injectStoneMsg(b, a, bulk, dst.where === 'bag' ? '（背包）' : '（已穿戴）'));
+    if (bulk.left <= 0) inv.bag[src.key] = null;
     inv.selected = null;
     return true;
   }
@@ -2868,10 +2938,11 @@ function onItemDblClick(ev){
 
   if (isStone(item)){
     if (pos.where === 'bag'){
-      if (autoInjectStone(item)){
-        /* 灵石是堆叠的：只消耗 1 颗，堆空了才清格子（之前会把整堆一起吞掉） */
+      /* v0.20.13：双击 = 整堆灌进第一件还没满的已穿戴装备 */
+      var hitBulk = autoInjectStoneBulk(item);
+      if (hitBulk){
         if (stoneCount(item) <= 0) gameState.inventory.bag[pos.key] = null;
-        toast('已注入「' + stoneLabel(item) + '」');
+        toast(injectStoneMsg(hitBulk.item, item, hitBulk.res, '（已穿戴）'));
       } else {
         toast('没有可强化的已穿戴装备');
       }

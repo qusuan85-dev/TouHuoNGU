@@ -1549,9 +1549,10 @@ function tipStone(st){
   h += tipLine('灵石共鸣加成', '+' + nguMagicEffects().boostPct.toFixed(1) + '%');
   h += tipLine('实际强化值', '+' + stoneValue(st));
   h += tipLine('强化方向', st.type === 'tough' ? '韧性' : '力量');
-  h += tipLine('持有数量', '×' + stoneCount(st) + ' 颗（每次注入消耗 1 颗）');
+  h += tipLine('持有数量', '×' + stoneCount(st) + ' 颗（拖到装备上一次灌至上限，多余自动保留）');
   if (tierDef.desc) h += tipNote(tierDef.desc);
-  h += tipNote('拖到任意装备上注入；上限为该装备当前属性值，灌满即翻倍。');
+  h += tipNote('拖到任意装备上一次灌到该方向的上限，只扣刚好用得掉的颗数；装备已满上限时一颗都不会扣。');
+  h += tipNote('可强化上限 = 该装备当前属性值，灌满即翻倍。');
   return h;
 }
 
