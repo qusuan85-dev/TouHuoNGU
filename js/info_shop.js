@@ -2753,7 +2753,7 @@ var INFO_PAGES = ['author', 'ach', 'stats', 'settings', 'guide', 'log', 'detail'
 
 var infoPage = 'author';
 
-var INFO_DETAIL_SRC = ['装备', '套装', 'NGU', '成就', '西行妖', '红雾', '挑战', '奇迹', '微调', '特殊', '寻宝队', '小神灵'];
+var INFO_DETAIL_SRC = ['装备', '套装', 'NGU', '成就', '西行妖', '红雾', '挑战', '奇迹', '微调', '特殊', '寻宝队', '小神灵', '付丧灵气'];
 
 var infoRefs = { detailRefs:[], quip:'' };
 

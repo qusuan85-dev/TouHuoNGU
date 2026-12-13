@@ -468,8 +468,26 @@ function buildTitanQuick(){
   });
 }
 
+/* v0.21.2：冒险页静态区块的变化签名（命中就跳过重算，血条/冷却另走实时路径） */
+var tqSigCache = '';
+var zdSigCache = '';
+
+/** 换档 / 重开后作废冒险页静态区块缓存（由 js/state.js 的 doImport 调用） */
+function resetAdvViewCaches(){ tqSigCache = ''; zdSigCache = ''; }
+
 function updateTitanQuick(){
   var a = gameState.adventure;
+
+  /* 签名：当前图(a.zone) / 解锁进度(bestStageEver) / 冷却秒数任一变化就整段重算
+     冷却项用 Math.floor —— 与 mmss() 的取整方向一致，否则倒计时文字会慢半拍 */
+  var tqSig = (a.zone | 0) + '|' + (gameState.incursion.bestStageEver | 0);
+  for (var si = 0; si < TITANS.length; si++){
+    var sc = titanState(TITANS[si]).cooldown;
+    tqSig += '|' + (sc > 0 ? Math.floor(sc) : 0);
+  }
+  if (tqSig === tqSigCache){ updateTitanBackBtn(); return; }
+  tqSigCache = tqSig;
+
   var lockedShown = false;
 
   for (var i = 0; i < TITANS.length; i++){
@@ -510,8 +528,14 @@ function updateTitanQuick(){
     setText(refs.name, name);
   }
 
+  updateTitanBackBtn();
+}
+
+/** v0.21.2：从 updateTitanQuick 末尾抽出的「返回刷宝地图」按钮更新（很便宜，签名命中时也照常跑） */
+function updateTitanBackBtn(){
   var back = E('btn-titan-back');
   if (back){
+    var a = gameState.adventure;
     var target = lastFarmZone();
     var here = a.zone;
     var usable = target > 0 && target !== here && zoneUnlocked(target);
@@ -566,6 +590,12 @@ function updateZoneDrawer(){
   }
   var btn = E('btn-zone-expand');
   if (btn) setText(btn, advZoneOpen ? '收起选图 ▲' : '展开选图 ▼');
+
+  /* v0.21.2：24 张卡的循环走签名缓存；抽屉开合 / 按钮文字上面已逐帧刷新 */
+  var zdSig = (advZoneOpen ? 1 : 0) + '|' + (a.zone | 0) + '|' +
+              (gameState.incursion.bestStageEver | 0) + '|' + collectionVer;
+  if (zdSig === zdSigCache) return;
+  zdSigCache = zdSig;
 
   for (var i = 0; i < ZD_REFS.length; i++){
     var r = ZD_REFS[i];
@@ -782,8 +812,8 @@ function zoneDropPool(z){
     for (i = 0; i < set.items.length; i++) pool.push(set.items[i]);
   }
 
-  /* 散件池：幻想乡奇物志(misc) + 永夜奇物志(misc2) 都按 zone 混入 */
-  var miscSets = ['misc', 'misc2', 'misc3', 'misc4', 'misc5', 'misc6'];
+  /* 散件池：misc ~ misc7 都按 zone 混入 */
+  var miscSets = ['misc', 'misc2', 'misc3', 'misc4', 'misc5', 'misc6', 'misc7'];
   for (var s = 0; s < miscSets.length; s++){
     var miscSet = EQUIP_SETS[miscSets[s]];
     if (!miscSet) continue;

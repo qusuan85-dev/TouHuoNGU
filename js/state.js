@@ -84,6 +84,8 @@ var TSUKU_REQ_GROW        = GAME_DATA.TSUKU_REQ_GROW;
 var TSUKU_REQ_LIN         = GAME_DATA.TSUKU_REQ_LIN;
 
 var TSUKU_MAX_STEPS       = GAME_DATA.TSUKU_MAX_STEPS;
+
+var TSUKU_PROG_MAX        = GAME_DATA.TSUKU_PROG_MAX;
 var MACGUFFIN_SLOT_BASE = GAME_DATA.MACGUFFIN_SLOT_BASE;
 var MACGUFFIN_SLOT_MAX  = GAME_DATA.MACGUFFIN_SLOT_MAX;
 var MACGUFFIN_SOLIDIFY_MIN_MINUTES = GAME_DATA.MACGUFFIN_SOLIDIFY_MIN_MINUTES;
@@ -1585,16 +1587,28 @@ function sanitize(raw){
   var tkSrc = (raw.tsuku && typeof raw.tsuku === 'object') ? raw.tsuku : {};
   var tkActive = (tkSrc.active && typeof tkSrc.active === 'object') ? tkSrc.active : {};
   var tkLv = (tkSrc.lv && typeof tkSrc.lv === 'object') ? tkSrc.lv : {};
+  /* v0.21.2：v0.21.0 的八卦炉 id 叫 furnace，之后改名 hakkero（js/formulas.js 一直按新名字取）。
+     旧档只有 furnace 时整条迁过去（temp / perm / prog / 激活标记），否则那些等级永久蒸发；
+     两个字段同时存在时以规范定义的 hakkero 为准，furnace 不再参与，避免重复计算。 */
+  var tkFurnaceMigrated = false;
+  if (tkLv.furnace && typeof tkLv.furnace === 'object' && !tkLv.hakkero){
+    tkLv.hakkero = tkLv.furnace;
+    tkFurnaceMigrated = true;
+  }
   for (var tki = 0; tki < TSUKU_DEFS.length; tki++){
     var tkid = TSUKU_DEFS[tki].id;
     var tkOne = (tkLv[tkid] && typeof tkLv[tkid] === 'object') ? tkLv[tkid] : {};
     s.tsuku.lv[tkid] = {
       temp: Math.max(0, Math.min(TSUKU_MAX_LV, numOr(tkOne.temp, 0))),
       perm: Math.max(0, Math.min(TSUKU_MAX_LV, numOr(tkOne.perm, 0))),
-      prog: Math.max(0, Math.min(TSUKU_MAX_LV, numOr(tkOne.prog, 0)))   // v0.21.1：单级进度池
+      prog: Math.max(0, Math.min(TSUKU_PROG_MAX, numOr(tkOne.prog, 0)))   // v0.21.1：单级进度池
     };
     if (tkActive[tkid] === true) s.tsuku.active[tkid] = true;
+    if (tkFurnaceMigrated && tkid === 'hakkero' && tkActive.furnace === true) s.tsuku.active[tkid] = true;
   }
+  /* v0.21.2：激活数不得超过当前槽位数。坏档 / 回退档可能带着超额的激活标记，
+     否则超出的灵气势必继续生长。按 TSUKU_DEFS 顺序保留前 N 条，其余停用。 */
+  if (typeof tsukuTrimActiveOn === 'function') tsukuTrimActiveOn(s);
 
   var chSrc = (raw.challenge && typeof raw.challenge === 'object') ? raw.challenge : {};
   s.challenge.active = null;                 // 读档不恢复挑战状态，避免卡死
@@ -1845,6 +1859,16 @@ function clampUsageFields(s){
     capNumField(s.money, 'multAlloc', FIELD_MAX);
     capNumField(s.money, 'speedProg', PROGRESS_MAX);
     capNumField(s.money, 'multProg', PROGRESS_MAX);
+  }
+  /* v0.21.2：付丧灵气的进度池单独用 TSUKU_PROG_MAX 收口（等级仍是 TSUKU_MAX_LV） */
+  if (s.tsuku && s.tsuku.lv){
+    for (k in s.tsuku.lv){
+      var tkRow = s.tsuku.lv[k];
+      if (!tkRow || typeof tkRow !== 'object') continue;
+      capNumField(tkRow, 'temp', TSUKU_MAX_LV);
+      capNumField(tkRow, 'perm', TSUKU_MAX_LV);
+      capNumField(tkRow, 'prog', TSUKU_PROG_MAX);
+    }
   }
 }
 
@@ -2423,6 +2447,8 @@ function doImport(){
   storyDirty = true;
   logDirty = true;
   advLogDirty = true;
+  /* v0.21.2：冒险页的「泰坦胶囊 / 地图抽屉」静态区块也有签名缓存，换档必须一起作废 */
+  if (typeof resetAdvViewCaches === 'function') resetAdvViewCaches();
   syncCheckboxes();
   renderSaveStamp();
   updateUI();

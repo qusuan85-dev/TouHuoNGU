@@ -291,9 +291,9 @@
   .ach-grid{ grid-template-columns:1fr; }
   .stat-grid{ grid-template-columns:1fr; }
   .mt-row{
-    grid-template-columns:68px repeat(12, minmax(0,1fr)) 44px;
+    grid-template-columns:68px repeat(13, minmax(0,1fr)) 44px;
     font-size:9px;
-    min-width:515px;
+    min-width:700px;   /* v0.21.2：13 列，窄屏靠 .mult-table 横向滚动 */
   }
   .ach-tab{ min-height:34px; }
   .mult-table{ overflow-x:auto; }

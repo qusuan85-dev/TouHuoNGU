@@ -2561,18 +2561,54 @@ function tsukuUnlocked(){ return gameState.incursion.bestStageEver >= TSUKU_UNLO
  *   第 3 / 6 槽：八云紫的圈钱小店 tsuku_slot_a（4,500 AP）/ tsuku_slot_b（12,000 AP）
  *   第 5 槽  ：守矢奇迹 wish_tsuku_slot（高阶奇迹，奇迹定义上架后自动生效）
  *   tsukuSlot（v0.21.0 的旧商品）继续算，避免老存档买了槽却掉回 1 槽。
+ *
+ * v0.21.2：拆出 tsukuSlotsOn(st)——清洗阶段 gameState 还没换上新对象，
+ * 只能拿「正在清洗的那个 state」来算槽位（读档裁剪超额激活用）。
  */
-function tsukuSlots(){
-  if (!tsukuUnlocked()) return 0;
+function tsukuSlotsOn(st){
+  st = st || gameState;
+  if (!st || !st.incursion) return 0;
+  if (numOr(st.incursion.bestStageEver, 0) < TSUKU_UNLOCK_STAGE) return 0;
+
   var n = TSUKU_SLOT_BASE;
-  if (typeof shopLevel === 'function'){
-    n += shopLevel('tsukuSlot2') + shopLevel('tsukuSlot4') + shopLevel('tsukuSlot');
+  var pur = (st.expShop && st.expShop.purchased) ? st.expShop.purchased : {};
+  var shopIds = ['tsukuSlot2', 'tsukuSlot4', 'tsukuSlot'];
+  for (var i = 0; i < shopIds.length; i++){
+    var v = Math.max(0, Math.floor(numOr(pur[shopIds[i]], 0)));
+    var cap = (typeof shopLvCapOf === 'function') ? shopLvCapOf(shopIds[i]) : 0;
+    n += (cap > 0) ? Math.min(v, cap) : v;
   }
-  if (typeof selloutBought === 'function'){
-    n += selloutBought('tsuku_slot_a') + selloutBought('tsuku_slot_b');
+  var bought = (st.sellout && st.sellout.bought) ? st.sellout.bought : {};
+  n += Math.max(0, Math.floor(numOr(bought.tsuku_slot_a, 0)));
+  n += Math.max(0, Math.floor(numOr(bought.tsuku_slot_b, 0)));
+  var wl = (st.wish && st.wish.lv) ? st.wish.lv : {};
+  n += Math.max(0, Math.floor(numOr(wl.wish_tsuku_slot, 0)));
+
+  if (!isFinite(n) || n < 0) n = 0;
+  return Math.min(TSUKU_SLOT_MAX, n);
+}
+
+function tsukuSlots(){
+  return tsukuSlotsOn(gameState);
+}
+
+/**
+ * 按槽位数裁掉超额激活项（读档 / 导入时由 js/state.js 的 sanitize 调用）。
+ * 顺序固定按 TSUKU_DEFS：保留前 N 条，其余 delete。返回被停用的条数。
+ */
+function tsukuTrimActiveOn(st){
+  st = st || gameState;
+  if (!st || !st.tsuku || !st.tsuku.active || typeof st.tsuku.active !== 'object') return 0;
+  var allowed = tsukuSlotsOn(st);
+  var kept = 0, dropped = 0;
+  for (var i = 0; i < TSUKU_DEFS.length; i++){
+    var id = TSUKU_DEFS[i].id;
+    if (st.tsuku.active[id] !== true) continue;
+    if (kept < allowed){ kept++; continue; }
+    delete st.tsuku.active[id];
+    dropped++;
   }
-  if (typeof wishLv === 'function') n += wishLv('wish_tsuku_slot');
-  return Math.max(0, Math.min(TSUKU_SLOT_MAX, n));
+  return dropped;
 }
 
 function tsukuDef(id){
@@ -2597,7 +2633,7 @@ function tsukuLv(id){
   if (!isFinite(st.prog) || st.prog < 0) st.prog = 0;
   if (st.temp > TSUKU_MAX_LV) st.temp = TSUKU_MAX_LV;
   if (st.perm > TSUKU_MAX_LV) st.perm = TSUKU_MAX_LV;
-  if (st.prog > TSUKU_MAX_LV) st.prog = TSUKU_MAX_LV;   // 清洗口径：夹到 [0, TSUKU_MAX_LV]
+  if (st.prog > TSUKU_PROG_MAX) st.prog = TSUKU_PROG_MAX;   // v0.21.2：进度池独立护栏
   return st;
 }
 
@@ -2638,11 +2674,14 @@ function tsukuRunMinutes(){
   return isFinite(m) ? m : 0;
 }
 
-/** 升一级所需进度：req(tempLv) = 120 × 1.015^tempLv × (1 + tempLv × 0.08) */
+/** 升一级所需进度：req(tempLv) = 120 × 1.015^tempLv × (1 + tempLv × 0.08)
+ *  指数曲线在 lv 约 47000 处会让 Math.pow 溢出成 Infinity：此时收口到 TSUKU_PROG_MAX
+ *  （与进度池同一个常数），进度照常攒、但不再升级，避免出现「req 回落成 120 → 每 tick 白送一级」。 */
 function tsukuReq(tempLv){
   var lv = Math.max(0, tempLv || 0);
   var need = TSUKU_REQ_BASE * Math.pow(TSUKU_REQ_GROW, lv) * (1 + lv * TSUKU_REQ_LIN);
-  return (isFinite(need) && need > 0) ? need : TSUKU_REQ_BASE;
+  if (!isFinite(need) || need <= 0) return TSUKU_PROG_MAX;
+  return need;
 }
 
 /** beardSpeedMult = 1 + 装备 / 套装的 tsukuSpeedPct / 100 */
@@ -2700,10 +2739,12 @@ function stepTsuku(dt){
     if (!(gain > 0)) continue;
     var st = tsukuLv(def.id);
     var next = st.prog + gain * dt;
-    st.prog = (isFinite(next) && next < TSUKU_MAX_LV) ? next : TSUKU_MAX_LV;
+    st.prog = (isFinite(next) && next < TSUKU_PROG_MAX) ? next : TSUKU_PROG_MAX;
     var steps = 0;
     while (st.temp < TSUKU_MAX_LV){
       var need = tsukuReq(st.temp);
+      /* 需求已溢出（lv 约 47000，实际不可达）：停在这一级继续攒进度，不再刷等级 */
+      if (!(need > 0) || need >= TSUKU_PROG_MAX) break;
       if (!(st.prog >= need)) break;
       st.prog -= need;
       st.temp += 1;
@@ -2746,10 +2787,15 @@ function tsukuPermSum(){
   return n;
 }
 
-/** 入库比例：基础 10%，misc7 毕业套 +5 个百分点，装备词条再加 */
+/**
+ * 入库比例：基础 10%，misc7 毕业套 +5 个百分点，装备词条再加。
+ * v0.21.2：无装挑战（gearDisabled）下装备词条已被 equipBonus() 清零，
+ * misc7 的永久奖励按同一口径屏蔽——否则会出现「攻防红利被禁、入库红利照吃」的双标。
+ */
 function tsukuBankRate(){
   var rate = TSUKU_BANK_RATE;
-  if (gameState.setBonus && gameState.setBonus.misc7) rate += TSUKU_BANK_RATE_BONUS;
+  var cb = challengeBonus();
+  if (gameState.setBonus && gameState.setBonus.misc7 && !cb.gearDisabled) rate += TSUKU_BANK_RATE_BONUS;
   rate += (equipBonus().tsukuBankPct || 0) / 100;
   if (!isFinite(rate) || rate < 0) rate = 0;
   return Math.min(0.5, rate);

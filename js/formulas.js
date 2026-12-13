@@ -448,7 +448,10 @@ function adventureDropModifiers(eq, ngu){
   var mac = macMul('rainbow');   // 小神灵：虹欲（掉率，乘算）
   var perk = selloutDropMul();
   var loot = shopLootRateMul();  // 经验商店：普通装备寻宝专精（+5% / 级）
-  var factor = (1 + ngu.luckPct / 100) * (1 + (eq.dropPct + set) / 100) * perk * mac * loot;
+  /* v0.21.2：付丧灵气 · 万宝槌余韵直接并进真实掉率。
+     以前它只乘在 dropTotalMul()（界面显示）和泰坦掉率上，普通地图的实际掉率并不吃，
+     于是「数值明细 / 冒险页」显示的总倍率比真正结算的高一点点——加成只写在屏幕上。 */
+  var factor = (1 + ngu.luckPct / 100) * (1 + (eq.dropPct + set) / 100) * perk * mac * loot * tsukuMul('mallet');
   var points = achievement + sakura + blood + digger;   // 这些来源按「百分点」折算成倍率
   /* 纯乘算：实际掉率 = 基础掉率 × factor × (1 + points/100)，最高 100% */
   var total = factor * (1 + points / 100);
@@ -457,11 +460,10 @@ function adventureDropModifiers(eq, ngu){
            perk: perk, loot: loot, factor: factor, points: points, total: total };
 }
 
-/** 掉落总倍率（已含加点折算）：界面显示用 */
+/** 掉落总倍率（已含加点折算）：界面显示用。
+ *  v0.21.2：万宝槌余韵已并入 adventureDropModifiers()，这里不再重复乘，保持「显示 = 实际」。 */
 function dropTotalMul(){
-  var d = adventureDropModifiers();
-  /* v0.21.0：付丧灵气 · 万宝槌余韵 */
-  return d.total * tsukuMul('mallet');
+  return adventureDropModifiers().total;
 }
 
 /** 某张图的实际装备掉率（0~1，已封顶） */
@@ -1069,10 +1071,16 @@ function multRows(totals){
     parts[11] = mac || 0;
     return { label: label, parts: parts, factor: factor, note: note || '', points: points };
   }
-  var combatSet = pct((sb.misc4 ? 2.5 : 1) * misc5Mul(2.5));
+  /* misc4 ×2.5 / misc6 ×3.0 / misc7 ×3.5 / misc5 ×2.5：与 getTotals 的 coreMul 同口径，
+     无装挑战(gearDisabled)下一并屏蔽，否则明细会比最终倍率虚高 */
+  var atkSetMul = (sb.misc4 && !cb.gearDisabled ? 2.5 : 1) *
+                  (sb.misc6 && !cb.gearDisabled ? 3.0 : 1) *
+                  (sb.misc7 && !cb.gearDisabled ? 3.5 : 1) *
+                  misc5Mul(2.5);
+  var combatSet = pct(atkSetMul);
   var nguParts = cb.nguDisabled ? [] : [eq.nguSpeedPct, setNgu, 0, 0, 0, perkNgu, cb.nguSpeedPct, wNguPct, hNguPct];
 
-  return [
+  var LIST = [
     row('主线攻击',
       [eq.mainAtkPct, combatSet, ngu.atkPct, 0, 0, 0, cb.mainAtkPct, wAtkPct, hAtkPct, wealthAtkPct()],
       totals.atkMul, '基础修行攻击 × Number × 该倍率', pct(diggerStatsMul()), undefined, pct(macMul('red'))),
@@ -1117,7 +1125,7 @@ function multRows(totals){
     row('冒险力量 / 韧性',
       [0, advSetPct, ngu.advPct, 0, 0, 0, 0, wAdvPct, hAdvPct],
       (1 + (ngu.advPct || 0) / 100) * (sb.ice ? 1.2 : 1) * (sb.youmu ? 1.25 : 1) *
-        wishAdvMul() * hackMul('h_adv') * diggerAdvMul(),
+        wishAdvMul() * hackMul('h_adv') * diggerAdvMul() * tsukuMul('broom'),   /* 付丧灵气：扫帚之魂（同 adventureStats） */
       '冰之妖精与幽幽子套装分别相乘', pct(diggerAdvMul()), undefined, pct(macMul('white'))),
 
     row('冒险生命回复',
@@ -1132,8 +1140,8 @@ function multRows(totals){
 
     row('赛钱产出',
       [eq.moneyPct, pct(misc5Mul(3)), 0, 0, 0, 0, 0, 0, hMoneyPct],
-      equipMoneyMul() * hackMul('h_money') * misc5Mul(3),
-      '永夜蓬莱藏品的 +50% 已计入装备列；怀表流速与倍率另算', undefined, undefined, pct(macMul('gold'))),
+      equipMoneyMul() * hackMul('h_money') * misc5Mul(3) * tsukuMul('hakkero'),
+      '永夜蓬莱藏品的 +50% 已计入装备列；怀表流速与倍率另算，商店「赛钱增产」另算', undefined, undefined, pct(macMul('gold'))),
 
     row('信仰效率',
       [eq.faithPowerPct, 0, 0, 0, 0, 0, 0, wFaithPct, 0],
@@ -1164,6 +1172,26 @@ function multRows(totals){
     row('寻宝队效率', [eq.diggerPct, pct(misc5Mul(1.5))],
       diggerStrengthMul(), '运行等级 × 本倍率为有效运行等级', undefined, undefined, pct(macMul('gold'))),
   ];
+
+  /* v0.21.2：第 13 列「付丧灵气」——只列真正参与该行公式的乘区。
+     NGU 速度在 nguDisabled 挑战下整条为 1，此时付丧茶杯也不生效，记 0。 */
+  var tkTeacup = cb.nguDisabled ? 0 : pct(tsukuMul('teacup'));
+  var tkHakkero = pct(tsukuMul('hakkero'));
+  var tkByLabel = {
+    '主线攻击': pct(tsukuMul('gohei')),
+    '主线防御': pct(tsukuMul('gohei')),
+    '灵力 NGU 速度': tkTeacup,
+    '魔力 NGU 速度': tkTeacup,
+    '冒险力量 / 韧性': pct(tsukuMul('broom')),
+    '赛钱产出': tkHakkero,
+    '寻宝队效率': tkHakkero,
+    '冒险掉率': pct(tsukuMul('mallet'))
+  };
+  for (var li = 0; li < LIST.length; li++){
+    var tkv = tkByLabel[LIST[li].label];
+    LIST[li].parts[12] = (typeof tkv === 'number' && isFinite(tkv)) ? tkv : 0;
+  }
+  return LIST;
 }
 
 /* =========================================================

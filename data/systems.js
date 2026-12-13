@@ -192,6 +192,12 @@
   var TSUKU_EFF_POW = 0.65;            // 生效倍率幂次
   var TSUKU_MAX_LV = 1e15;             // 等级护栏
   var TSUKU_MAX_STEPS = 10000;         // 单 tick 最多升几级（防大步长卡死）
+  /* v0.21.2：进度池的独立护栏。原来 prog 与等级共用 TSUKU_MAX_LV，而下一级需求是
+     120 × 1.015^lv ×(1+0.08lv) 的指数曲线：lv 约 2400 之后 req 就超过 1e15，
+     进度永远攒不满一级，面板上的进度条会死在同一格。现在进度单独放到 1e300，
+     并在需求溢出 double（lv 约 47000，实际不可达）时把 req 收口到同一常量：
+     到达该点只继续攒进度、不再升级，明确「最高等级行为」。 */
+  var TSUKU_PROG_MAX = 1e300;          // 进度池护栏（同时也是 req 的溢出收口值）
   var TSUKU_REF_TOTAL = 1e23;          // 标定基准总规模（公式不再除它，只做注释 / 自检引用）
   var TSUKU_GROW_POW = TSUKU_CAP_POW;      // 旧名兼容（js/state.js 里有同名别名）
   var TSUKU_BASE_RATE = TSUKU_BASE_SPEED;  // 旧名兼容（同上）
@@ -199,7 +205,8 @@
   /* 六条灵气的 id / 驱动资源 / 系数 k 严格照新稿表格：
      gohei 0.08、broom 0.06、teacup 0.04（灵力驱动）；grimoire 0.12、hakkero 0.05、mallet 0.025（魔力驱动）。
      八卦炉的 id 由旧名 furnace 改成 hakkero —— js/formulas.js 早就在调 tsukuMul('hakkero')，
-     旧 id 会让那两个乘区一直是哑的；旧存档里的 furnace 由 js/state.js 清洗时丢掉（temp / perm 归零，不迁移）。 */
+     旧 id 会让那两个乘区一直是哑的；旧存档里的 furnace 由 js/state.js 清洗时整条迁到 hakkero
+     （temp / perm / prog / 激活标记一起搬，两个字段同时存在时以 hakkero 为准，不叠加）。 */
   var TSUKU_DEFS = [
     { id:'gohei',    name:'御币之魂',   src:'energy', k:0.080, tag:'攻防',
       desc:'那柄被你拿去敲了十年毛玉的博丽御币。它终于想通了：与其造反，不如帮你涨点攻击防御。' },
@@ -328,6 +335,7 @@
   window.GAME_DATA.TSUKU_EFF_POW = TSUKU_EFF_POW;
   window.GAME_DATA.TSUKU_MAX_LV = TSUKU_MAX_LV;
   window.GAME_DATA.TSUKU_MAX_STEPS = TSUKU_MAX_STEPS;
+  window.GAME_DATA.TSUKU_PROG_MAX = TSUKU_PROG_MAX;
   window.GAME_DATA.MACGUFFIN_DEFS = MACGUFFIN_DEFS;
   window.GAME_DATA.MACGUFFIN_SLOT_BASE = MACGUFFIN_SLOT_BASE;
   window.GAME_DATA.MACGUFFIN_SLOT_MAX = MACGUFFIN_SLOT_MAX;

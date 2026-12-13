@@ -567,13 +567,13 @@
 
 .mt-row{
   display:grid;
-  grid-template-columns:92px repeat(12, minmax(0,1fr)) 54px;
+  grid-template-columns:92px repeat(13, minmax(0,1fr)) 54px;
   gap:2px;
   align-items:baseline;
   font-size:10.5px;
   padding:3px 0;
   border-bottom:1px dotted #B0B0B0;
-  min-width:650px;
+  min-width:800px;   /* v0.21.2：13 列后 650 会挤到数字折行，留够「+2525.00%」的宽度 */
 }
 
 .mt-row:last-child{ border-bottom:0; }
