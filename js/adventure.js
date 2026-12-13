@@ -12,10 +12,11 @@ function bagSize(){
   return Math.max(BAG_MIN, Math.min(bagSizeCap(), Math.floor(n)));
 }
 
-/** 当前饰品槽数（1 ~ 3） */
+/** 当前饰品槽数（1 ~ 4）。v0.21.3：委托板 QP 商店「额外饰品装备槽」再 +1，硬顶从 3 提到 4 */
 function trinketSlotCount(){
   var n = (gameState && gameState.inventory) ? gameState.inventory.trinketSlots : 1;
   if (typeof n !== 'number' || !isFinite(n)) n = 1;
+  if (typeof qpTrinketSlotUnlocked === 'function' && qpTrinketSlotUnlocked()) n += 1;
   return Math.max(1, Math.min(TRINKET_MAX, Math.floor(n)));
 }
 
@@ -34,9 +35,9 @@ function trinketSlotIds(){
   return trinketIdsFor(trinketSlotCount());
 }
 
-/** 槽位 id → 基础部位（trinket2 / trinket3 都算饰品） */
+/** 槽位 id → 基础部位（trinket / trinket2~4 都算饰品） */
 function slotBase(id){
-  return (id === 'trinket' || id === 'trinket2' || id === 'trinket3') ? 'trinket' : id;
+  return (id === 'trinket' || (typeof id === 'string' && id.indexOf('trinket') === 0)) ? 'trinket' : id;
 }
 
 /** 按已解锁饰品槽数生成的装备槽定义 */
@@ -98,13 +99,14 @@ function equipBonus(){
       nguSpeedPct:0, expPct:0, bloodPct:0,
       hpRegenPct:0, sakuraSeedPct:0, moneyPct:0, watchPct:0,
       faithCapPct:0, faithPowerPct:0, faithBarsPct:0, wishPct:0, hackPct:0,
-      tsukuSpeedPct:0, tsukuBankPct:0, macGrowPct:0, allCapPct:0
+      tsukuSpeedPct:0, tsukuBankPct:0, macGrowPct:0, allCapPct:0, qpPct:0, questDropPct:0, advPowerPct:0, advToughPct:0, hpMaxPct:0
     };
   }
   var out = {
     power:0, toughness:0,
     mainAtkPct:0, mainDefPct:0,
-    tsukuSpeedPct:0, tsukuBankPct:0, macGrowPct:0, allCapPct:0,   // v0.21.0 付丧灵气相关词条
+    tsukuSpeedPct:0, tsukuBankPct:0, macGrowPct:0, allCapPct:0,
+    qpPct:0, questDropPct:0, advPowerPct:0, advToughPct:0, hpMaxPct:0,
     capPct:0, powerPct:0, barsPct:0,
     magicCapPct:0, magicPowerPct:0,
     bossAtkPct:0, bossDefPct:0, dropPct:0, diggerPct:0, macPct:0,
@@ -126,6 +128,11 @@ function equipBonus(){
 
     var g = def.gb || {};
     var k = 1 + lv * 0.01;   // 词条 = 基础值 × (1 + 等级 × 1%)，Lv.0 也保证为正
+    out.qpPct += (g.qpPct || 0) * k;
+    out.questDropPct += (g.questDropPct || 0) * k;
+    out.advPowerPct += (g.advPowerPct || 0) * k;
+    out.advToughPct += (g.advToughPct || 0) * k;
+    out.hpMaxPct += (g.hpMaxPct || 0) * k;
     out.mainAtkPct    += (g.mainAtkPct || 0) * k;
     out.mainDefPct    += (g.mainDefPct || 0) * k;
     out.capPct        += (g.capPct || 0) * k;
@@ -237,6 +244,16 @@ function equipBonus(){
     out.allCapPct += 40;
   }
 
+  if (gameState.setBonus.misc8){                         // 绀珠传收集套装：纯粹无瑕的绀珠神力
+    /* 分工（避免和别的乘区叠成平方）：
+       全攻防 ×4.0   → getTotals 的 coreMul（misc8Mul(4)，含无装挑战屏蔽）+ adventureStats()；
+       小神灵成长 ×1.6 → macGrowRate 里的 misc8Mul(1.6)；
+       QP 获取 +35%  → 这里（qpGainMul() 只读 equipBonus().qpPct，见 js/formulas.js:631） */
+    out.qpPct += 35;
+    out.tsukuSpeedPct += 60;   // 付丧成长 ×1.6
+    out.allCapPct += 50;       // 全资源上限 +50%（末尾折进 capPct / magicCapPct / faithCapPct）
+  }
+
   /* v0.21.0：全资源上限（灵力 / 魔力 / 信仰上限同时 +%） */
   var tkAllCap = out.allCapPct || 0;
   if (tkAllCap > 0){
@@ -275,13 +292,13 @@ function adventureStats(){
   var dgMul = diggerAdvMul() * macMul('white');   // 寻宝队冒险锚 × 小神灵白欲
   /* v0.21.0：付丧灵气 · 扫帚之魂（冒险力量 / 韧性） */
   var tkAdv = (typeof tsukuMul === 'function') ? tsukuMul('broom') : 1;
-  var power = Math.floor((b.power + eq.power) * m * nguMul * wMul * dgMul * tkAdv);
-  var tough = Math.floor((b.toughness + eq.toughness) * m * nguMul * wMul * dgMul * tkAdv);
+  var power = Math.floor((b.power + eq.power) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * (1 + eq.advPowerPct / 100));
+  var tough = Math.floor((b.toughness + eq.toughness) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * (1 + eq.advToughPct / 100));
 
   return {
     power: power,
     toughness: tough,
-    maxHp: Math.floor(b.maxHp * m) + Math.floor(tough * 5),
+    maxHp: Math.floor((b.maxHp * m + tough * 5) * (1 + eq.hpMaxPct / 100)),
     /* v0.20.5：经验商店「冒险基础生命恢复」直接加在基础恢复层 */
     regen: ((b.regen * m) + shopAdvRegenFlat() + Number((tough * 0.15).toFixed(1))) *
            (1 + (eq.hpRegenPct || 0) / 100)
@@ -292,7 +309,7 @@ function adventureStats(){
 function energyCapEff(){
   var cb = challengeBonus();
   if (cb.cirnoLock) return 99;   // ⑨⑨！挑战锁死优先于一切加成
-  return gameState.energy.cap * (1 + (equipBonus().capPct + cb.capPct) / 100) * macMul('blue');
+  return gameState.energy.cap * (1 + (equipBonus().capPct + cb.capPct) / 100) * macMul('blue') * qpCapMul();
 }
 
 function energyPowerEff(){
@@ -308,7 +325,7 @@ function energyBarsEff(){
 function magicCapEff(){
   var cb = challengeBonus();
   if (cb.cirnoLock) return 99;   // ⑨⑨！
-  return gameState.magic.cap * (1 + (equipBonus().magicCapPct + cb.magicCapPct) / 100) * macMul('green');
+  return gameState.magic.cap * (1 + (equipBonus().magicCapPct + cb.magicCapPct) / 100) * macMul('green') * qpCapMul();
 }
 
 function magicPowerEff(){
@@ -399,7 +416,7 @@ function switchZone(dir){
    ========================================================= */
 var TITAN_SHORT = {
   marisa:'1号·魔理沙', yuyuko:'2号·幽幽子', eternity:'3号·辉夜/妹红',
-  suwako:'4号·诹访子', koishi:'5号·恋恋', nue:'6号·鵺', mamizou:'7号·猯藏'
+  suwako:'4号·诹访子', koishi:'5号·恋恋', nue:'6号·鵺', mamizou:'7号·猯藏', raiko:'8号·雷鼓', hecatia:'9号·赫卡提亚'
 };
 
 var advZoneOpen = false;   // 抽屉展开态（只在内存里，不进存档）
@@ -591,7 +608,7 @@ function updateZoneDrawer(){
   var btn = E('btn-zone-expand');
   if (btn) setText(btn, advZoneOpen ? '收起选图 ▲' : '展开选图 ▼');
 
-  /* v0.21.2：24 张卡的循环走签名缓存；抽屉开合 / 按钮文字上面已逐帧刷新 */
+  /* v0.21.2：27 张卡的循环走签名缓存；抽屉开合 / 按钮文字上面已逐帧刷新 */
   var zdSig = (advZoneOpen ? 1 : 0) + '|' + (a.zone | 0) + '|' +
               (gameState.incursion.bestStageEver | 0) + '|' + collectionVer;
   if (zdSig === zdSigCache) return;
@@ -813,7 +830,7 @@ function zoneDropPool(z){
   }
 
   /* 散件池：misc ~ misc7 都按 zone 混入 */
-  var miscSets = ['misc', 'misc2', 'misc3', 'misc4', 'misc5', 'misc6', 'misc7'];
+  var miscSets = ['misc', 'misc2', 'misc3', 'misc4', 'misc5', 'misc6', 'misc7', 'misc8'];
   for (var s = 0; s < miscSets.length; s++){
     var miscSet = EQUIP_SETS[miscSets[s]];
     if (!miscSet) continue;
@@ -842,6 +859,8 @@ function onMonsterKilled(){
     a.respawn = 0;
     return;
   }
+
+  questMonsterKilled(z.id);
 
   /* 区域头目（每图最后一只）判定：装备掉落享受 1.5 倍基础掉率 */
   var isBossMob = z.monsters.length > 0 && z.monsters[z.monsters.length - 1] === m.name;
@@ -878,10 +897,16 @@ function onMonsterKilled(){
     }
   }
 
-  /* 小概率 EXP：普通小怪 3%，区域头目（每图第 4 只）15% */
+  /* 小概率 EXP：普通小怪 3%，区域头目（每图第 4 只）15%
+     v0.21.3：档位表原来只排到 14 号图，15 号之后的图（含新的 22~27）永远吃不到幸运 EXP，
+     这里按原有阶梯（约每图 ×1.55 / ×1.6）补齐到 27 号图。 */
   var expTable = isBossMob
-    ? { 1:1, 2:3, 3:6, 5:15, 7:30, 8:50, 10:90, 11:160, 13:260, 14:420 }
-    : { 1:1, 2:2, 3:4, 5:8, 7:16, 8:28, 10:50, 11:90, 13:150, 14:240 };
+    ? { 1:1, 2:3, 3:6, 5:15, 7:30, 8:50, 10:90, 11:160, 13:260, 14:420,
+        15:670, 16:1050, 17:1700, 18:2700, 19:4300, 20:6900, 21:11000,
+        22:17500, 23:28000, 24:45000, 25:72000, 26:115000, 27:185000 }
+    : { 1:1, 2:2, 3:4, 5:8, 7:16, 8:28, 10:50, 11:90, 13:150, 14:240,
+        15:380, 16:600, 17:950, 18:1500, 19:2400, 20:3800, 21:6000,
+        22:9500, 23:15000, 24:24000, 25:38000, 26:60000, 27:95000 };
   var baseExp = expTable[z.id] || 0;
 
   if (baseExp > 0 && Math.random() < (isBossMob ? 0.15 : 0.03)){
@@ -1157,6 +1182,10 @@ function checkSetBonus(){
                  key === 'mausoleum' ? 1400 :
                  key === 'misc6' ? 2200 :
                  key === 'misc7' ? 3000 :
+                 key === 'dream' ? 3200 :
+                 key === 'lunar' ? 3600 :
+                 key === 'misc8' ? 4000 :
+                 key === 'hecatia' ? 4500 :
                  key === 'tanuki' ? 2400 :
                  key === 'myouren' ? 1100 :
                  key === 'senjin' ? 1300 :
@@ -1173,6 +1202,11 @@ function checkSetBonus(){
     if (key === 'misc4'){
       pushAdvLog('图鉴完成：地灵殿收集套装 · 「地底核能红利」永久激活（攻防 ×2.5 · 奇迹与微调 ×1.5 · EXP +25%）', 'good');
       toast('地底核能红利激活！攻防 ×2.5');
+      continue;
+    }
+    if (key === 'misc8'){
+      pushAdvLog('图鉴完成：纯粹无瑕的绀珠神力（全攻防 ×4 · QP +35% · 灵气与小神灵成长 ×1.6 · 全资源上限 +50% · +' + reward + ' EXP）', 'good');
+      toast('纯粹无瑕的绀珠神力已激活');
       continue;
     }
     if (key === 'misc6'){
@@ -1991,7 +2025,8 @@ function stoneValue(st){
 
 function stoneLabel(st){
   if (!st) return '';
-  var roman = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'][stoneTierDef(st.tier).tier] || '?';
+  /* v0.21.3：阶位表补到 Ⅺ（之前只到 Ⅶ，Ⅷ～Ⅹ 一律显示成 `?`） */
+  var roman = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ', 'Ⅷ', 'Ⅸ', 'Ⅹ', 'Ⅺ'][stoneTierDef(st.tier).tier] || '?';
   return (st.type === 'tough' ? '韧' : '力') + roman;
 }
 
@@ -2384,7 +2419,10 @@ function updateTitanStatus(){
     eternity: '辉夜 / 妹红：今晚谁也别想睡！',
     suwako: '诹访子：祭坛已经摆好了！',
     koishi: '恋恋：你的意识，我收下了～',
-    nue: '鵺：正体不明，先打为敬！'
+    nue: '鵺：正体不明，先打为敬！',
+    mamizou: '猯藏：变个身再打！',
+    raiko: '雷鼓：四拍开场，跟不跟得上是你的事！',
+    hecatia: '赫卡提亚：Welcome Hell，来都来了！'
   };
 
   for (var i = 0; i < TITANS.length; i++){
@@ -2477,6 +2515,26 @@ function buildAdventureUI(){
   /* v0.20.11：泰坦快捷区与地图抽屉都只建一次，之后只改文字与 class */
   buildTitanQuick();
   buildZoneDrawer();
+  bindTitanAutoExtra();
+}
+
+/** v0.21.3：8 / 9 号泰坦的「自动退治」勾选框补绑
+    （index.html 已有 auto-kill-wrap8 / wrap9，js/main.js 只绑到 7 号；
+     门槛判定走各泰坦自身的 autoKills / autoPower / autoTough，见 titanAutoUnlocked） */
+function bindTitanAutoExtra(){
+  for (var n = 8; n <= 9; n++){
+    var box = E('adv-autokill' + n);
+    if (!box || box.dataset.titanBound) continue;
+    box.dataset.titanBound = '1';
+    (function(node, idx){
+      node.addEventListener('change', function(){
+        var def = TITANS[idx - 1];
+        if (!def) return;
+        titanState(def).autoKill = !!node.checked;
+        pushAdvLog('自动退治 ' + idx + ' 号泰坦：' + (node.checked ? '开启' : '关闭'), '');
+      });
+    })(box, n);
+  }
 }
 
 function renderAdvLog(){
@@ -2661,6 +2719,24 @@ function updateAdventureView(){
     wrap7.hidden = !(zoneUnlocked(t7.zone) && titanAutoUnlocked(t7));
     var box7 = E('adv-autokill7');
     if (box7 && box7.checked !== !!titanState(t7).autoKill) box7.checked = !!titanState(t7).autoKill;
+  }
+
+  /* 8 号泰坦（堀川雷鼓） */
+  var wrap8 = E('auto-kill-wrap8');
+  if (wrap8 && TITANS[7]){
+    var t8 = TITANS[7];
+    wrap8.hidden = !(zoneUnlocked(t8.zone) && titanAutoUnlocked(t8));
+    var box8 = E('adv-autokill8');
+    if (box8 && box8.checked !== !!titanState(t8).autoKill) box8.checked = !!titanState(t8).autoKill;
+  }
+
+  /* 9 号泰坦（赫卡提亚·拉碧斯拉祖利） */
+  var wrap9 = E('auto-kill-wrap9');
+  if (wrap9 && TITANS[8]){
+    var t9 = TITANS[8];
+    wrap9.hidden = !(zoneUnlocked(t9.zone) && titanAutoUnlocked(t9));
+    var box9 = E('adv-autokill9');
+    if (box9 && box9.checked !== !!titanState(t9).autoKill) box9.checked = !!titanState(t9).autoKill;
   }
 
   /* 技能冷却条 */
@@ -3203,7 +3279,7 @@ function findLoadoutItem(shape){
 function saveLoadout(idx){
   if (idx < 0 || idx > 2) return;
   var eq = gameState.inventory.equipped;
-  var snap = { head:null, body:null, weapon:null, trinket:null, trinket2:null, trinket3:null };
+  var snap = { head:null, body:null, weapon:null, trinket:null, trinket2:null, trinket3:null, trinket4:null };
   var any = false;
 
   for (var i = 0; i < EQUIP_SLOT_IDS.length; i++){
@@ -3351,7 +3427,8 @@ function syncInventoryShell(){
                     '<div class="slot-body" data-f="body"></div>';
       slots.appendChild(d);
     }
-    slots.classList.toggle('wide', defs.length > 4);
+    /* v0.21.3：7 格（4 饰品）用 4 列排成 4+3，比 3 列 3+3+1 好看；5、6 格仍用 3 列 */
+    slots.classList.toggle('wide', defs.length > 4 && defs.length % 4 !== 3);
   }
 
   /* 背包格子 */
@@ -3689,6 +3766,16 @@ function renderItemDetail(){
   if (g.wishPct) parts.push('奇迹速度 +' + (g.wishPct * gk).toFixed(1) + '%');
   if (g.hackPct) parts.push('微调速度 +' + (g.hackPct * gk).toFixed(1) + '%');
   if (g.diggerPct) parts.push('寻宝队效率 +' + (g.diggerPct * gk).toFixed(1) + '%');
+  /* v0.21.3：付丧 / 小神灵 / 全资源上限 / 委托点数列（绀珠传起大量使用，之前只有数值没有文案） */
+  if (g.tsukuSpeedPct) parts.push('付丧成长 +' + (g.tsukuSpeedPct * gk).toFixed(1) + '%');
+  if (g.tsukuBankPct) parts.push('付丧入库 +' + (g.tsukuBankPct * gk).toFixed(1) + '%');
+  if (g.macGrowPct) parts.push('小神灵成长 +' + (g.macGrowPct * gk).toFixed(1) + '%');
+  if (g.allCapPct) parts.push('全资源上限 +' + (g.allCapPct * gk).toFixed(1) + '%');
+  if (g.qpPct) parts.push('QP 获取 +' + (g.qpPct * gk).toFixed(1) + '%');
+  if (g.questDropPct) parts.push('委托进度 +' + (g.questDropPct * gk).toFixed(1) + '%');
+  if (g.advPowerPct) parts.push('冒险力量 +' + (g.advPowerPct * gk).toFixed(1) + '%');
+  if (g.advToughPct) parts.push('冒险韧性 +' + (g.advToughPct * gk).toFixed(1) + '%');
+  if (g.hpMaxPct) parts.push('冒险生命上限 +' + (g.hpMaxPct * gk).toFixed(1) + '%');
   setText(E('d-gb'), parts.length ? parts.join(' · ') : '无');
 
   /* 与已穿戴装备的属性对比 */

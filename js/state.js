@@ -119,6 +119,9 @@ var CHALLENGE_ACCEL_STOPS = GAME_DATA.CHALLENGE_ACCEL_STOPS;
 
 var VOLUMES       = GAME_DATA.VOLUMES;
 
+var QUEST_CONFIG = GAME_DATA.QUEST_CONFIG;
+var QP_SHOP = GAME_DATA.QP_SHOP;
+
 var VERSION = 4;
 
 var SAVE_KEY = 'gensokyo-ngu.save.v1';
@@ -239,7 +242,7 @@ var DEF_IDS = ['def1', 'def2', 'def3', 'def4', 'def5', 'def6'];
 
 var ALL_IDS = ATK_IDS.concat(DEF_IDS);
 
-var BLOOD_PILL_CD = 10 * 60;   // 猩红灵丹冷却（秒）
+var BLOOD_PILL_CD = 60 * 60;   // 猩红灵丹基础冷却（秒）· v0.21.3：600s → 3600s，单次收益同时 ×3.5
 
 /* ---- 掉率常量（本轮收紧） ---- */
 var BOSS_DROP_MULT    = 1.5;    // 区域头目装备掉率倍率
@@ -264,7 +267,7 @@ var BAG_LEGACY_MIN = 16;  // v0.16.0 及更早的初始格数：老档按 +8 补
 
 var BAG_MAX     = 108;  // 非口袋容量上限（初始 + 里程碑 + 经验商店两条线）
 
-var TRINKET_MAX = 3;    // 饰品槽上限
+var TRINKET_MAX = 4;    // 饰品槽上限（v0.21.3：3 → 4，第 4 格由委托板 QP 商店解锁）
 
 var BAG_ARRAY_MAX = 120; // 背包内部数组长度：116 + 余量（隙间口袋全买也不越界）
 
@@ -339,8 +342,8 @@ var DIGGER_MAX_LEVEL = 380; // 所有寻宝机在此上限内的升级费用和�
 var DIGGER_UNLOCK_STAGE = 128;   // 娜兹玲寻宝队（星莲船篇）
 var MACGUFFIN_UNLOCK_STAGE = 153;   // 小神灵挂件（神灵庙篇）
 
-/* 装备槽的固定 id 顺序：头 / 防具 / 武器 / 饰品1~3 */
-var EQUIP_SLOT_IDS = ['head', 'body', 'weapon', 'trinket', 'trinket2', 'trinket3'];
+/* 装备槽的固定 id 顺序：头 / 防具 / 武器 / 饰品1~4 */
+var EQUIP_SLOT_IDS = ['head', 'body', 'weapon', 'trinket', 'trinket2', 'trinket3', 'trinket4'];
 
 var MAGIC_UNLOCK_STAGE  = 25;   // 魔力 + 红雾仪式 + 红魔馆
 
@@ -369,6 +372,7 @@ var NAV_ITEMS = [
   { id:'diggers', label:'寻宝队',   hint:'历史击败第 128 关「娜兹玲」后解锁' },
   { id:'macguffins', label:'小神灵', hint:'历史击败第 153 关「响子·山谷回声」后解锁' },
   { id:'tsuku', label:'付丧灵气', hint:'历史击败第 178 关「若鹭姬·水符」后解锁' },
+  { id:'quests', label:'幻想乡委托板', hint:'历史击败第 203 关「铃瑚」后解锁' },
   { id:'wish', label:'信仰与奇迹', hint:'通关第 100 关 · 进入《地灵殿篇》第 102 关后解锁信仰' },
   { id:'adventure', label:'幻想乡冒险', hint:'历史击败第 10 关「琪露诺·完美冻结」后解锁' },
   { id:'inventory', label:'物品栏',     hint:'历史击败第 10 关「琪露诺·完美冻结」后解锁' }
@@ -376,7 +380,7 @@ var NAV_ITEMS = [
 ];
 
 /* 视图仍然保留，轮回 / 商店从左侧按钮进入，冒险与物品栏在导航栏 */
-var VIEW_IDS = ['training', 'incursion', 'ngu', 'blood', 'adventure', 'sakura', 'money', 'wish', 'diggers', 'macguffins', 'tsuku', 'inventory', 'rebirth', 'expShop', 'sellout', 'info'];
+var VIEW_IDS = ['training', 'incursion', 'ngu', 'blood', 'adventure', 'sakura', 'money', 'wish', 'diggers', 'macguffins', 'tsuku', 'quests', 'inventory', 'rebirth', 'expShop', 'sellout', 'info'];
 
 /* 左上角快捷分配：预设值 */
 var PRESETS = ['max', 'half', 'quarter', 'spareHalf'];
@@ -428,7 +432,8 @@ function defaultState(){
       total: 0,        // 当前红雾存量
       ever: 0,         // 累计产出（用于仪式解锁）
       numberMult: 1,   // 血月增幅：本轮 Number 倍率
-      dropBonus: 0,    // 红雾寻宝：本轮掉率加成（百分点）
+      dropBonus: 0,    // 红雾寻宝：旧档掉率加成（百分点，v0.21.3 起只读、按对标迁移进 bloodDropSpent）
+      bloodDropSpent: 0, // 红雾寻宝：本轮累计投入的红雾（v0.21.3，重生清零）
       pillCd: 0,       // 猩红灵丹冷却
       rituals: (function(){
         var o = {};
@@ -598,12 +603,12 @@ function defaultState(){
 
     /* —— 物品栏与装备 —— */
     inventory: {
-      equipped: { head:null, body:null, weapon:null, trinket:null, trinket2:null, trinket3:null },
+      equipped: { head:null, body:null, weapon:null, trinket:null, trinket2:null, trinket3:null, trinket4:null },
       bag: (function(){ var b = []; for (var i = 0; i < BAG_ARRAY_MAX; i++) b.push(null); return b; })(),
       bagSize: BAG_MIN,     /* 可见背包格：24 → 116 */
       bagBase: BAG_MIN,     /* 该档创建时的初始格数（老档迁移用，见 sanitize） */
       overflow: [],         /* 溢出暂存区：背包满时的新掉落暂存于此（最多 OVERFLOW_MAX） */
-      trinketSlots: 1,      /* 已解锁的饰品槽：1 → 3 */
+      trinketSlots: 1,      /* 已解锁的饰品槽：1 → 3（QP 商店再 +1，硬顶 4） */
       selected: null,     // { where:'bag'|'equip', key }
       autoMerge: true,    // 自动合并新掉落
       autoBoost: true,    // 自动注入新灵石
@@ -612,6 +617,18 @@ function defaultState(){
       loadouts: [null, null, null],  // 三套换装预设
       loadoutNames: ['方案 1', '方案 2', '方案 3']   // 配装自定义名称
     },
+
+    /* —— 幻想乡委托板（第 203 关解锁）——
+       majors：重要委托列表（最多 6 条，每条自强独立进度；委托物纯计数不占背包）
+       minor ：日常委托（无限接取，佛系模式自动领奖并接下一个）
+       seeded：是否已发过第一份重要委托（老档升级后补发用） */
+    quests: {
+      majors: [], minor: null, seeded: false,
+      majorTimer: 0, idle: false, idleTimer: 0, seq: 0,
+      completed: 0, majorCompleted: 0, minorCompleted: 0, idleClaims: 0, qpSpent: 0
+    },
+    qp: { current:0, total:0 },
+    qpShop: {},
 
     /* —— 自动推进：解锁下一阶时自动分流 —— */
     trainingAuto: false,
@@ -674,7 +691,9 @@ function defaultState(){
       kappa:false, moriya:false, suwako:false, misc3:false,
       jigoku:false, chireiden:false, misc4:false, koishi:false,
       myouren:false, senjin:false, misc5:false, nue:false,
-      graveyard:false, mausoleum:false, misc6:false, tanuki:false
+      graveyard:false, mausoleum:false, misc6:false, tanuki:false,
+      wakai:false, keijou:false, misc7:false, raiko:false,
+      dream:false, lunar:false, misc8:false, hecatia:false
     },
 
     /* —— 界面状态（一并存入存档） —— */
@@ -1093,6 +1112,59 @@ function sanitize(raw){
   }
   s.incursion.unlocked = true;
 
+  var qpSource = raw.qp && typeof raw.qp === 'object' ? raw.qp : {};
+  s.qp.current = clampInt(numOr(qpSource.current, 0), 0, Number.MAX_SAFE_INTEGER);
+  s.qp.total = clampInt(Math.max(s.qp.current, numOr(qpSource.total, 0)), 0, Number.MAX_SAFE_INTEGER);
+  var qpPurchases = raw.qpShop && typeof raw.qpShop === 'object' ? raw.qpShop : {};
+  QP_SHOP.forEach(function(def){ s.qpShop[def.id] = clampInt(numOr(qpPurchases[def.id], 0), 0, def.maxLv); });
+
+  /* —— 幻想乡委托板：老档没有 quests / qp / qpShop 时安全初始化，绝不 NaN —— */
+  var questSrc = raw.quests && typeof raw.quests === 'object' ? raw.quests : {};
+  s.quests.seeded = questSrc.seeded === true;
+  s.quests.idle = questSrc.idle === true;
+  s.quests.idleTimer = Math.min(QUEST_CONFIG.idleSeconds, Math.max(0, numOr(questSrc.idleTimer, 0)));
+  s.quests.majorTimer = Math.min(QUEST_CONFIG.majorSeconds, Math.max(0, numOr(questSrc.majorTimer, 0)));
+  s.quests.seq = clampInt(numOr(questSrc.seq, 0), 0, Number.MAX_SAFE_INTEGER);
+  ['completed','majorCompleted','minorCompleted','idleClaims','qpSpent'].forEach(function(key){
+    s.quests[key] = clampInt(numOr(questSrc[key], 0), 0, Number.MAX_SAFE_INTEGER);
+  });
+
+  /** 单条委托校验：地图必须是已解锁的普通图，需求与进度都夹在合法区间 */
+  function sanitizeQuestEntry(src, minNeed, maxNeed){
+    if (!src || typeof src !== 'object') return null;
+    var zid = numOr(src.zone, -1);
+    var zdef = ZONES[zid];
+    if (!Number.isInteger(zid) || !zdef || zdef.safe || zdef.titan) return null;
+    if (s.incursion.bestStageEver < QUEST_CONFIG.unlockStage) return null;
+    var need = clampInt(numOr(src.need, minNeed), minNeed, maxNeed);
+    return {
+      id: clampInt(numOr(src.id, 0), 0, Number.MAX_SAFE_INTEGER),
+      zone: zid,
+      need: need,
+      progress: clampInt(numOr(src.progress, 0), 0, need),
+      idleUsed: src.idleUsed === true
+    };
+  }
+
+  /* 重要委托：最多 6 条；旧版单任务字段（task.kind === 'major'）迁进列表 */
+  var majorsSrc = Array.isArray(questSrc.majors) ? questSrc.majors : [];
+  var legacy = questSrc.task && typeof questSrc.task === 'object' ? questSrc.task : null;
+  if (legacy && legacy.kind === 'major') majorsSrc = majorsSrc.concat([legacy]);
+  for (var mi = 0; mi < majorsSrc.length && s.quests.majors.length < QUEST_CONFIG.majorMax; mi++){
+    var mEntry = sanitizeQuestEntry(majorsSrc[mi], QUEST_CONFIG.majorNeedMin, QUEST_CONFIG.majorNeedMax);
+    if (!mEntry) continue;
+    /* 没有 id 的老条目补一个，保证 UI 的 data-qs-major 唯一 */
+    if (mEntry.id <= 0) mEntry.id = ++s.quests.seq;
+    else if (mEntry.id > s.quests.seq) s.quests.seq = mEntry.id;
+    s.quests.majors.push(mEntry);
+  }
+
+  /* 日常委托：旧版 task.kind === 'minor' 原样保留进度 */
+  var minorSrc = (questSrc.minor && typeof questSrc.minor === 'object') ? questSrc.minor
+    : (legacy && legacy.kind === 'minor' ? legacy : null);
+  s.quests.minor = sanitizeQuestEntry(minorSrc, QUEST_CONFIG.minorNeedMin, QUEST_CONFIG.minorNeedMax);
+  if (s.quests.minor) delete s.quests.minor.id;
+
   /* —— 第二轮：战斗运行态（读档后一律不处于战斗中） —— */
   if (raw.combat && typeof raw.combat === 'object'){
     var cb = raw.combat;
@@ -1330,6 +1402,17 @@ function sanitize(raw){
   s.blood.ever = Math.max(s.blood.total, numOr(bloodSrc.ever, s.blood.total));
   s.blood.numberMult = Math.max(1, numOr(bloodSrc.numberMult, 1));
   s.blood.dropBonus = clampInt(numOr(bloodSrc.dropBonus, 0), 0, 100);
+  /* v0.21.3：红雾寻宝改成「投入总量」模型。
+     旧档只有 dropBonus（0~100 百分点），这里按新公式的逆映射折算成 bloodDropSpent；
+     两个字段都有时以 bloodDropSpent 为准，dropBonus 从此只读（不再参与结算）。 */
+  var spentSrc = numOr(bloodSrc.bloodDropSpent, -1);
+  if (spentSrc >= 0){
+    s.blood.bloodDropSpent = Math.max(0, spentSrc);
+  } else if (s.blood.dropBonus > 0){
+    s.blood.bloodDropSpent = 20 * (Math.pow(10, Math.pow(s.blood.dropBonus / 22, 0.8)) - 1) * 1.05;
+  } else {
+    s.blood.bloodDropSpent = 0;
+  }
   s.blood.pillCd = Math.max(0, numOr(bloodSrc.pillCd, 0));
 
   /* 红雾科技树（重生永久保留） */
@@ -1391,7 +1474,7 @@ function sanitize(raw){
 
   var trRaw = (typeof inv.trinketSlots === 'number' && isFinite(inv.trinketSlots)) ? inv.trinketSlots : 1;
   s.inventory.trinketSlots = clampInt(numOr(trRaw, 1), 1, TRINKET_MAX);
-  var trIds = trinketIdsFor(s.inventory.trinketSlots);
+  var trIds = trinketIdsFor(Math.min(TRINKET_MAX, s.inventory.trinketSlots + (qpTrinketSlotUnlocked(s) ? 1 : 0)));
 
   for (var si = 0; si < EQUIP_SLOT_IDS.length; si++){
     var slotId = EQUIP_SLOT_IDS[si];
@@ -1438,8 +1521,12 @@ function sanitize(raw){
     if (!s.inventory.equipped[tSlot]) continue;
     var stray = s.inventory.equipped[tSlot];
     s.inventory.equipped[tSlot] = null;
-    for (var bf = 0; bf < s.inventory.bagSize; bf++){
-      if (!s.inventory.bag[bf]){ s.inventory.bag[bf] = stray; break; }
+    for (var bf = 0; bf <= s.inventory.bag.length; bf++){
+      if (!s.inventory.bag[bf]){
+        s.inventory.bag[bf] = stray;
+        s.inventory.bagSize = Math.max(s.inventory.bagSize, Math.min(capMax, bf + 1));
+        break;
+      }
     }
   }
   s.inventory.autoMerge = (inv.autoMerge !== false);
@@ -1470,7 +1557,7 @@ function sanitize(raw){
     var rawLo = loSrc[li];
     if (!rawLo || typeof rawLo !== 'object') continue;
 
-    var snapLo = { head:null, body:null, weapon:null, trinket:null, trinket2:null, trinket3:null };
+    var snapLo = { head:null, body:null, weapon:null, trinket:null, trinket2:null, trinket3:null, trinket4:null };
     var anyLo = false;
 
     for (var lsi = 0; lsi < EQUIP_SLOT_IDS.length; lsi++){
@@ -1660,7 +1747,9 @@ function sanitize(raw){
     kappa:false, moriya:false, suwako:false, misc3:false,
     jigoku:false, chireiden:false, misc4:false, koishi:false,
     myouren:false, senjin:false, misc5:false, nue:false,
-    graveyard:false, mausoleum:false, misc6:false, tanuki:false
+    graveyard:false, mausoleum:false, misc6:false, tanuki:false,
+    wakai:false, keijou:false, misc7:false, raiko:false,
+    dream:false, lunar:false, misc8:false, hecatia:false
   };
   if (raw.setBonus && typeof raw.setBonus === 'object'){
     for (var sk in s.setBonus){
@@ -1703,6 +1792,7 @@ function sanitize(raw){
   }
 
   /* 未解锁的页面不允许作为初始视图 */
+  if (s.ui.view === 'quests' && s.incursion.bestStageEver < QUEST_CONFIG.unlockStage) s.ui.view = 'training';
   if (s.ui.view === 'diggers' && s.incursion.bestStageEver < DIGGER_UNLOCK_STAGE) s.ui.view = 'training';
   if (s.ui.view === 'rebirth' && !s.incursion.rebirthUnlocked) s.ui.view = 'training';
   if (s.ui.view === 'wish' && s.incursion.bestStageEver < FAITH_UNLOCK_STAGE) s.ui.view = 'training';
@@ -2070,6 +2160,8 @@ function simulateOffline(seconds){
     stepBlood(dt);
     /* v0.21.1：付丧灵气是「按资源规模自动长」，离线大步长也必须算 */
     if (typeof stepTsuku === 'function') stepTsuku(dt);
+    /* v0.21.3：委托板也随离线步长推进（90 分钟补发 + 佛系 5 秒 1 点） */
+    if (typeof stepQuests === 'function') stepQuests(dt);
     stepFaith(dt);
     stepWishes(dt);
     stepHacks(dt);

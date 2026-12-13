@@ -210,6 +210,7 @@ function stepGame(dt){
   stepWishes(dt);
   stepTsuku(dt);   // v0.21.0：付丧灵气按资源规模自己长
   stepHacks(dt);
+  stepQuests(dt);  // v0.21.3：委托板计时（重要委托补发 / 佛系自动推进），纯 dt 驱动
   if (wishAutoMergeOn() && (gameState.stats.totalPlaySeconds % 3) < dt) mergeAllItemsSilent();
 
   /* 本轮计时 + 战斗推进 + 冒险推进 */
@@ -263,6 +264,7 @@ function isNavLocked(id){
   if (id === 'diggers') return !diggersUnlocked();
   if (id === 'macguffins') return !macguffinsUnlocked();
   if (id === 'tsuku') return !tsukuUnlocked();
+  if (id === 'quests') return !questUnlocked();
   if (id === 'rebirth') return !rebirthUnlocked();
   return false;
 }
@@ -581,7 +583,8 @@ function updateUI(){
   else if (view === 'money') updateMoneyView();
   else if (view === 'diggers') updateDiggerView();
   else if (view === 'macguffins') updateMacguffinView();
-else if (view === 'tsuku') updateTsukuView();
+  else if (view === 'tsuku') updateTsukuView();
+  else if (view === 'quests') updateQuestView();
   else if (view === 'wish') updateWishView();
   else if (view === 'info') updateInfoView();
 
@@ -2256,6 +2259,8 @@ var M_MORE_ITEMS = [
   { id:'money',     label:'怀表与赛钱' },
   { id:'diggers',   label:'寻宝队' },
   { id:'macguffins', label:'小神灵' },
+  { id:'tsuku',     label:'付丧灵气' },
+  { id:'quests',    label:'委托板' },
   { id:'wish',      label:'信仰与奇迹' },
   { id:'expShop',   label:'经验商店' },
   { id:'sellout',   label:'AP 商店' },
@@ -2624,6 +2629,7 @@ function init(){
   buildMobileUI();
   buildDiggerUI();
   buildMacguffinUI();
+  buildQuestList();
   buildHelpButtons();
   refreshTutorial();
   markShopMult();

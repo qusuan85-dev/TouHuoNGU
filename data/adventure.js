@@ -20,7 +20,8 @@
     { tier:7, base:1000, name:'Ⅶ级灵石', desc:'灼热地狱迹冷却后留下的核聚变残渣，摸上去还是烫的。八云紫说这是“新能源副产品”，你只想确认它会不会炸。' },
     { tier:8, base:3000, name:'Ⅷ级灵石', desc:'从魔界法界裂缝里捡回来的星尘结晶，摸上去像一块冻住的星空。法界的物理常数在这里不太管事，反正拍上去就是能加属性。' },
     { tier:9, base:10000, name:'Ⅸ级灵石', desc:'大祀庙地基里挖出来的十七条宪法碎石，每一块都刻着“以肝为贵”。灵梦拿它砸装备时，隐约听见有人在念条文。' },
-    { tier:10, base:30000, name:'Ⅹ级灵石', desc:'雷鼓把和太鼓敲裂时崩出来的雷灵石，握在手里还在按 4/4 拍发抖。外世界电源供的电，确实比万宝槌稳当多了。' }
+    { tier:10, base:30000, name:'Ⅹ级灵石', desc:'雷鼓把和太鼓敲裂时崩出来的雷灵石，握在手里还在按 4/4 拍发抖。外世界电源供的电，确实比万宝槌稳当多了。' },
+    { tier:11, base:100000, name:'Ⅺ级灵石', desc:'赫卡提亚把地球、月球与异界三颗星球摆成三角时压出来的界外灵石，握在手里能听见三种地狱同时回声。她说这是“欢迎光临”的伴手礼，你决定不追问价格。' }
   ];
 
 /* v0.20.14：所有定时泰坦的「自动退治」前置手动击杀次数统一为 2 杀（攻防门槛不变）
@@ -133,6 +134,17 @@ var TITANS = [
       expBase:620, expStep:30, expCap:560,
       dropRate:0.12, setKey:'raiko', ap:40,
       awayText:'雷鼓甩了甩鼓槌回和太鼓异空间调音去了'
+    },
+    {
+      id:'hecatia', zone:27, name:'赫卡提亚·拉碧斯拉祖利', title:'三界地狱的女神',
+      hp:5.5e34, power:1.4e34, toughness:1.1e34,
+      cooldown:95 * 60,
+      skillEvery:4, skillMult:2.3, skillHeal:0.04,
+      skillLog:'「Welcome Hell！」三颗星球同时照亮了月面。',
+      autoKills:TITAN_AUTO_KILLS, autoPower:2.52e34, autoTough:1.98e34,
+      expBase:720, expStep:35, expCap:660,
+      dropRate:0.12, setKey:'hecatia', ap:45,
+      awayText:'赫卡提亚回三界地狱换演出服去了'
     }
   ];
 
@@ -440,6 +452,44 @@ var TITANS = [
     }
   };
 
+  /* ---- 绀珠传（第 25~27 号冒险图）：dream / lunar / misc8 / hecatia ----
+     不改动上面 misc ~ misc7 的任何条目；misc8 是第 8 套独立收集套装，
+     四件散件靠各自 zone 混进 25 / 26 两张图的掉落池（见 zoneDropPool）。 */
+  Object.assign(EQUIP_SETS, {
+    dream: {
+      name:'梦境世界套', zone:25,
+      items:[
+        { id:'seiran_mallet', name:'清兰的捣年糕杵', short:'年糕杵', slot:'weapon', base:{ power: 2.5e30, toughness: 1.2e30 }, gb:{ mainAtkPct:65.0, bossAtkPct:45.0, tsukuSpeedPct:50.0, qpPct:55.0 }, desc:'月兔先遣队的制式年糕杵，杵身上还粘着一层没擦干净的糯米。清兰坚称这是“月都高科技”，你看了看那根木头，决定不追问。' },
+        { id:'ringo_dango', name:'铃瑚的月面三色团子', short:'三色团子', slot:'trinket', base:{ power: 1.4e30, toughness: 1.8e30 }, gb:{ capPct:60.0, hpRegenPct:55.0, questDropPct:45.0 }, desc:'铃瑚的午饭兼弹药，红白黄三色按“税、税、还是税”排列。揣着它在梦境世界里走两圈，会有成群月兔主动凑过来问你要不要接委托。' }
+      ]
+    },
+    lunar: {
+      name:'静海月都套', zone:26,
+      items:[
+        { id:'sagume_wing', name:'探女的单翼礼服', short:'单翼礼服', slot:'body', base:{ power: 1.0e32, toughness: 2.0e32 }, gb:{ mainDefPct:85.0, faithCapPct:65.0, wishPct:60.0, hackPct:60.0 }, desc:'只缝了一片翅膀的礼服，缝线处写着“说出口就会反转”。所以这件衣服到底强不强，你最好别问——问了它也不答。' },
+        { id:'pure_elixir', name:'绀珠之药试用装', short:'绀珠试药', slot:'trinket', base:{ power: 1.3e32, toughness: 1.5e32 }, gb:{ allCapPct:60.0, diggerPct:70.0, qpPct:60.0 }, desc:'永琳放在静海诊所柜台的试用品，瓶身贴着“摇匀后服用，副作用见背面”。背面被撕掉了，撕口整齐得像有人特意撕的。' }
+      ]
+    },
+    misc8: {
+      name:'绀珠传收集套装', zone:0,
+      items:[
+        { id:'doremy_nightcap', name:'哆来咪的梦境睡帽', short:'梦境睡帽', slot:'head', zone:25, base:{ power: 1.3e30, toughness: 1.9e30 }, gb:{ mainDefPct:65.0, tsukuSpeedPct:55.0, macGrowPct:45.0 }, desc:'哆来咪值夜班时戴的睡帽，帽尖会自己卷成一团梦。戴着它睡觉，梦里也会有一队月兔举着年糕杵排队找你签收。' },
+        { id:'dream_pillow', name:'噩梦吸收枕头甲', short:'枕头甲', slot:'body', zone:25, base:{ power: 1.2e30, toughness: 2.5e30 }, gb:{ mainDefPct:70.0, hpMaxPct:60.0, magicCapPct:50.0 }, desc:'把整条噩梦消化链缝进一件枕头甲里。挨打时它会先“噗”地吸走一半痛感，另一半按租赁条款原样还给你的脊椎。' },
+        { id:'clownpiece_torch', name:'星条旗的狂气火把', short:'狂气火把', slot:'weapon', zone:26, base:{ power: 2.0e32, toughness: 1.0e32 }, gb:{ mainAtkPct:90.0, dropPct:75.0, bossAtkPct:60.0 }, desc:'克劳恩皮丝举着的那根火把，火苗会自己哼外世界国歌。在静海点亮它，等于给整个月球都市报了一次火警，顺便把掉落率也烤出来了。' },
+        { id:'junko_halo', name:'纯粹无瑕的光环', short:'纯粹光环', slot:'head', zone:26, base:{ power: 1.7e32, toughness: 1.7e32 }, gb:{ mainAtkPct:70.0, mainDefPct:70.0, expPct:65.0, nguSpeedPct:60.0 }, desc:'纯狐的光环，干净得能当镜子照。凑近看，里面只装着一件事：把月之都烧了。别的杂质一概没有，所以数值也纯粹得离谱。' }
+      ]
+    },
+    hecatia: {
+      name:'三界地狱至尊套', zone:27,
+      items:[
+        { id:'hecatia_tshirt', name:'“Welcome Hell”潮牌T恤', short:'地狱T恤', slot:'body', base:{ power: 6.5e33, toughness: 1.3e34 }, gb:{ mainDefPct:120.0, advToughPct:100.0, hpRegenPct:85.0 }, desc:'赫卡提亚的巡演周边，胸口印着 Welcome Hell，尺码表只有“三界通用”一档。洗标写着：不可漂白，可用地狱火烘干。' },
+        { id:'hecatia_moon_crown', name:'三界行星冠冕', short:'行星冠', slot:'head', base:{ power: 8.0e33, toughness: 1.0e34 }, gb:{ allCapPct:80.0, wishPct:90.0, hackPct:90.0, expPct:80.0 }, desc:'地球、月球、异界三颗小行星绕着脑袋转。戴上之后走两步自带公转，撞到门框属于天文现象，不算操作失误。' },
+        { id:'hecatia_chain', name:'异界锁链吊坠', short:'异界锁链', slot:'trinket', base:{ power: 7.5e33, toughness: 8.0e33 }, gb:{ tsukuSpeedPct:100.0, macGrowPct:90.0, qpPct:80.0 }, desc:'把三个世界的坐标串成一串的小锁链。挂在脖子上，走到哪儿都有人问你是不是刚从地狱出差回来，付丧神和小神灵尤其热情。' },
+        { id:'hecatia_orb', name:'异界三球权杖', short:'三球权杖', slot:'weapon', base:{ power: 1.3e34, toughness: 6.5e33 }, gb:{ mainAtkPct:120.0, advPowerPct:100.0, bossAtkPct:85.0 }, desc:'杖头三颗迷你星球各走各的轨道，挥起来像在给整座地狱打拍子。赫卡提亚强调打人只是副业，主要是好看。' }
+      ]
+    }
+  });
+
   /* ---- ITEM_MAP ---- */
   var ITEM_MAP = {};
   (function(){
@@ -556,6 +606,22 @@ var TITANS = [
       setKey:'raiko', dropRate:0.12, unlockStage:200, stoneTier:10 }
   ];
 
+
+  /* v0.21.3：第 25~27 号冒险图（绀珠传 / 静海月都 / 三界地狱），接在 24 号泰坦图之后 */
+  ZONES.push.apply(ZONES, [
+    { id:25, name:'梦境世界', sub:'哆来咪把梦的入口开在了月亮背面', safe:false,
+      hp:[7.5e30, 1.5e32], power:[2.5e30, 5.0e31], tough:[2.5e30, 5.0e31],
+      monsters:['梦境泡泡', '月兔后勤兵', '噩梦守卫', '梦境管理员'],
+      setKey:'dream', dropRate:0.0012, unlockStage:207, stoneTier:10 },
+    { id:26, name:'静海·月球都市', sub:'狂气火光与纯白月都交错的静海', safe:false,
+      hp:[6.0e32, 1.2e34], power:[2.0e32, 4.0e33], tough:[2.0e32, 4.0e33],
+      monsters:['星条旗火精', '月都哨卫', '纯光使者', '静海守门人'],
+      setKey:'lunar', dropRate:0.0010, unlockStage:216, stoneTier:10 },
+    { id:27, name:'地狱三界月 · 泰坦', sub:'赫卡提亚的三界演出场，每 95 分钟开场', safe:false, titan:true,
+      hp:[5.5e34, 5.5e34], power:[1.4e34, 1.4e34], tough:[1.1e34, 1.1e34],
+      monsters:['赫卡提亚·拉碧斯拉祖利'],
+      setKey:'hecatia', dropRate:0.12, unlockStage:225, stoneTier:11 }
+  ]);
 
   /* ---- ADV_SKILLS ---- */
   var ADV_SKILLS = [

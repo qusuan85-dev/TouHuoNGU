@@ -387,6 +387,10 @@ function diggerState(id){
 }
 
 /** 寻宝队整体效率：装备「寻宝队效率」词条 × misc5 套装（×1.5） */
+function misc8Mul(multiplier){
+  return gameState.setBonus.misc8 && !challengeBonus().gearDisabled ? multiplier : 1;
+}
+
 function misc5Mul(multiplier){
   return gameState.setBonus.misc5 && !challengeBonus().gearDisabled ? multiplier : 1;
 }
@@ -442,7 +446,8 @@ function adventureDropModifiers(eq, ngu){
   ngu = ngu || nguEffects();
   var set = (gameState.setBonus.misc ? MISC_SET_DROP : 0) + (gameState.setBonus.misc2 ? 15 : 0);
   var sakura = gameState.sakura.luckPct || 0;
-  var blood = gameState.blood.dropBonus || 0;
+  /* v0.21.3：红雾寻宝改成按 bloodDropSpent 累计投入结算（bloodDropBonus 定义在 js/systems.js） */
+  var blood = (typeof bloodDropBonus === 'function') ? bloodDropBonus() : (gameState.blood.dropBonus || 0);
   var achievement = achBonus().dropPct;
   var digger = diggerDropPct();
   var mac = macMul('rainbow');   // 小神灵：虹欲（掉率，乘算）
@@ -616,9 +621,24 @@ function macMul(id){
   return m;
 }
 
-/** 固化比例：50%，misc6 全满 +10% */
+/** 固化比例：50%，misc6 全满 +10%，QP 商店「小神灵固化精通」每级 +2pp（qpMacBankPct） */
 function macSolidifyRate(){
-  return MACGUFFIN_SOLIDIFY_RATE + (gameState.setBonus && gameState.setBonus.misc6 ? 0.10 : 0);
+  return MACGUFFIN_SOLIDIFY_RATE + (gameState.setBonus && gameState.setBonus.misc6 ? 0.10 : 0) + qpMacBankPct() / 100;
+}
+
+/**
+ * 委托点数（QP）获取倍率 = 1 + 装备词条 qpPct / 100。
+ * misc8 毕业的 +35pp 由 js/adventure.js 折进 equipBonus().qpPct，这里只读不重复算；
+ * equipBonus() 在 adventure.js（后加载），所以用 typeof 防御，避免任何加载顺序问题。
+ */
+function qpGainMul(){
+  var pct = 0;
+  if (typeof equipBonus === 'function'){
+    var eq = equipBonus();
+    if (eq && isFinite(eq.qpPct) && eq.qpPct > 0) pct = eq.qpPct;
+  }
+  if (!isFinite(pct) || pct < 0) pct = 0;
+  return 1 + pct / 100;
 }
 
 function stepMoney(dt){
@@ -1020,6 +1040,7 @@ function getTotals(){
   if (gameState.setBonus.misc6 && !cb.gearDisabled) coreMul *= 3.0;   // 十七条宪法的数值红利：全攻防 ×3.0
   if (gameState.setBonus.misc7 && !cb.gearDisabled) coreMul *= 3.5;   // 辉针城「下克上的数值逆转」：全攻防 ×3.5
   coreMul *= misc5Mul(2.5);   // 毗沙门天的财务庇佑：全攻防 ×2.5
+  coreMul *= misc8Mul(4) * qpStatsMul();          // v0.21.3 QP 商店：全攻防永久乘区 1 + 0.20 × qp_all_stats
   coreMul *= diggerStatsMul();                    // 寻宝队：毗沙门攻防炉
   coreMul *= macMul('red');                       // 小神灵：赤欲（攻防）
   var atkMul = (1 + ngu.atkPct / 100) * (1 + (eq.mainAtkPct + cb.mainAtkPct) / 100) * wishA *

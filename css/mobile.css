@@ -27,6 +27,16 @@
 
 @media (max-width: 860px){
 
+  /* ---- 幻想乡委托板：375px 下每行一张卡，状态格折行不溢出 ---- */
+  .qs-hud{ flex-wrap:wrap; }
+  .qs-hud .mg-stat{ min-width:0; flex:1 1 130px; }
+  .qs-shop{ grid-template-columns:1fr; }
+  .qs-row-head, .qs-minor-head{ flex-wrap:wrap; }
+  .qs-prog{ margin-left:0; }
+  .qs-row-foot .btn, .qs-minor-foot .btn{ flex:1 1 130px; min-height:36px; }
+  .qs-idle{ margin-left:0; width:100%; }
+  .qs-card-buy{ min-height:36px; }
+
   /* ---- 1. 解除一屏锁死，允许纵向自然滚动 ---- */
   html, body{
     height:auto;

@@ -939,8 +939,9 @@ function bloodPerkEffects(){
   if (!gameState.blood || !gameState.blood.perks) return out;
 
   var a = bloodPerkLv('alchemy');
-  out.pillCd = Math.max(5 * 60, BLOOD_PILL_CD - a * 60);   // 最低 5 分钟
-  out.pillGain = 1 + a * 0.15;
+  /* v0.21.3：基础冷却 60 分钟，每级 -5 分钟（满级 35 分钟），单次属性 +20%/级 */
+  out.pillCd = Math.max(35 * 60, BLOOD_PILL_CD - a * 300);
+  out.pillGain = 1 + a * 0.20;
 
   out.nguSpeedPct = bloodPerkLv('nguFeed') * 12;
   out.thriftPct = Math.min(25, bloodPerkLv('thrift') * 5);
@@ -1234,24 +1235,26 @@ function updateBloodView(){
   /* 秘术信息 */
   var numNode = E('sp-number-info');
   if (numNode){
-    var next = b.total >= 10 ? (1 + Math.log10(1 + b.total) * 0.35) : 0;
+    var next = b.total >= 10 ? (1 + 0.45 * Math.pow(b.total, 0.28)) : 0;
     setText(numNode, '当前 ×' + fmtMult(b.numberMult) + (next ? '　本次 ×' + fmtMult(next) : '　红雾不足 10'));
   }
   var pillNode = E('sp-pill-info');
   if (pillNode){
     if (b.pillCd > 0) setText(pillNode, '冷却中 ' + mmss(b.pillCd));
     else if (b.total < 500) setText(pillNode, '红雾不足 500（当前 ' + fmt(b.total) + '）');
-    else setText(pillNode, '可炼成 +' + fmt(Math.floor(Math.pow(b.total, 0.35) * bloodPerkEffects().pillGain)));
+    else setText(pillNode, '可炼成 +' + fmt(Math.floor(Math.pow(b.total, 0.35) * 3.5 * bloodPerkEffects().pillGain)));
   }
   var findNode = E('sp-find-info');
-  if (findNode) setText(findNode, '当前 +' + b.dropBonus + '%');
+  if (findNode){
+    setText(findNode, '当前 +' + bloodDropBonus() + '%　已投入 ' + fmt(numOr(b.bloodDropSpent, 0)));
+  }
 
   var bn = E('btn-spell-number');
   if (bn) bn.disabled = b.total < 10;
   var bp = E('btn-spell-pill');
   if (bp) bp.disabled = b.pillCd > 0 || b.total < 500;
   var bf = E('btn-spell-find');
-  if (bf) bf.disabled = b.total < 100 || b.dropBonus >= 100;
+  if (bf) bf.disabled = b.total < 100;
 
   updatePerkUI();
 }
@@ -1304,7 +1307,9 @@ function spellBloodNumber(){
   if (b.total < 10){ toast('红雾不足 10 点'); return; }
   var blood = b.total;
   b.total = 0;
-  var mult = 1 + Math.log10(1 + blood) * 0.35;
+  /* v0.21.3：后期红雾爆炸后 log10 加成几乎不涨，改成幂律 0.45×红雾^0.28 */
+  var mult = 1 + 0.45 * Math.pow(blood, 0.28);
+  if (!isFinite(mult)) mult = 1;
   if (mult > b.numberMult) b.numberMult = mult;
   toast('血月增幅：Number ×' + fmtMult(b.numberMult));
   updateUI();
@@ -1317,7 +1322,7 @@ function spellIronPill(){
   if (b.total < 500){ toast('红雾不足 500 点'); return; }
 
   var perk = bloodPerkEffects();
-  var pts = Math.floor(Math.pow(b.total, 0.35) * perk.pillGain);
+  var pts = Math.floor(Math.pow(b.total, 0.35) * 3.5 * perk.pillGain);
   b.total = 0;
   b.pillCd = perk.pillCd;
   gameState.stats.totalPills = (gameState.stats.totalPills | 0) + 1;
@@ -1327,14 +1332,25 @@ function spellIronPill(){
   updateUI();
 }
 
+/** 红雾寻宝：本轮掉率加成（百分点）。
+ *  v0.21.3：旧版「100 红雾 +10pp、封顶 +100」到了后期一次就顶满，现在改成
+ *  把当前红雾全部投入 bloodDropSpent（重生清零），掉率按累计投入走平滑对数曲线。 */
+function bloodDropBonus(spent){
+  var x = (spent === undefined) ? numOr(gameState.blood.bloodDropSpent, 0) : numOr(spent, 0);
+  if (!(x > 0)) return 0;
+  var v = 22 * Math.pow(Math.log10(1 + x / 20), 1.25);
+  if (!isFinite(v) || v < 0) return 0;
+  return Math.floor(v);
+}
+
 function spellBloodFind(){
   if (challengeBonus().bloodDisabled){ toast('无红雾挑战中禁用红雾仪式'); return; }
   var b = gameState.blood;
-  if (b.dropBonus >= 100){ toast('红雾寻宝已达上限 +100%'); return; }
   if (b.total < 100){ toast('红雾不足 100 点'); return; }
-  b.total -= 100;
-  b.dropBonus = Math.min(100, b.dropBonus + 10);
-  toast('红雾寻宝：本轮掉率 +' + b.dropBonus + '%');
+  var spent = b.total;
+  b.total = 0;
+  b.bloodDropSpent = Math.max(0, numOr(b.bloodDropSpent, 0)) + spent;
+  toast('红雾寻宝：投入 ' + fmt(spent) + ' 红雾，本轮掉率 +' + bloodDropBonus() + '%');
   updateUI();
 }
 
@@ -1925,6 +1941,559 @@ function stepDiggers(dt){
   diggerPauseAll('赛钱不足以支付下一次运行');
 }
 
+/* =========================================================
+   幻想乡委托板（第 203 关解锁）· Quests + QP 商店
+   —— 委托物是纯进度计数：不进背包、不占格、不参与合并与溢出
+   —— 所有计时都走 stepQuests(dt)，离线由 simulateOffline 的步长推进
+   —— QP 与商店强化跨重生保留（重生只清本轮修行与资源）
+   ========================================================= */
+
+/** 解锁判定：历史最佳关卡达到 203（推图侧在通关广播里对齐） */
+function questUnlocked(){ return gameState.incursion.bestStageEver >= QUEST_CONFIG.unlockStage; }
+/* 兼容：早期草稿用的是复数名 */
+function questsUnlocked(){ return questUnlocked(); }
+
+function qpDef(id){
+  for (var i = 0; i < QP_SHOP.length; i++) if (QP_SHOP[i].id === id) return QP_SHOP[i];
+  return null;
+}
+
+/** 已买等级（可传候选 state：读档清洗时算的是候选对象而不是 gameState） */
+function qpLv(id, state){
+  var st = state || gameState;
+  var def = qpDef(id);
+  if (!def) return 0;
+  return clampInt(numOr(st.qpShop && st.qpShop[id], 0), 0, def.maxLv);
+}
+
+/** 下一级价格：base × growth^已买等级，向上取整（先削掉浮点尾数噪音，再 ceil） */
+function qpCost(id){
+  var def = qpDef(id);
+  if (!def) return 0;
+  var lv = qpLv(id);
+  if (lv >= def.maxLv) return 0;
+  var raw = def.base * Math.pow(def.growth, lv);
+  var c = Math.ceil(raw - 1e-9);
+  return (isFinite(c) && c > 0) ? c : 0;
+}
+
+/** 该商店项每级提供的百分点（数值写在 data/systems.js 的 per 字段） */
+function qpPer(id){
+  var def = qpDef(id);
+  if (def && isFinite(def.per)) return def.per;
+  /* 数据表被重新生成时丢了 per 字段也不至于让六个强化集体失效 */
+  var fallback = { qp_idle:7, qp_all_cap:15, qp_all_stats:20, qp_tsuku_bank:1, qp_mac_bank:2, qp_trinket_slot:0 };
+  return isFinite(fallback[id]) ? fallback[id] : 0;
+}
+
+/* —— 六项 QP 强化的对外口径：其它文件只读这些函数，别在别处重算 —— */
+function qpAllCapPct(){ return qpPer('qp_all_cap') * qpLv('qp_all_cap'); }            // 灵力 / 魔力 / 信仰上限 +pp
+function qpCapMul(){ return 1 + qpAllCapPct() / 100; }                                // 冒险三个上限函数直接乘它
+function qpStatsPct(){ return qpPer('qp_all_stats') * qpLv('qp_all_stats'); }         // 主线与冒险攻防 +pp
+function qpStatsMul(){ return 1 + qpStatsPct() / 100; }
+function qpTsukuBankPct(){ return qpPer('qp_tsuku_bank') * qpLv('qp_tsuku_bank'); }   // 付丧入库比例 +pp
+function qpMacBankPct(){ return qpPer('qp_mac_bank') * qpLv('qp_mac_bank'); }         // 小神灵固化比例 +pp
+function qpTrinketSlotUnlocked(state){ return qpLv('qp_trinket_slot', state) > 0; }   // 额外饰品槽
+
+/** 佛系（Idle）收益系数：50% + 7% × 佛系委托精通等级，满级 85% */
+function questIdleRate(){
+  var r = QUEST_CONFIG.idleRateBase + QUEST_CONFIG.idleRatePerLv * qpLv('qp_idle');
+  if (!isFinite(r)) r = QUEST_CONFIG.idleRateBase;
+  return Math.max(0, Math.min(0.85, r));
+}
+
+/**
+ * 单条委托奖励：base 由 bestStage 决定，再乘 QP 获取倍率（qpGainMul 在 formulas.js）。
+ * 被佛系推过进度的委托按佛系系数结算，手动刷满的是 100%。
+ */
+function questRewardFor(quest, kind){
+  if (!quest) return 0;
+  var stage = Math.max(0, numOr(gameState.incursion.bestStageEver, 0));
+  var base = (kind === 'major')
+    ? QUEST_CONFIG.majorBase + stage * QUEST_CONFIG.majorPerStage
+    : QUEST_CONFIG.minorBase + stage * QUEST_CONFIG.minorPerStage;
+  var mul = (typeof qpGainMul === 'function') ? qpGainMul() : 1;
+  if (!isFinite(mul) || mul <= 0) mul = 1;
+  var r = Math.round(base * mul * (quest.idleUsed ? questIdleRate() : 1));
+  if (!isFinite(r) || r < 0) r = 0;
+  return Math.min(Number.MAX_SAFE_INTEGER, r);
+}
+
+/**
+ * 手动刷图的进度判定概率：min(80%, 25% × 掉率倍率^0.25)。
+ * 装备上的「委托掉落%」词条作为倍率叠在基数上，但仍然受 80% 硬顶约束。
+ */
+function questManualChance(){
+  var dropFactor = 1;
+  if (typeof adventureDropModifiers === 'function'){
+    var mods = adventureDropModifiers();
+    if (mods && isFinite(mods.total) && mods.total > 0) dropFactor = mods.total;
+  }
+  var base = QUEST_CONFIG.manualChanceBase * Math.pow(dropFactor, QUEST_CONFIG.manualChancePow);
+  var bonus = 0;
+  if (typeof equipBonus === 'function'){
+    var eq = equipBonus();
+    if (eq && isFinite(eq.questDropPct) && eq.questDropPct > 0) bonus = eq.questDropPct / 100;
+  }
+  var chance = base * (1 + bonus);
+  if (!isFinite(chance) || chance < 0) chance = 0;
+  return Math.min(QUEST_CONFIG.manualChanceCap, chance);
+}
+
+/** 可抽的委托目标池：已解锁的普通地图（排除安全区与泰坦图，必须带套装键） */
+function questZonePool(){
+  var pool = [];
+  for (var i = 0; i < ZONES.length; i++){
+    var z = ZONES[i];
+    if (!z || !(z.id >= 1) || !z.setKey || z.safe || z.titan) continue;
+    if (typeof zoneUnlocked === 'function' && !zoneUnlocked(z.id)) continue;
+    pool.push(z.id);
+  }
+  return pool;
+}
+
+/** 抽一张目标地图：优先不跟已有委托撞图，撞满了再退回全池 */
+function questPickZone(pool){
+  if (!pool || !pool.length) return -1;
+  var used = {}, i;
+  var q = gameState.quests;
+  for (i = 0; i < q.majors.length; i++) used[q.majors[i].zone] = 1;
+  if (q.minor) used[q.minor.zone] = 1;
+  var free = [];
+  for (i = 0; i < pool.length; i++) if (!used[pool[i]]) free.push(pool[i]);
+  var list = free.length ? free : pool;
+  var idx = Math.floor(Math.random() * list.length);
+  if (!(idx >= 0 && idx < list.length)) idx = 0;
+  return list[idx];
+}
+
+/** 委托物需求数量：重要 15~50，日常 15~30 */
+function questNeed(kind){
+  var min = (kind === 'major') ? QUEST_CONFIG.majorNeedMin : QUEST_CONFIG.minorNeedMin;
+  var max = (kind === 'major') ? QUEST_CONFIG.majorNeedMax : QUEST_CONFIG.minorNeedMax;
+  var n = min + Math.floor(Math.random() * (max - min + 1));
+  return Math.min(max, Math.max(min, n));
+}
+
+/** 日常委托：无限接取（接满就换，不占用重要委托的库存） */
+function questAcceptMinor(){
+  if (!questUnlocked()) return false;
+  var q = gameState.quests;
+  var pool = questZonePool();
+  if (!pool.length) return false;
+  var zone = questPickZone(pool);
+  if (!(zone >= 0)) return false;
+  q.minor = { zone: zone, need: questNeed('minor'), progress: 0, idleUsed: false };
+  return true;
+}
+
+/** 重要委托：补发一个；囤满 6 个就补不进去 */
+function questAddMajor(){
+  if (!questUnlocked()) return false;
+  var q = gameState.quests;
+  if (q.majors.length >= QUEST_CONFIG.majorMax) return false;
+  var pool = questZonePool();
+  if (!pool.length) return false;
+  var zone = questPickZone(pool);
+  if (!(zone >= 0)) return false;
+  q.majors.push({ id: (q.seq = numOr(q.seq, 0) + 1), zone: zone, need: questNeed('major'),
+    progress: 0, idleUsed: false });
+  return true;
+}
+
+/** QP 入账：只收整数，且余额与累计都不得越过安全整数 */
+function questCreditQp(reward){
+  if (!Number.isSafeInteger(reward) || reward < 1) return false;
+  var qp = gameState.qp;
+  if (!isFinite(qp.current) || !isFinite(qp.total)) return false;
+  if (qp.current > Number.MAX_SAFE_INTEGER - reward) return false;
+  if (qp.total > Number.MAX_SAFE_INTEGER - reward) return false;
+  qp.current += reward;
+  qp.total += reward;
+  return true;
+}
+
+/** 交一条重要委托（按 id 定位，进度没满不给交） */
+function questClaimMajor(id){
+  if (!questUnlocked()) return 0;
+  var q = gameState.quests;
+  for (var i = 0; i < q.majors.length; i++){
+    var m = q.majors[i];
+    if (m.id !== id) continue;
+    if (m.progress < m.need) return 0;
+    var reward = questRewardFor(m, 'major');
+    if (!questCreditQp(reward)) return 0;
+    q.majors.splice(i, 1);
+    q.completed = numOr(q.completed, 0) + 1;
+    q.majorCompleted = numOr(q.majorCompleted, 0) + 1;
+    return reward;
+  }
+  return 0;
+}
+
+/** 交日常委托：结算 QP 后清空，由调用方决定接不接下一个（佛系会自动接） */
+function questClaimMinor(){
+  if (!questUnlocked()) return 0;
+  var q = gameState.quests, m = q.minor;
+  if (!m || m.progress < m.need) return 0;
+  var reward = questRewardFor(m, 'minor');
+  if (!questCreditQp(reward)) return 0;
+  q.completed = numOr(q.completed, 0) + 1;
+  q.minorCompleted = numOr(q.minorCompleted, 0) + 1;
+  q.minor = null;
+  return reward;
+}
+
+/**
+ * 击杀回调（js/adventure.js 在普通怪死亡时调用）：只有委托指定的地图才判定，
+ * 每条委托独立 roll，命中就 +1 点进度。委托物纯计数，不进背包。
+ */
+function questMonsterKilled(zoneId){
+  if (!questUnlocked() || !Number.isInteger(zoneId)) return 0;
+  var q = gameState.quests;
+  var chance = questManualChance();
+  var gained = 0, i;
+  for (i = 0; i < q.majors.length; i++){
+    var m = q.majors[i];
+    if (m.zone !== zoneId || m.progress >= m.need) continue;
+    if (Math.random() < chance){ m.progress++; gained++; }
+  }
+  var mi = q.minor;
+  if (mi && mi.zone === zoneId && mi.progress < mi.need && Math.random() < chance){
+    mi.progress++;
+    gained++;
+  }
+  return gained;
+}
+
+/**
+ * 委托计时（在线 stepGame 与离线 simulateOffline 共用；纯 dt 驱动，绝不读 Date.now）：
+ *  1. 解锁后先发第一份重要委托，别让玩家干等 90 分钟；
+ *  2. 每 90 分钟补发 1 份，囤满 6 份就停表（囤满期间不再攒时间）；
+ *  3. 佛系模式每 5 秒推进 1 点日常进度，满了自动领奖并接下一个日常。
+ */
+function stepQuests(dt){
+  if (!Number.isFinite(dt) || dt <= 0) return;
+  if (!questUnlocked()) return;
+  var q = gameState.quests;
+
+  /* 首次解锁 */
+  if (!q.seeded){
+    q.seeded = true;
+    questAddMajor();
+  }
+
+  /* 日常委托：没接就补一个（无限接取） */
+  if (!q.minor) questAcceptMinor();
+
+  /* 重要委托补发 */
+  if (q.majors.length >= QUEST_CONFIG.majorMax){
+    q.majorTimer = 0;
+  } else {
+    var acc = Math.max(0, numOr(q.majorTimer, 0)) + dt;
+    var n = Math.floor(acc / QUEST_CONFIG.majorSeconds);
+    if (n > 0){
+      acc -= n * QUEST_CONFIG.majorSeconds;
+      for (var i = 0; i < n; i++) if (!questAddMajor()) break;
+      if (q.majors.length >= QUEST_CONFIG.majorMax) acc = 0;
+    }
+    q.majorTimer = acc;
+  }
+
+  /* 佛系自动模式 */
+  if (!q.idle){
+    q.idleTimer = 0;
+    return;
+  }
+  var total = Math.max(0, numOr(q.idleTimer, 0)) + dt;
+  var steps = Math.floor(total / QUEST_CONFIG.idleSeconds);
+  q.idleTimer = Math.max(0, total - steps * QUEST_CONFIG.idleSeconds);
+  if (steps <= 0) return;
+  var guard = 0;
+  while (steps > 0 && guard++ < 1000000){
+    if (!q.minor && !questAcceptMinor()) return;
+    var m = q.minor;
+    var left = m.need - m.progress;
+    if (left <= 0){
+      if (!questClaimMinor()) return;
+      q.idleClaims = numOr(q.idleClaims, 0) + 1;
+      continue;
+    }
+    m.idleUsed = true;
+    var gain = Math.min(steps, left);
+    m.progress += gain;
+    steps -= gain;
+    if (m.progress < m.need) return;
+    if (!questClaimMinor()) return;
+    q.idleClaims = numOr(q.idleClaims, 0) + 1;
+  }
+  /* 点正好在领奖那一刻用完：立刻补一条日常，别让面板空一帧 */
+  if (!q.minor) questAcceptMinor();
+}
+
+/** 买一级 QP 强化（永久，跨重生保留） */
+function qpBuy(id){
+  if (!questUnlocked()) return false;
+  var def = qpDef(id);
+  if (!def) return false;
+  var lv = qpLv(id);
+  if (lv >= def.maxLv) return false;
+  var cost = qpCost(id);
+  if (!(cost > 0) || gameState.qp.current < cost) return false;
+  gameState.qp.current -= cost;
+  gameState.qpShop[id] = lv + 1;
+  gameState.quests.qpSpent = numOr(gameState.quests.qpSpent, 0) + cost;
+  /* 上限 / 饰品槽 / 攻防乘区都可能变了：清背包缓存后整屏重算 */
+  invSigCache = invShellSig = '';
+  refreshIdle();
+  refreshMagicIdle();
+  refreshFaithIdle();
+  updateUI();
+  saveGame(true);
+  toast(def.name + ' 升到 Lv.' + (lv + 1));
+  return true;
+}
+
+/* ---------- 界面：静态骨架只建一次，逐帧只写文字与进度条 ---------- */
+var QS_REFS = { built: false, helpBound: false, rows: [], shop: {} };
+
+function questItemName(zoneId){
+  if (zoneId === 25) return '梦境碎片';
+  if (zoneId === 26) return '纯粹光尘';
+  if (zoneId === 27) return '三界月之证';
+  var z = ZONES[zoneId];
+  return (z ? z.name : '冒险区') + '的补给凭证';
+}
+
+function buildQuestList(){
+  /* 右上角 [该怎么做?]：与付丧灵气同一套折叠，不依赖全局帮助浮窗 */
+  if (!QS_REFS.helpBound){
+    var hb = E('qs-help-btn');
+    if (hb){
+      QS_REFS.helpBound = true;
+      hb.addEventListener('click', function(){
+        var box = E('qs-help');
+        if (!box) return;
+        box.hidden = !box.hidden;
+        hb.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');
+      });
+    }
+  }
+  if (QS_REFS.built) return;
+  var majorHost = E('qs-major-list');
+  if (!majorHost) return;
+
+  /* —— 重要委托：固定 6 行骨架（补发 / 领取只换内容，不重建 DOM） —— */
+  QS_REFS.rows = [];
+  for (var i = 0; i < QUEST_CONFIG.majorMax; i++){
+    var row = document.createElement('div');
+    row.className = 'qs-row empty';
+    row.innerHTML =
+      '<div class="qs-row-head">' +
+        '<span class="qs-zone" data-qs-zone>空位 · 等待补发</span>' +
+        '<span class="qs-item" data-qs-item>—</span>' +
+        '<b class="qs-prog" data-qs-prog>—</b>' +
+      '</div>' +
+      '<div class="qs-bar"><i data-qs-fill></i></div>' +
+      '<div class="qs-row-foot">' +
+        '<span class="qs-reward" data-qs-reward>—</span>' +
+        '<button class="btn btn-mini qs-claim" type="button" data-qs-claim disabled>交任务</button>' +
+        '<button class="btn btn-mini qs-go" type="button" data-qs-go disabled>前往目标</button>' +
+      '</div>';
+    majorHost.appendChild(row);
+
+    var refs = {
+      id: 0,
+      row: row,
+      zone: row.querySelector('[data-qs-zone]'),
+      item: row.querySelector('[data-qs-item]'),
+      prog: row.querySelector('[data-qs-prog]'),
+      fill: row.querySelector('[data-qs-fill]'),
+      reward: row.querySelector('[data-qs-reward]'),
+      claim: row.querySelector('[data-qs-claim]'),
+      go: row.querySelector('[data-qs-go]')
+    };
+    (function(r){
+      r.claim.addEventListener('click', function(){
+        var got = questClaimMajor(r.id);
+        if (got > 0){
+          saveGame(true);
+          toast('重要委托完成，获得 ' + qpText(got) + ' QP');
+        }
+        updateQuestView();
+      });
+      r.go.addEventListener('click', function(){
+        var q = gameState.quests;
+        for (var k = 0; k < q.majors.length; k++){
+          if (q.majors[k].id !== r.id) continue;
+          goQuestZone(q.majors[k].zone);
+          return;
+        }
+      });
+    })(refs);
+    QS_REFS.rows.push(refs);
+  }
+
+  /* —— 日常委托：一条，勾选佛系后自动循环 —— */
+  var claimBtn = E('qs-minor-claim');
+  if (claimBtn){
+    claimBtn.addEventListener('click', function(){
+      var got = questClaimMinor();
+      if (got > 0){
+        questAcceptMinor();
+        saveGame(true);
+        toast('日常委托完成，获得 ' + qpText(got) + ' QP');
+      }
+      updateQuestView();
+    });
+  }
+  var goBtn = E('qs-minor-go');
+  if (goBtn){
+    goBtn.addEventListener('click', function(){
+      var m = gameState.quests.minor;
+      if (m) goQuestZone(m.zone);
+    });
+  }
+  var idleBox = E('qs-minor-idle');
+  if (idleBox){
+    idleBox.addEventListener('change', function(ev){
+      gameState.quests.idle = ev.target.checked === true;
+      if (gameState.quests.idle){
+        if (!gameState.quests.minor) questAcceptMinor();
+        gameState.quests.idleTimer = 0;
+      }
+      saveGame(true);
+      updateQuestView();
+    });
+  }
+
+  /* —— QP 商店：6 张卡片，一次构建 —— */
+  var shopHost = E('qs-shop');
+  if (shopHost){
+    QS_REFS.shop = {};
+    for (var s = 0; s < QP_SHOP.length; s++){
+      var def = QP_SHOP[s];
+      var card = document.createElement('div');
+      card.className = 'qs-card';
+      card.innerHTML =
+        '<div class="qs-card-head"><b class="qs-card-name"></b><span class="qs-card-lv" data-qs-lv></span></div>' +
+        '<p class="qs-card-desc" data-qs-desc></p>' +
+        '<button class="btn qs-card-buy" type="button" data-qs-buy>升级</button>';
+      card.querySelector('.qs-card-name').textContent = def.name;
+      card.querySelector('[data-qs-desc]').textContent = def.desc;
+      shopHost.appendChild(card);
+      var srefs = {
+        card: card,
+        lv: card.querySelector('[data-qs-lv]'),
+        buy: card.querySelector('[data-qs-buy]')
+      };
+      (function(id, r){
+        r.buy.addEventListener('click', function(){ qpBuy(id); updateQuestView(); });
+      })(def.id, srefs);
+      QS_REFS.shop[def.id] = srefs;
+    }
+  }
+
+  QS_REFS.built = true;
+}
+
+/** QP 一律显示精确整数（不进 K/M 缩写，免得买不起 / 够不够看不出来） */
+function qpText(n){
+  var v = Math.floor(numOr(n, 0));
+  if (!isFinite(v) || v < 0) v = 0;
+  return groupInt(v);
+}
+
+/** 切到委托指定的地图（沙盒 / 未解锁时静默跳过） */
+function goQuestZone(zoneId){
+  if (typeof goZone !== 'function' || !(zoneId >= 0)) return;
+  if (typeof zoneUnlocked === 'function' && !zoneUnlocked(zoneId)) return;
+  goZone(zoneId);
+  showView('adventure');
+  updateUI();
+}
+
+function updateQuestView(){
+  buildQuestList();
+  if (!QS_REFS.built) return;
+  var q = gameState.quests;
+  var unlocked = questUnlocked();
+  var idleRate = questIdleRate();
+  var full = q.majors.length >= QUEST_CONFIG.majorMax;
+  var i, m;
+
+  setText(E('qs-qp'), qpText(gameState.qp.current));
+  setText(E('qs-hud-qp'), qpText(gameState.qp.current) + ' QP');
+  setText(E('qs-hud-major'), q.majors.length + ' / ' + QUEST_CONFIG.majorMax);
+  setText(E('qs-major-count'), q.majors.length + ' / ' + QUEST_CONFIG.majorMax);
+  setText(E('qs-hud-refill'), full ? '已囤满' : mmss(QUEST_CONFIG.majorSeconds - numOr(q.majorTimer, 0)));
+  setText(E('qs-hud-idle'), Math.round(idleRate * 100) + '%');
+  setText(E('qs-minor-idle-pct'), Math.round(idleRate * 100) + '%');
+  setText(E('qs-hud-spent'), qpText(numOr(q.qpSpent, 0)));
+
+  /* 日常委托 */
+  m = q.minor;
+  setText(E('qs-hud-minor'), m ? (ZONES[m.zone] ? ZONES[m.zone].name : '冒险区') + ' ' + m.progress + ' / ' + m.need : '未接取');
+  setText(E('qs-minor-name'), m ? (ZONES[m.zone] ? ZONES[m.zone].name : '冒险区') : '未接取日常委托');
+  setText(E('qs-minor-item'), m ? questItemName(m.zone) : '接取后开始计数');
+  setText(E('qs-minor-prog'), m ? m.progress + ' / ' + m.need : '0 / 0');
+  setWidth(E('qs-minor-fill'), m ? m.progress / m.need * 100 : 0);
+  setText(E('qs-minor-reward'), m ? ('+' + qpText(questRewardFor(m, 'minor')) + ' QP' + (m.idleUsed ? '（佛系 ' + Math.round(idleRate * 100) + '%）' : '（手动全额）')) : '—');
+  var idleBox = E('qs-minor-idle');
+  if (idleBox && idleBox.checked !== (q.idle === true)) idleBox.checked = (q.idle === true);
+  var claim = E('qs-minor-claim');
+  if (claim) claim.disabled = !unlocked || !m || m.progress < m.need;
+  var go = E('qs-minor-go');
+  if (go) go.disabled = !m || !ZONES[m.zone];
+
+  /* 重要委托 6 行 */
+  for (i = 0; i < QS_REFS.rows.length; i++){
+    var r = QS_REFS.rows[i];
+    m = q.majors[i];
+    if (!m){
+      if (r.id !== 0){
+        r.id = 0;
+        r.row.className = 'qs-row empty';
+        setText(r.zone, '空位 · 等待补发');
+        setText(r.item, '—');
+        setText(r.prog, '—');
+        setText(r.reward, '—');
+        setWidth(r.fill, 0);
+        if (r.claim) r.claim.disabled = true;
+        if (r.go) r.go.disabled = true;
+      }
+      continue;
+    }
+    if (r.id !== m.id) r.id = m.id;
+    var ready = m.progress >= m.need;
+    var cls = 'qs-row' + (ready ? ' ready' : '');
+    if (r.row.className !== cls) r.row.className = cls;
+    setText(r.zone, ZONES[m.zone] ? ZONES[m.zone].name : '冒险区');
+    setText(r.item, questItemName(m.zone));
+    setText(r.prog, m.progress + ' / ' + m.need);
+    setWidth(r.fill, m.progress / m.need * 100);
+    setText(r.reward, '+' + qpText(questRewardFor(m, 'major')) + ' QP' + (m.idleUsed ? '（佛系）' : ''));
+    if (r.claim) r.claim.disabled = !unlocked || !ready;
+    if (r.go) r.go.disabled = !ZONES[m.zone];
+  }
+
+  /* QP 商店 */
+  for (i = 0; i < QP_SHOP.length; i++){
+    var def = QP_SHOP[i];
+    var refs = QS_REFS.shop[def.id];
+    if (!refs) continue;
+    var lv = qpLv(def.id);
+    var maxed = lv >= def.maxLv;
+    var cost = qpCost(def.id);
+    setText(refs.lv, 'Lv.' + lv + ' / ' + def.maxLv);
+    setText(refs.buy, maxed ? '已满级' : '升级 · ' + qpText(cost) + ' QP');
+    refs.buy.disabled = !unlocked || maxed || gameState.qp.current < cost;
+  }
+
+  var note = E('qs-note');
+  if (note) note.hidden = unlocked;
+}
+
 function faithUnlocked(){ return gameState.incursion.bestStageEver >= FAITH_UNLOCK_STAGE; }
 
 /** 信仰上限：基础 × (1 + 装备上限%) × 赞助徽章 ×1.3；琪露诺挑战中锁死 99 */
@@ -1944,7 +2513,7 @@ function macGrowCur(id, n){
   var st = macState(id);
   if (!(n > 0)) return false;
   /* v0.21.0：付丧灵气 · 万宝槌余韵 + misc7 套装词条（小神灵成长速度） */
-  n *= tsukuMul('mallet') * (1 + (equipBonus().macGrowPct || 0) / 100);
+  n *= tsukuMul('mallet') * (1 + (equipBonus().macGrowPct || 0) / 100) * misc8Mul(1.6);
   if (!(n > 0) || !isFinite(n)) return false;
   if (st.cur >= MACGUFFIN_MAX_LEVEL) return false;
   var next = st.cur + n;
@@ -2105,7 +2674,7 @@ function faithCapEff(){
   if (challengeBonus().cirnoLock) return 99;   // ⑨⑨！
   var mul = 1 + (equipBonus().faithCapPct || 0) / 100;
   if (selloutHas('moriya_badge')) mul *= 1.3;
-  return f.cap * mul * macMul('purple');   // 小神灵：紫欲（信仰上限）
+  return f.cap * mul * macMul('purple') * qpCapMul();
 }
 
 /** 信仰效率：基础 × (1 + 装备效率%) × 香火鼎盛 */
@@ -2250,7 +2819,9 @@ function wishSpeedMul(){
   var cbW = challengeBonus();
   var macW = cbW.cirnoLock ? 1 : macMul('orange');
   var misc4W = (cbW.gearDisabled || !gameState.setBonus.misc4) ? 1 : 1.5;
-  return (1 + pct / 100) * misc4W * diggerWishMul() * macW;
+  /* v0.21.3：misc6 毕业文案里写的「奇迹与微调 ×1.5」以前从未生效，这里补上（无装挑战同样屏蔽） */
+  var misc6W = (cbW.gearDisabled || !gameState.setBonus.misc6) ? 1 : 1.5;
+  return (1 + pct / 100) * misc4W * misc6W * diggerWishMul() * macW;
 }
 
 /** 每秒分给每条激活奇迹的进度（先算总速率，再按激活数均分） */
@@ -2451,7 +3022,10 @@ function stepHacks(dt){
 /* 便捷：信仰投放速率（1 点信仰每秒产出的进度） */
 function hackSpeedMul(){
   var m = 1 + (equipBonus().hackPct || 0) / 100;
-  return m * (gameState.setBonus.misc4 ? 1.5 : 1) * diggerWishMul() * macMul('orange');   // 地底核能红利 × 寻宝队 × 小神灵橙欲
+  /* v0.21.3：misc6「奇迹与微调 ×1.5」补齐，与 wishSpeedMul 同口径 */
+  var misc6W = (challengeBonus().gearDisabled || !gameState.setBonus.misc6) ? 1 : 1.5;
+  var cb = challengeBonus();
+  return m * (gameState.setBonus.misc4 && !cb.gearDisabled ? 1.5 : 1) * misc6W * diggerWishMul() * (cb.cirnoLock ? 1 : macMul('orange'));
 }
 
 /** 隙间微调每秒单点进度：信仰效率 × 微调速度词条/套装 */
@@ -2558,7 +3132,7 @@ function tsukuUnlocked(){ return gameState.incursion.bestStageEver >= TSUKU_UNLO
 /**
  * 已解锁的激活槽（初始 1 槽，上限 6 槽）。来源全部按 id 派生，不额外写状态：
  *   第 2 / 4 槽：经验商店 tsukuSlot2（50,000 EXP）/ tsukuSlot4（250,000 EXP）
- *   第 3 / 6 槽：八云紫的圈钱小店 tsuku_slot_a（4,500 AP）/ tsuku_slot_b（12,000 AP）
+ *   第 3 / 6 槽：八云紫的圈钱小店 tsuku_slot_a（450 AP）/ tsuku_slot_b（900 AP）
  *   第 5 槽  ：守矢奇迹 wish_tsuku_slot（高阶奇迹，奇迹定义上架后自动生效）
  *   tsukuSlot（v0.21.0 的旧商品）继续算，避免老存档买了槽却掉回 1 槽。
  *
@@ -2796,7 +3370,7 @@ function tsukuBankRate(){
   var rate = TSUKU_BANK_RATE;
   var cb = challengeBonus();
   if (gameState.setBonus && gameState.setBonus.misc7 && !cb.gearDisabled) rate += TSUKU_BANK_RATE_BONUS;
-  rate += (equipBonus().tsukuBankPct || 0) / 100;
+  rate += (equipBonus().tsukuBankPct || 0) / 100 + qpTsukuBankPct() / 100;
   if (!isFinite(rate) || rate < 0) rate = 0;
   return Math.min(0.5, rate);
 }
@@ -3125,6 +3699,7 @@ function resetRunForChallenge(){
   gameState.blood.total = 0;
   gameState.blood.numberMult = 1;
   gameState.blood.dropBonus = 0;
+  gameState.blood.bloodDropSpent = 0;   // v0.21.3：挑战内红雾寻宝投入同样清零
 
   /* 挑战开始时怀表等级和赛钱归零，寻宝队停工。 */
   var msC = moneyState();

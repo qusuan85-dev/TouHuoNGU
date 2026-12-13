@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#121114" />
 <title>幻想乡 NGU · 灵力修行</title>
 <!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
-  <link rel="stylesheet" href="css/base.css?v=0.21.2">
-  <link rel="stylesheet" href="css/panels.css?v=0.21.2">
-  <link rel="stylesheet" href="css/mobile.css?v=0.21.2">
+  <link rel="stylesheet" href="css/base.css?v=0.21.3">
+  <link rel="stylesheet" href="css/panels.css?v=0.21.3">
+  <link rel="stylesheet" href="css/mobile.css?v=0.21.3">
 </head>
 <body>
 <div class="app">
@@ -95,6 +95,8 @@
         <div class="titan-status" id="titan-status-5">5号·恋恋 · 未解锁</div>
         <div class="titan-status" id="titan-status-6">6号·鵺 · 未解锁</div>
         <div class="titan-status" id="titan-status-7">7号·猯藏 · 未解锁</div>
+        <div class="titan-status" id="titan-status-8">8号·雷鼓 · 未解锁</div>
+        <div class="titan-status" id="titan-status-9">9号·赫卡提亚 · 未解锁</div>
     </div>
 
     <!-- 西行妖 -->
@@ -120,7 +122,7 @@
         <button class="btn btn-info-gear" id="btn-open-info-gear" title="游戏信息 → 设置与存档">⚙</button>
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
-      <div class="ver">v0.21.2 · 幻想乡 NGU</div>
+      <div class="ver">v0.21.3 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -327,21 +329,21 @@
         <div class="spell-grid">
           <div class="spell-card">
             <div class="spell-title">血月增幅</div>
-            <div class="spell-desc">消耗全部红雾（至少 10），本轮 Number ×(1 + log10(1+红雾) × 0.35)；多次使用取最高，重生重置。</div>
+            <div class="spell-desc">消耗全部红雾（至少 10），本轮 Number ×(1 + 0.45 × 红雾<sup>0.28</sup>)；多次使用取最高，重生重置。</div>
             <div class="spell-info" id="sp-number-info">当前 ×1.0000</div>
             <button class="btn btn-wide" id="btn-spell-number">献上红雾</button>
           </div>
 
           <div class="spell-card">
             <div class="spell-title">猩红灵丹</div>
-            <div class="spell-desc">消耗全部红雾（至少 500），永久提升冒险力量与韧性（重生保留），冷却 10 分钟。</div>
+            <div class="spell-desc">消耗全部红雾（至少 500），永久提升冒险力量与韧性（重生保留），冷却 60 分钟；「高效炼丹术」每级再减 5 分钟、+20% 属性。</div>
             <div class="spell-info" id="sp-pill-info">可炼成 +0</div>
             <button class="btn btn-wide" id="btn-spell-pill">炼成灵丹</button>
           </div>
 
           <div class="spell-card">
             <div class="spell-title">红雾寻宝</div>
-            <div class="spell-desc">消耗 100 红雾，本轮冒险掉率额外 +10%（可叠加，上限 +100%），重生重置。</div>
+            <div class="spell-desc">把当前全部红雾（至少 100）投进本轮寻宝池，本轮冒险掉率 +⌊22 × log10(1 + 投入/20)<sup>1.25</sup>⌋%，可反复投入累加，重生重置。</div>
             <div class="spell-info" id="sp-find-info">当前 +0%</div>
             <button class="btn btn-wide" id="btn-spell-find">撒下红雾</button>
           </div>
@@ -431,6 +433,8 @@
         <label class="chk" id="auto-kill-wrap5" hidden><input type="checkbox" id="adv-autokill5"> 自动退治恋恋</label>
         <label class="chk" id="auto-kill-wrap6" hidden><input type="checkbox" id="adv-autokill6"> 自动退治鵺</label>
         <label class="chk" id="auto-kill-wrap7" hidden><input type="checkbox" id="adv-autokill7"> 自动退治猯藏</label>
+        <label class="chk" id="auto-kill-wrap8" hidden><input type="checkbox" id="adv-autokill8"> 自动退治雷鼓</label>
+        <label class="chk" id="auto-kill-wrap9" hidden><input type="checkbox" id="adv-autokill9"> 自动退治赫卡提亚</label>
             </div>
 
             <div class="skill-grid" id="skill-grid"></div>
@@ -534,6 +538,71 @@
           每条都有「本轮 / 永久」两个等级和一个进度池：进度按 <b>baseSpeed × (上限 × 效率)^0.22</b> 每秒入池，升 1 级需要 <b>120 × 1.015^本轮等级 × (1 + 0.08 × 本轮等级)</b> 的进度，越往后越慢。
           倍率算法是 <b>1 + k × 生效等级^0.65</b>，生效等级 = 永久银行 + 激活中的本轮等级，越高收益越平缓。
           激活槽初始 1 个，靠经验商店 / 圈钱小店的「付丧灵气槽」与守矢奇迹扩到 6 槽；未激活的灵气不生长，但它的永久等级照样全额生效。
+        </div>
+      </section>
+
+      <!-- ---------------- 幻想乡委托板（第 203 关解锁） ---------------- -->
+      <section class="view" id="view-quests" hidden>
+        <div class="block-title">
+          <span>幻想乡委托板</span>
+          <span class="block-sum">委托点数 <b id="qs-qp">0</b> QP</span>
+          <button class="btn btn-mini tk-help-btn" id="qs-help-btn" type="button" aria-expanded="false" aria-controls="qs-help">该怎么做?</button>
+        </div>
+        <p class="panel-sub">接委托后去指定地图刷怪，凑齐委托物就能交任务领 QP。委托物<b>只记数量</b>——不占背包格、不参与合并、永远不会溢出。委托、QP 与商店强化都<b>跨轮回保留</b>。</p>
+
+        <div class="tk-help" id="qs-help" hidden>
+          <div class="tk-help-h">委托板速查</div>
+          <ul>
+            <li><b>重要委托</b>：每 <b>90 分钟</b>自动补发 1 份，最多囤 <b>6 份</b>。目标从「已解锁的普通冒险地图」里随机抽（不含安全区与泰坦图），要收集 <b>15～50</b> 件专属委托物；交一份得 <b>50 + 历史最佳关卡 × 0.35</b> QP。</li>
+            <li><b>日常委托</b>：无限接取，要收集 <b>15～30</b> 件；交一份得 <b>12 + 历史最佳关卡 × 0.08</b> QP，交完可以立刻接下一个。</li>
+            <li><b>手动刷图</b>：在委托指定的地图击杀怪物时，每次击杀有 <b>min(80%, 25% × 掉率倍率^0.25)</b> 的概率让进度 +1（装备上的「委托掉落%」词条还能再抬一档），交任务拿 <b>100%</b> QP。</li>
+            <li><b>佛系自动</b>：勾选后不用切图，系统每 <b>5 秒</b>自动推进 1 点日常进度，满了自动领奖并接下一个日常。收益是 <b>50% + 7% × 佛系委托精通等级</b>（满级 5 级 = <b>85%</b>）。只要这份委托被佛系推过进度，交的时候就按佛系系数结算。</li>
+            <li><b>QP 跨重生保留</b>：委托点数与 6 项永久强化都不会因为轮回消失；<code>qp_trinket_slot</code> 直接把饰品槽永久 +1（硬顶 4 槽）。</li>
+            <li><b>零占格</b>：委托物不进背包，背包满、溢出区满都不影响委托进度。</li>
+            <li><b>离线也走</b>：关掉页面再回来，90 分钟该补的重要委托和佛系进度都会按离线秒数补上（离线结算上限 24 小时）。</li>
+          </ul>
+        </div>
+
+        <div class="mg-top qs-hud">
+          <div class="mg-stat"><span>委托点数</span><b id="qs-hud-qp">0 QP</b></div>
+          <div class="mg-stat"><span>重要委托</span><b id="qs-hud-major">0 / 6</b></div>
+          <div class="mg-stat"><span>下次补发</span><b id="qs-hud-refill">90:00</b></div>
+          <div class="mg-stat"><span>佛系收益</span><b id="qs-hud-idle">50%</b></div>
+          <div class="mg-stat"><span>已接日常</span><b id="qs-hud-minor">未接取</b></div>
+        </div>
+
+        <div class="block-title">
+          <span>重要委托</span>
+          <span class="block-sum">库存 <b id="qs-major-count">0 / 6</b></span>
+        </div>
+        <div class="qs-list" id="qs-major-list"></div>
+
+        <div class="block-title"><span>日常委托</span></div>
+        <div class="qs-minor" id="qs-minor-card">
+          <div class="qs-minor-head">
+            <b class="qs-minor-name" id="qs-minor-name">未接取日常委托</b>
+            <span class="qs-minor-item" id="qs-minor-item">接取后开始计数</span>
+            <b class="qs-prog" id="qs-minor-prog">0 / 0</b>
+          </div>
+          <div class="qs-bar"><i id="qs-minor-fill"></i></div>
+          <div class="qs-minor-foot">
+            <span class="qs-reward" id="qs-minor-reward">—</span>
+            <button class="btn btn-gold" type="button" id="qs-minor-claim" disabled>交任务</button>
+            <button class="btn" type="button" id="qs-minor-go" disabled>前往目标</button>
+            <label class="chk qs-idle"><input type="checkbox" id="qs-minor-idle"> 佛系自动模式 · 收益 <b id="qs-minor-idle-pct">50%</b></label>
+          </div>
+        </div>
+
+        <div class="block-title">
+          <span>QP 永久强化</span>
+          <span class="block-sum">已花 <b id="qs-hud-spent">0</b> QP</span>
+        </div>
+        <div class="qs-shop" id="qs-shop"></div>
+
+        <div class="ngu-note" id="qs-note" hidden>历史击败第 203 关「铃瑚」后解锁幻想乡委托板。</div>
+        <div class="ngu-note">
+          重要委托的奖励随历史最佳关卡线性增长；QP 商店六项都是永久乘区：全资源上限、全攻防、付丧入库比例、小神灵固化比例、佛系收益、额外饰品槽。
+          价格是 <b>基础价 × 成长^已买等级</b>，越往后越贵，先想清楚要哪个乘区再砸 QP。
         </div>
       </section>
 
@@ -940,7 +1009,7 @@
 
                 <div class="card">
                   <h2 class="card-title">游戏信息</h2>
-                  <div class="kv"><span>版本</span><b>v0.21.2 辉针城篇 · 存档迁移修复</b></div>
+                  <div class="kv"><span>版本</span><b>v0.21.3 绀珠传篇 · 委托板与红雾重制</b></div>
                   <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
                   <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
                   <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
@@ -1277,18 +1346,18 @@
 </div>
 
 <!-- 静态配置数据（挂载到 window.GAME_DATA） -->
-  <script src="data/core.js?v=0.21.2"></script>
-  <script src="data/stages.js?v=0.21.2"></script>
-  <script src="data/adventure.js?v=0.21.2"></script>
-  <script src="data/systems.js?v=0.21.2"></script>
+  <script src="data/core.js?v=0.21.3"></script>
+  <script src="data/stages.js?v=0.21.3"></script>
+  <script src="data/adventure.js?v=0.21.3"></script>
+  <script src="data/systems.js?v=0.21.3"></script>
 
   <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
-  <script src="js/state.js?v=0.21.2"></script>
-  <script src="js/formulas.js?v=0.21.2"></script>
-  <script src="js/training.js?v=0.21.2"></script>
-  <script src="js/adventure.js?v=0.21.2"></script>
-  <script src="js/systems.js?v=0.21.2"></script>
-  <script src="js/info_shop.js?v=0.21.2"></script>
-  <script src="js/main.js?v=0.21.2"></script>
+  <script src="js/state.js?v=0.21.3"></script>
+  <script src="js/formulas.js?v=0.21.3"></script>
+  <script src="js/training.js?v=0.21.3"></script>
+  <script src="js/adventure.js?v=0.21.3"></script>
+  <script src="js/systems.js?v=0.21.3"></script>
+  <script src="js/info_shop.js?v=0.21.3"></script>
+  <script src="js/main.js?v=0.21.3"></script>
 </body>
 </html>

@@ -249,9 +249,10 @@
       maxBought:2, stepCosts:[50, 250],
       costOf:function(bought){ return bought <= 0 ? 50 : 250; },
       fmt:function(v){ return String(v); },
-      get:function(){ return trinketSlotCount(); },
+      /* v0.21.3：改用 inventory.trinketSlots 本身计数，否则 QP 商店解锁第 4 格后这里会显示成 4 */
+      get:function(){ return Math.max(1, Math.min(3, gameState.inventory.trinketSlots | 0)); },
       apply:function(){
-        gameState.inventory.trinketSlots = Math.min(TRINKET_MAX, trinketSlotCount() + 1);
+        gameState.inventory.trinketSlots = Math.min(3, gameState.inventory.trinketSlots + 1);
         invSigCache = '';
       }
     },
@@ -406,13 +407,15 @@
   var SELLOUT_PERKS = [
     {
       /* v0.21.1：付丧灵气第 3 槽 */
-      id:'tsuku_slot_a', group:'adventure', unlockStage:178, name:'付丧灵气槽 · 三', cost:4500, limit:1, tag:'灵气',
+      /* v0.21.3：4500 AP 明显超出同期其它权益，按新稿下调到 450 AP */
+      id:'tsuku_slot_a', group:'adventure', unlockStage:178, name:'付丧灵气槽 · 三', cost:450, limit:1, tag:'灵气',
       desc:'付丧灵气激活槽 +1（第二个 AP 槽是「付丧灵气槽 · 六」）。',
       flavor:'八云紫：灵气这种东西，多开一扇窗就多一股风，风也是要收过路费的。'
     },
     {
       /* v0.21.1：付丧灵气第 6 槽 */
-      id:'tsuku_slot_b', group:'adventure', unlockStage:178, name:'付丧灵气槽 · 六', cost:12000, limit:1, tag:'灵气',
+      /* v0.21.3：12000 → 900 AP */
+      id:'tsuku_slot_b', group:'adventure', unlockStage:178, name:'付丧灵气槽 · 六', cost:900, limit:1, tag:'灵气',
       desc:'付丧灵气激活槽 +1，六槽全开的最后一格。',
       flavor:'八云紫：最后一格最贵，因为它凑齐的时候你会笑出来。'
     },

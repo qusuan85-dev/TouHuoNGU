@@ -27,10 +27,17 @@ function buildBossTables(){
       if ((s > 101 && s <= 105) || (s > 126 && s <= 130) || (s > 151 && s <= 155)){ hp *= spread; atk *= spread; }
       /* 77~100 由 2.02 / 1.95 放缓到 1.96 / 1.90，压缩风神录段约一半血量增幅 */
       /* v0.21.0：176~200《辉针城篇》的步进比神灵庙段再抬一档（2.28 / 2.18 → 2.32 / 2.22） */
-      var hpStep  = s <= 50 ? 1.85 : s <= 75 ? 1.92 : s <= 100 ? 1.96 : s <= 125 ? 2.15 : s <= 150 ? 2.25 : s <= 175 ? 2.28 : 2.32;
-      var atkStep = s <= 50 ? 1.80 : s <= 75 ? 1.86 : s <= 100 ? 1.90 : s <= 125 ? 2.08 : s <= 150 ? 2.16 : s <= 175 ? 2.18 : 2.22;
+      /* 201~225《绀珠传篇》换一套步进：2.36 / 2.26，不与辉针城的 2.32 / 2.22 混用 */
+      var hpStep  = s <= 50 ? 1.85 : s <= 75 ? 1.92 : s <= 100 ? 1.96 : s <= 125 ? 2.15 : s <= 150 ? 2.25 : s <= 175 ? 2.28 : s <= 200 ? 2.32 : 2.36;
+      var atkStep = s <= 50 ? 1.80 : s <= 75 ? 1.86 : s <= 100 ? 1.90 : s <= 125 ? 2.08 : s <= 150 ? 2.16 : s <= 175 ? 2.18 : s <= 200 ? 2.22 : 2.26;
       hp  *= hpStep;
       atk *= atkStep;
+
+      /* 绀珠传跨章墙：201 关不吃常规步进，相对 200 关直接 ×25（血）/ ×15（攻）；
+         202~205 再把跨章多出来的 ×2.5 / ×2.0 拆成 ×1.257 / ×1.189 平摊上去。
+         注意：本段的常规步进是 2.36 / 2.26（见上），不沿用辉针城那套。 */
+      if (s === 201){ hp *= 25 / hpStep; atk *= 15 / atkStep; }
+      if (s > 201 && s <= 205){ hp *= 1.257; atk *= 1.189; }
 
       /* 辉针城跨章墙：176 关的「上一关 ×25（血）/ ×15（攻）」是含本关步进在内的总量，
          所以先除掉自己那一步，再乘目标值；剩下的 ×2.5 / ×2.0 拆成 ×1.257 / ×1.189 平摊到 177~180。 */
@@ -156,16 +163,18 @@ function combatExchange(){
   if (c.playerHp <= 0){ onPlayerDefeated(); }
 }
 
-/** 历史首杀奖励：1~3 关 1 EXP；4~10 关 n-2；辉针城 176~200 关按设计稿 620 → 1,200 EXP 线性递增 */
+/** 历史首杀奖励：1~3 关 1 EXP；4~10 关 n-2；辉针城 176~200 关按设计稿 620 → 1,200 EXP 线性递增；绀珠传 201~225 关 1,250 → 2,400 EXP */
 function bossExpFirst(stage){
   var n = Math.max(1, stage | 0);
+  if (n >= 201) return Math.round(1250 + (Math.min(n, 225) - 201) * 1150 / 24);
   if (n >= 176) return Math.round(620 + (Math.min(n, 200) - 176) * (1200 - 620) / 24);
   return n <= 4 ? 1 : Math.max(1, Math.floor(n * 0.6));
 }
 
-/** 本轮重打奖励：1~3 关 0 EXP；4~10 关 max(1, floor((n-3)/2))；辉针城按首杀的 15%（90~180 EXP） */
+/** 本轮重打奖励：1~3 关 0 EXP；4~10 关 max(1, floor((n-3)/2))；辉针城按首杀的 15%（90~180 EXP）；绀珠传按首杀的 15%（188~360 EXP，不再套 90~180 的 clamp） */
 function bossExpRebirth(stage){
   var n = Math.max(1, stage | 0);
+  if (n >= 201) return Math.round(bossExpFirst(n) * 0.15);
   if (n >= 176) return Math.max(90, Math.min(180, Math.round(bossExpFirst(n) * 0.15)));
   return n <= 4 ? 0 : Math.max(1, Math.floor((n - 4) / 4));
 }
@@ -238,6 +247,23 @@ function awardBossKill(stage){
     if (inc.bestStageEver >= CHAL_UNLOCK_STAGE && prevBest < CHAL_UNLOCK_STAGE){
       pushLog('东方挑战模式已解锁', 'good');
       toast('挑战模式已解锁');
+    }
+    /* v0.21.3：绀珠传篇四个解锁节点（只做广播；页签与地图的实际开放各自读 bestStageEver / zone.unlockStage） */
+    if (inc.bestStageEver >= 203 && prevBest < 203){
+      pushLog('——【幻想乡委托板（Quests & QP 商店）】正式解锁！（左侧导航新增页签）', 'good');
+      toast('幻想乡委托板已解锁');
+    }
+    if (inc.bestStageEver >= 207 && prevBest < 207){
+      pushLog('——【25 号冒险地图：梦境世界】正式解锁！', 'good');
+      toast('新地图：梦境世界');
+    }
+    if (inc.bestStageEver >= 216 && prevBest < 216){
+      pushLog('——【26 号冒险地图：静海·月球都市】正式解锁！', 'good');
+      toast('新地图：静海·月球都市');
+    }
+    if (inc.bestStageEver >= 225 && prevBest < 225){
+      pushLog('——【9 号泰坦：赫卡提亚·拉碧斯拉祖利】与【27 号冒险地图：地狱三界月】正式解锁！（第 226 关《天空璋篇》敬请期待！）', 'good');
+      toast('新泰坦：赫卡提亚 · 新地图：地狱三界月');
     }
     /* v0.21.1：辉针城篇四个解锁节点 */
     if (inc.bestStageEver >= TSUKU_UNLOCK_STAGE && prevBest < TSUKU_UNLOCK_STAGE){
@@ -348,9 +374,13 @@ function awardBossKill(stage){
       pushLog('《星莲船篇》通关：前 150 关贯通——宝船落地了，账本翻到了下一座大祀庙', 'good');
       toast('星莲船篇通关');
     }
+    if (inc.bestStageEver >= 200 && prevBest < 200){
+      pushLog('《辉针城篇》通关：前 200 关贯通——万宝槌的余韵散尽，倒挂的城又正了过来', 'good');
+      toast('辉针城篇通关');
+    }
     if (inc.bestStageEver >= BOSS_COUNT && prevBest < BOSS_COUNT){
-      pushLog('《神灵庙篇》通关：全 ' + BOSS_COUNT + ' 关贯通——十七条宪法念完了，天上多了一座倒挂的城', 'good');
-      toast('神灵庙篇通关');
+      pushLog('《绀珠传篇》通关：全 ' + BOSS_COUNT + ' 关贯通——三界地狱的大门在静海尽头为你敞开', 'good');
+      toast('绀珠传篇通关');
     }
 
     /* —— 资源解锁提示（跨关卡通用，按 bestStageEver 首次越过时触发一次） —— */
@@ -728,6 +758,7 @@ function doRebirth(){
   gameState.blood.numberMult = 1;
   gameState.sakura.voidMult = 1;   // 虚数之果：本轮有效，重生重置
   gameState.blood.dropBonus = 0;
+  gameState.blood.bloodDropSpent = 0;   // v0.21.3：红雾寻宝投入量同样只保本轮
 
   /* 怀表：等级与赛钱清零，赛钱箱冷却/投币记录跨重生保留 */
   var ms = moneyState();

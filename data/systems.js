@@ -124,7 +124,7 @@
      消耗 = floor(base * mul ^ 当前等级) */
   var BLOOD_PERKS = [
     { id:'alchemy',   name:'高效炼丹术',   maxLv:5,  base:2000,  mul:4,
-      effect:'灵丹冷却 -1 分钟（最低 5 分钟），灵丹永久属性 +15%' },
+      effect:'灵丹冷却 -5 分钟（60 分钟 → 最低 35 分钟），灵丹永久属性 +20%' },
     { id:'nguFeed',   name:'血雾反哺 NGU', maxLv:10, base:5000,  mul:3,
       effect:'全部 NGU（灵力 + 魔力）速度 +12%' },
     { id:'thrift',    name:'红魔馆节流术', maxLv:5,  base:15000, mul:5,
@@ -308,6 +308,87 @@
 
   /* —— 导出 —— */
   window.GAME_DATA.NGU_DEFS = NGU_DEFS;
+  /* —— 幻想乡委托板（第 203 关解锁）——
+     majorSeconds：每 90 分钟补发 1 个重要委托，囤积上限 majorMax
+     idleSeconds ：佛系模式每 5 秒自动推进 1 点
+     need*       ：委托物需求区间（纯计数，不占背包格）
+     major/minorBase/PerStage：奖励 = round((base + bestStage × perStage) × qpGainMul()) */
+  window.GAME_DATA.QUEST_CONFIG = {
+    unlockStage: 203,
+    majorSeconds: 5400,
+    majorMax: 6,
+    idleSeconds: 5,
+    majorNeedMin: 15,
+    majorNeedMax: 50,
+    minorNeedMin: 15,
+    minorNeedMax: 30,
+    majorBase: 50,
+    majorPerStage: 0.35,
+    minorBase: 12,
+    minorPerStage: 0.08,
+    manualChanceBase: 0.25,
+    manualChancePow: 0.25,
+    manualChanceCap: 0.8,
+    idleRateBase: 0.5,
+    idleRatePerLv: 0.07
+  };
+  /* per = 每级生效的百分点（qp_idle 是自动委托收益，其余见各自说明） */
+  window.GAME_DATA.QP_SHOP = [
+  {
+    "id": "qp_idle",
+    "name": "佛系委托精通",
+    "maxLv": 5,
+    "base": 80,
+    "growth": 2,
+    "per": 7,
+    "desc": "自动委托收益每级 +7 个百分点，50% → 85%"
+  },
+  {
+    "id": "qp_all_cap",
+    "name": "全资源上限增幅",
+    "maxLv": 20,
+    "base": 120,
+    "growth": 1.35,
+    "per": 15,
+    "desc": "灵力、魔力、信仰上限每级 +15%，独立乘区"
+  },
+  {
+    "id": "qp_all_stats",
+    "name": "全攻防永久乘区",
+    "maxLv": 25,
+    "base": 150,
+    "growth": 1.35,
+    "per": 20,
+    "desc": "主线与冒险力量、韧性每级 +20%，独立乘区"
+  },
+  {
+    "id": "qp_tsuku_bank",
+    "name": "付丧灵气入库精通",
+    "maxLv": 5,
+    "base": 300,
+    "growth": 2.2,
+    "per": 1,
+    "desc": "每级重生入库比例 +1 个百分点，最多 +5%"
+  },
+  {
+    "id": "qp_mac_bank",
+    "name": "小神灵固化精通",
+    "maxLv": 5,
+    "base": 300,
+    "growth": 2.2,
+    "per": 2,
+    "desc": "每级重生固化比例 +2 个百分点，最多 +10%"
+  },
+  {
+    "id": "qp_trinket_slot",
+    "name": "额外饰品装备槽",
+    "maxLv": 1,
+    "base": 2500,
+    "growth": 1,
+    "per": 0,
+    "desc": "永久增加 1 个饰品槽，最多同时穿戴 4 件饰品"
+  }
+];
   window.GAME_DATA.NGU_MAGIC_DEFS = NGU_MAGIC_DEFS;
   window.GAME_DATA.CHALLENGES = CHALLENGES;
   window.GAME_DATA.CHALLENGE_TF_STOPS = CHALLENGE_TF_STOPS;
