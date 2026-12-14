@@ -1981,8 +1981,9 @@ function qpCost(id){
 function qpPer(id){
   var def = qpDef(id);
   if (def && isFinite(def.per)) return def.per;
-  /* 数据表被重新生成时丢了 per 字段也不至于让六个强化集体失效 */
-  var fallback = { qp_idle:7, qp_all_cap:15, qp_all_stats:20, qp_tsuku_bank:1, qp_mac_bank:2, qp_trinket_slot:0 };
+  /* 数据表被重新生成时丢了 per 字段也不至于让这些强化集体失效 */
+  var fallback = { qp_idle:7, qp_all_cap:15, qp_all_stats:20, qp_tsuku_bank:1, qp_mac_bank:2, qp_trinket_slot:0,
+    qp_card_slot:2, qp_mayo:25 };
   return isFinite(fallback[id]) ? fallback[id] : 0;
 }
 
@@ -3992,6 +3993,33 @@ function shopCardSpeedMul(){
   return 1 + per * lv;
 }
 
+/**
+ * 四季卡组暂存栏当前容量：基础 12 张，三处商店各 +2 张，上限 24 张。
+ *   经验商店 cardSlot（maxBought 3）  → +6（12 → 18）
+ *   圈钱小店 card_slot_a（limit 1）   → +2（18 → 20）
+ *   QP 商店 qp_card_slot（maxLv 2）   → +4（20 → 24）
+ * CARDS_CONFIG.capacity 只作为「基础容量 12」，运行时的容量判断一律走这里。
+ * 可选参数 st：读档清洗时 gameState 还没换上新对象，可传入正在清洗的 state 直接取购买记录。
+ */
+function cardCapacity(st){
+  var base = CARDS_CONFIG.capacity;
+  var expLv = 0, apLv = 0, qpLev = 0;
+  if (st && typeof st === 'object'){
+    var pur = (st.expShop && st.expShop.purchased) ? st.expShop.purchased : {};
+    var sold = (st.sellout && st.sellout.bought) ? st.sellout.bought : {};
+    var qps = (st.qpShop && typeof st.qpShop === 'object') ? st.qpShop : {};
+    expLv = Math.min(3, Math.max(0, Math.floor(numOr(pur.cardSlot, 0))));
+    apLv = Math.min(1, Math.max(0, Math.floor(numOr(sold.card_slot_a, 0))));
+    qpLev = Math.min(2, Math.max(0, Math.floor(numOr(qps.qp_card_slot, 0))));
+  } else {
+    if (typeof shopLevel === 'function') expLv = Math.max(0, Math.floor(numOr(shopLevel('cardSlot'), 0)));
+    if (typeof selloutBought === 'function') apLv = Math.max(0, Math.floor(numOr(selloutBought('card_slot_a'), 0)));
+    if (typeof qpLv === 'function') qpLev = Math.max(0, Math.floor(numOr(qpLv('qp_card_slot'), 0)));
+  }
+  var n = base + 2 * expLv + 2 * apLv + 2 * qpLev;
+  return Math.max(base, Math.min(24, n));
+}
+
 /** 卡牌凝聚速度倍率：装备 / misc9 卡速词条 × 经验商店 */
 function cardGenSpeedMul(){
   if (typeof cardsUnlocked === 'function' && !cardsUnlocked()) return 1;
@@ -4016,7 +4044,9 @@ function cardDustMul(){
 }
 
 function cardDustPerMin(){
-  return CARDS_CONFIG.dustPerMin * cardDustMul();
+  var flat = CARDS_CONFIG.dustPerMin + 0.5 * ((typeof shopLevel === 'function') ? shopLevel('mayoRate') : 0);
+  var qpMul = 1 + 0.25 * ((typeof qpLv === 'function') ? qpLv('qp_mayo') : 0);
+  return flat * qpMul * cardDustMul();
 }
 
 function cardDustPerSec(){
@@ -4038,7 +4068,7 @@ function cardIndexById(id){
 /** 随机凝聚一张卡牌：先按权重抽季节，再均匀抽 8 种属性之一 */
 function cardGenerate(){
   var c = gameState.cards;
-  if (!c || c.cards.length >= CARDS_CONFIG.capacity) return null;
+  if (!c || c.cards.length >= cardCapacity()) return null;
   var totalW = 0, i;
   for (i = 0; i < CARD_SEASONS.length; i++) totalW += CARD_SEASONS[i].weight;
   var roll = Math.random() * totalW;
@@ -4062,14 +4092,15 @@ function cardAddProgress(sec){
   if (!cardsUnlocked()) return;
   var c = gameState.cards;
   if (!c || !(sec > 0) || !isFinite(sec)) return;
-  if (c.cards.length >= CARDS_CONFIG.capacity){ c.genTimer = 0; return; }
+  var cap = cardCapacity();
+  if (c.cards.length >= cap){ c.genTimer = 0; return; }
   c.genTimer = clampNum(c.genTimer + sec * cardGenSpeedMul(), CARDS_CONFIG.genSeconds * 2);
   var guard = 0;
-  while (c.genTimer >= CARDS_CONFIG.genSeconds && c.cards.length < CARDS_CONFIG.capacity && guard++ < 100){
+  while (c.genTimer >= CARDS_CONFIG.genSeconds && c.cards.length < cap && guard++ < 100){
     c.genTimer -= CARDS_CONFIG.genSeconds;
     cardGenerate();
   }
-  if (c.cards.length >= CARDS_CONFIG.capacity) c.genTimer = 0;
+  if (c.cards.length >= cap) c.genTimer = 0;
 }
 
 function cardOnKill(){
@@ -4083,17 +4114,18 @@ function stepCards(dt){
   var c = gameState.cards;
   if (!c) return;
   c.dust = Math.min(CARDS_CONFIG.dustMax, Math.max(0, numOr(c.dust, 0) + cardDustPerSec() * dt));
-  if (c.cards.length >= CARDS_CONFIG.capacity){
+  var cap = cardCapacity();
+  if (c.cards.length >= cap){
     c.genTimer = 0;
     return;
   }
   c.genTimer = Math.max(0, numOr(c.genTimer, 0) + dt * cardGenSpeedMul());
   var guard = 0;
-  while (c.genTimer >= CARDS_CONFIG.genSeconds && c.cards.length < CARDS_CONFIG.capacity && guard++ < 1000){
+  while (c.genTimer >= CARDS_CONFIG.genSeconds && c.cards.length < cap && guard++ < 1000){
     c.genTimer -= CARDS_CONFIG.genSeconds;
     cardGenerate();
   }
-  if (c.cards.length >= CARDS_CONFIG.capacity) c.genTimer = 0;
+  if (c.cards.length >= cap) c.genTimer = 0;
 }
 
 function cardToggleLock(id){
@@ -4187,7 +4219,7 @@ function cardYeetLow(){
 function cardSecondsToNext(){
   if (!cardsUnlocked()) return 0;
   var c = gameState.cards;
-  if (!c || c.cards.length >= CARDS_CONFIG.capacity) return 0;
+  if (!c || c.cards.length >= cardCapacity()) return 0;
   var speed = cardGenSpeedMul();
   return Math.max(0, (CARDS_CONFIG.genSeconds - numOr(c.genTimer, 0)) / (speed > 0 ? speed : 1));
 }
@@ -4199,8 +4231,68 @@ function fmtCardPts(v){
   return String(Math.round(v * 100) / 100);
 }
 
-/* ---------- 四季卡牌界面：固定 12 个槽位 + 8 条属性，逐帧只改文字 ---------- */
-var CRD_REFS = { built: false, helpBound: false, rows: [], attrs: {} };
+/* ---------- 四季卡牌界面：8 条属性 + 动态卡槽行，逐帧只改文字；容量变化时才重建行 ---------- */
+var CRD_REFS = { built: false, helpBound: false, listClickBound: false, rows: [], cap: 0, attrs: {} };
+
+/**
+ * 重建卡组暂存栏的行（只在首次构建、或 cardCapacity() 变化时调用，不逐帧重建 DOM）。
+ * 点击事件只绑定一次（listClickBound），重建行不会叠加监听器。
+ * 返回是否成功建出列表容器。
+ */
+function buildCardRows(){
+  var listHost = E('crd-list');
+  if (!listHost) return false;
+  var cap = cardCapacity();
+  listHost.innerHTML = '';
+  CRD_REFS.rows = [];
+  for (var i = 0; i < cap; i++){
+    var row = document.createElement('div');
+    row.className = 'crd-row';
+    row.hidden = true;
+    row.innerHTML =
+      '<div class="crd-face">' +
+        '<b class="crd-season" data-f="season"></b>' +
+        '<span class="crd-rar" data-f="rar"></span>' +
+      '</div>' +
+      '<div class="crd-mid">' +
+        '<b class="crd-attr-name" data-f="attr"></b>' +
+        '<span class="crd-base" data-f="base"></span>' +
+      '</div>' +
+      '<div class="crd-acts">' +
+        '<button class="btn btn-mini" type="button" data-crd-act="lock"></button>' +
+        '<button class="btn btn-mini btn-gold" type="button" data-crd-act="cast"></button>' +
+        '<button class="btn btn-mini" type="button" data-crd-act="yeet"></button>' +
+      '</div>';
+    listHost.appendChild(row);
+    CRD_REFS.rows.push({
+      node: row,
+      season: row.querySelector('[data-f="season"]'),
+      rar: row.querySelector('[data-f="rar"]'),
+      attr: row.querySelector('[data-f="attr"]'),
+      base: row.querySelector('[data-f="base"]'),
+      lock: row.querySelector('[data-crd-act="lock"]'),
+      cast: row.querySelector('[data-crd-act="cast"]'),
+      yeet: row.querySelector('[data-crd-act="yeet"]')
+    });
+  }
+  CRD_REFS.cap = cap;
+  if (!CRD_REFS.listClickBound){
+    CRD_REFS.listClickBound = true;
+    listHost.addEventListener('click', function(ev){
+      var btn = ev.target.closest('button[data-crd-act]');
+      if (!btn) return;
+      var row = btn.closest('.crd-row');
+      if (!row) return;
+      var id = parseInt(row.dataset.cardId, 10);
+      if (!(id > 0)) return;
+      var act = btn.dataset.crdAct;
+      if (act === 'lock') cardToggleLock(id);
+      else if (act === 'cast') cardCast(id);
+      else if (act === 'yeet') cardYeet(id);
+    });
+  }
+  return true;
+}
 
 function buildCardsUI(){
   if (CRD_REFS.built) return;
@@ -4219,7 +4311,7 @@ function buildCardsUI(){
     }
   }
 
-  /* 8 条永久属性 */
+  /* 8 条永久属性（只建一次） */
   var attrHost = E('crd-attrs');
   if (attrHost){
     attrHost.innerHTML = '';
@@ -4244,54 +4336,8 @@ function buildCardsUI(){
     }
   }
 
-  /* 卡组暂存栏：固定 capacity 行，空位隐藏，不重建 DOM */
-  var listHost = E('crd-list');
-  if (listHost){
-    listHost.innerHTML = '';
-    CRD_REFS.rows = [];
-    for (var i = 0; i < CARDS_CONFIG.capacity; i++){
-      var row = document.createElement('div');
-      row.className = 'crd-row';
-      row.hidden = true;
-      row.innerHTML =
-        '<div class="crd-face">' +
-          '<b class="crd-season" data-f="season"></b>' +
-          '<span class="crd-rar" data-f="rar"></span>' +
-        '</div>' +
-        '<div class="crd-mid">' +
-          '<b class="crd-attr-name" data-f="attr"></b>' +
-          '<span class="crd-base" data-f="base"></span>' +
-        '</div>' +
-        '<div class="crd-acts">' +
-          '<button class="btn btn-mini" type="button" data-crd-act="lock"></button>' +
-          '<button class="btn btn-mini btn-gold" type="button" data-crd-act="cast"></button>' +
-          '<button class="btn btn-mini" type="button" data-crd-act="yeet"></button>' +
-        '</div>';
-      listHost.appendChild(row);
-      CRD_REFS.rows.push({
-        node: row,
-        season: row.querySelector('[data-f="season"]'),
-        rar: row.querySelector('[data-f="rar"]'),
-        attr: row.querySelector('[data-f="attr"]'),
-        base: row.querySelector('[data-f="base"]'),
-        lock: row.querySelector('[data-crd-act="lock"]'),
-        cast: row.querySelector('[data-crd-act="cast"]'),
-        yeet: row.querySelector('[data-crd-act="yeet"]')
-      });
-    }
-    listHost.addEventListener('click', function(ev){
-      var btn = ev.target.closest('button[data-crd-act]');
-      if (!btn) return;
-      var row = btn.closest('.crd-row');
-      if (!row) return;
-      var id = parseInt(row.dataset.cardId, 10);
-      if (!(id > 0)) return;
-      var act = btn.dataset.crdAct;
-      if (act === 'lock') cardToggleLock(id);
-      else if (act === 'cast') cardCast(id);
-      else if (act === 'yeet') cardYeet(id);
-    });
-  }
+  /* 卡组暂存栏：按 cardCapacity() 建行，空位隐藏；买完扩容由 updateCardsView 检测后重建 */
+  if (!buildCardRows()) return;
 
   var lowBtn = E('btn-crd-yeet-low');
   if (lowBtn){
@@ -4304,9 +4350,11 @@ function buildCardsUI(){
 function updateCardsView(){
   buildCardsUI();
   if (!CRD_REFS.built) return;
+  /* 卡槽容量变了（买了 EXP / AP / QP 扩容）：只在行数不一致时重建列表，平时逐帧只改文字 */
+  var cap = cardCapacity();
+  if (CRD_REFS.cap !== cap || CRD_REFS.rows.length !== cap) buildCardRows();
   var c = gameState.cards;
   var list = (c && Array.isArray(c.cards)) ? c.cards : [];
-  var cap = CARDS_CONFIG.capacity;
   var dust = (c && isFinite(c.dust)) ? c.dust : 0;
   var speed = cardGenSpeedMul();
   var perMin = cardDustPerMin();

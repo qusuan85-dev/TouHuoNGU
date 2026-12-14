@@ -1,6 +1,6 @@
 /* =========================================================
    js/adventure.js —— 幻想乡冒险 / 1~5 号泰坦 / 物品栏与装备强化
-   （含空闲 AI、拖拽合并、灵石注入、套装图鉴、三套配装预设）
+   （含空闲 AI、拖拽合并、灵石注入、套装图鉴、配装预设：初始 3 套，可扩充到 5 套）
    ========================================================= */
 
 var EQUIP_MAX_LEVEL = 100;
@@ -1209,8 +1209,8 @@ function checkSetBonus(){
                  key === 'lunar' ? 3600 :
                  key === 'misc8' ? 4000 :
                  key === 'hecatia' ? 4500 :
-                 key === 'shunka' ? 4600 :
-                 key === 'houhu' ? 5000 :
+                 key === 'seasons' ? 4800 :
+                 key === 'backdoor' ? 5200 :
                  key === 'okina' ? 6000 :
                  key === 'misc9' ? 5500 :
                  key === 'tanuki' ? 2400 :
@@ -2055,6 +2055,59 @@ function stoneValue(st){
   return Math.floor(stoneTierDef(st.tier).base * boostGainMul());
 }
 
+/**
+ * v0.22.1：装备所属区域的「装备阶位」（1~12），决定高阶灵石的百分比保底档位。
+ * 取值优先级：
+ *   ① 装备自带 zone（misc 散件）且该图有 stoneTier → 用它；
+ *   ② 装备所属套装的 zone（普通套装件没有自己的 zone，靠 setKey → EQUIP_SETS[..].zone）→ 该图 stoneTier；
+ *   ③ 同 setKey 的泰坦图（z.titan === true）的 stoneTier（如 okina / raiko / hecatia）；
+ *   ④ 都找不到（商店装等）→ 1。
+ */
+function equipTierOf(item){
+  var def = item && ITEM_MAP[item.id];
+  if (!def) return 1;
+  var z = null;
+  var i;
+  if (def.zone != null){
+    z = ZONES[def.zone];
+    if (z && z.stoneTier) return z.stoneTier;
+  }
+  var set = def.setKey ? EQUIP_SETS[def.setKey] : null;
+  if (set && set.zone != null){
+    z = ZONES[set.zone];
+    if (z && z.stoneTier) return z.stoneTier;
+  }
+  if (def.setKey){
+    for (i = 0; i < ZONES.length; i++){
+      z = ZONES[i];
+      if (z && z.titan === true && z.setKey === def.setKey && z.stoneTier) return z.stoneTier;
+    }
+  }
+  return 1;
+}
+
+/**
+ * v0.22.1：单颗灵石对某件装备的实际增益。
+ * 固定值保底 flat = stoneValue(stone)；满足门槛（灵石 Tier ≥ Ⅵ 或目标方向上限 ≥ 1e7）时，
+ * 取「上限 × 阶差百分比 × 灵石共鸣倍率」与固定值中的较大者：
+ *   高 ≥4 阶封顶 25%｜高 3 阶 23.4375%｜高 2 阶 9.375%｜高 1 阶 3.75%｜同阶 1.5%｜低 1 阶 0.25%｜低 ≥2 阶 = 纯固定值。
+ */
+function stoneGainFor(item, stone){
+  if (!stone) return 0;
+  var flat = stoneValue(stone);
+  var tier = stoneTierDef(stone.tier).tier;
+  var cap = boostCapOf(item);
+  var maxBoost = (stone.type === 'tough') ? cap.toughness : cap.power;
+  if (!(tier >= 6 || maxBoost >= 1e7)) return flat;
+  var diff = tier - equipTierOf(item);
+  var pct;
+  if (diff >= 0) pct = Math.min(0.25, 0.015 * Math.pow(2.5, diff));
+  else if (diff === -1) pct = 0.0025;
+  else pct = 0;
+  if (!(pct > 0)) return flat;
+  return Math.max(flat, Math.floor(maxBoost * pct * boostGainMul()));
+}
+
 function stoneLabel(st){
   if (!st) return '';
   /* v0.21.3：阶位表补到 Ⅺ；v0.22.0：补到 Ⅻ */
@@ -2155,7 +2208,8 @@ function injectStoneBulk(item, stone){
   /* 已经满上限：拦截，不消耗任何一颗 */
   if (remaining <= 0) return { used:0, gain:0, full:true, miss:0, left:left, capped:true };
 
-  var per = stoneValue(stone);
+  /* v0.22.1：高阶灵石按目标装备上限给百分比保底（低阶 / 前期装备与固定值完全一致） */
+  var per = stoneGainFor(item, stone);
   if (!(per > 0)) return null;
 
   var need = Math.ceil(remaining / per);
@@ -2207,7 +2261,7 @@ function injectStone(item, stone){
   if (stoneCount(stone) < 1) return false;
 
   var cap = boostCapOf(item);
-  var gain = stoneValue(stone);
+  var gain = stoneGainFor(item, stone);   // v0.22.1：与批量注入同口径（高阶灵石含百分比保底）
   if (gain <= 0) return false;
 
   if (stone.type === 'tough'){
@@ -3284,8 +3338,19 @@ function bindItemContainer(host){
 }
 
 /* =========================================================
-   QoL：三套换装预设（Gear Loadouts）
+   QoL：换装预设（Gear Loadouts）
+   v0.22.1：初始 3 套；经验商店「额外换装预设」(loadoutSlot) 与
+   圈钱小店「预设栏扩充」(loadout_slot_a) 各 +1 套，上限 5 套。
    ========================================================= */
+
+/** 当前已解锁的换装预设栏数量（3 ~ 5） */
+function loadoutSlotCount(){
+  var n = 3;
+  if (typeof shopLevel === 'function') n += Number(shopLevel('loadoutSlot')) || 0;
+  if (typeof selloutBought === 'function') n += Number(selloutBought('loadout_slot_a')) || 0;
+  return Math.max(1, Math.min(5, n));
+}
+
 function loadoutShape(it){
   if (!it) return null;
   return {
@@ -3319,7 +3384,8 @@ function findLoadoutItem(shape){
 }
 
 function saveLoadout(idx){
-  if (idx < 0 || idx > 2) return;
+  if (!(idx >= 0 && idx < loadoutSlotCount())) return;
+  if (!gameState.inventory.loadouts) gameState.inventory.loadouts = [null, null, null, null, null];
   var eq = gameState.inventory.equipped;
   var snap = { head:null, body:null, weapon:null, trinket:null, trinket2:null, trinket3:null, trinket4:null };
   var any = false;
@@ -3342,7 +3408,8 @@ function saveLoadout(idx){
 }
 
 function equipLoadout(idx){
-  if (idx < 0 || idx > 2) return;
+  if (challengeBonus().gearDisabled){ toast('无装挑战中禁用换装预设'); return; }
+  if (!(idx >= 0 && idx < loadoutSlotCount())) return;
 
   var inv = gameState.inventory;
   var snap = inv.loadouts[idx];
@@ -3425,17 +3492,29 @@ function updateLoadoutBar(){
   var host = E('loadout-bar');
   if (!host) return;
 
-  var los = gameState.inventory.loadouts || [null, null, null];
-  var names = gameState.inventory.loadoutNames || ['方案 1', '方案 2', '方案 3'];
-  var sig = '';
-  for (var s = 0; s < 3; s++) sig += (los[s] ? '1' : '0') + (names[s] || '') + '|';
+  /* v0.22.1：固定渲染 5 格；前 loadoutSlotCount() 格可用，其余为禁用锁位 */
+  var LOADOUT_DEFAULT_NAMES = ['推图攻防', '刷宝掉率', '挂机速度', '方案 4', '方案 5'];
+  var los = gameState.inventory.loadouts || [];
+  var names = gameState.inventory.loadoutNames || LOADOUT_DEFAULT_NAMES;
+  var slots = loadoutSlotCount();
+  var sig = String(slots) + '|';
+  for (var s = 0; s < 5; s++) sig += (los[s] ? '1' : '0') + (names[s] || LOADOUT_DEFAULT_NAMES[s]) + '|';
   if (sig === loadoutSig) return;
   loadoutSig = sig;
 
   var html = '';
-  for (var i = 0; i < 3; i++){
+  for (var i = 0; i < 5; i++){
+    if (i >= slots){
+      var lockTip = '在经验商店 / 圈钱小店扩充预设栏';
+      html += '<span class="lo-item locked">' +
+                '<button class="btn btn-mini btn-lo" disabled title="' + lockTip + '">🔒 预设 ' + (i + 1) + '</button>' +
+                '<button class="btn btn-mini btn-lo-rename" disabled title="' + lockTip + '">✎</button>' +
+                '<button class="btn btn-mini btn-lo-save" disabled title="' + lockTip + '">存</button>' +
+              '</span>';
+      continue;
+    }
     var has = !!los[i];
-    var name = names[i] || ('方案 ' + (i + 1));
+    var name = names[i] || LOADOUT_DEFAULT_NAMES[i] || ('方案 ' + (i + 1));
     html += '<span class="lo-item' + (has ? ' has' : '') + '">' +
               '<button class="btn btn-mini btn-lo" data-loadout="' + i + '"' +
                 ' title="' + (has ? '穿上这套配装' : '还没存过，先点「存」') + '">' +

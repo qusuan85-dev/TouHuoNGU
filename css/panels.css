@@ -2251,3 +2251,67 @@
 .crd-acts .btn{ min-height:28px; }
 .crd-acts .btn:disabled{ opacity:.45; }
 
+
+/* ============ v0.22.1：换装预设锁定位 + 通关纪念证书 ============ */
+.lo-item.locked{ opacity:.55; }
+.lo-item.locked .btn-lo{ background:#D2D2D2; color:#7A7A7A; cursor:not-allowed; }
+.lo-item.locked .btn{ cursor:not-allowed; }
+
+.cert-card{ width:min(520px, 100%); }
+.cert-frame{
+  background:linear-gradient(180deg, #FBF6E4 0%, #F3EAD0 100%);
+  border:2px solid #B99A4C;
+  outline:1px solid #D9C88A;
+  outline-offset:-6px;
+  padding:12px 14px 10px;
+  text-align:center;
+  box-shadow:inset 0 0 0 2px #FBF6E4;
+}
+.cert-seal{
+  display:inline-block;
+  margin-bottom:8px;
+  padding:2px 12px;
+  font-size:10.5px;
+  letter-spacing:.18em;
+  color:#7A2E1E;
+  background:#F7E3B5;
+  border:1px solid #C9A24A;
+  border-radius:999px;
+}
+.cert-lead{ font-size:11.5px; line-height:1.75; color:#3A3020; margin:0 0 10px; }
+.cert-lead b{ color:#8A2B1C; }
+.cert-grid{ display:flex; flex-direction:column; gap:0; border-top:1px solid #D8C68E; border-bottom:1px solid #D8C68E; margin:0 0 10px; }
+.cert-row{
+  display:flex;
+  justify-content:space-between;
+  align-items:baseline;
+  gap:10px;
+  padding:4px 2px;
+  font-size:11.5px;
+  border-bottom:1px dotted #D8C68E;
+  text-align:left;
+}
+.cert-row:last-child{ border-bottom:0; }
+.cert-row span{ color:#6A5B3A; flex:0 0 auto; }
+.cert-row b{ color:#2E2412; text-align:right; overflow-wrap:anywhere; }
+.cert-evil{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  align-items:center;
+  gap:6px;
+  margin:2px 0 8px;
+}
+.cert-evil-tag{
+  padding:2px 9px;
+  font-size:10.5px;
+  font-weight:700;
+  letter-spacing:.06em;
+  color:#F3E9D2;
+  background:#3A1F2E;
+  border:1px solid #6E3B55;
+  border-radius:3px;
+}
+.cert-evil-note{ font-size:10.5px; color:#7A2E1E; }
+.cert-sign{ margin:0; font-size:10.5px; color:#6A5B3A; letter-spacing:.08em; }
+.cert-page-actions{ display:flex; justify-content:center; margin-top:10px; }

@@ -410,6 +410,51 @@
       fmt:function(v){ return String(Math.max(0, v | 0)); },
       get:function(){ return shopLevel('cardSpeed'); },
       apply:function(){}
+    },
+    {
+      /* v0.22.1：四季卡组扩容（第 228 关解锁）：每买 1 次 +2 卡槽，12 → 18
+         价格阶梯：60,000 / 180,000 / 600,000 EXP，3 次合计 840,000 EXP
+         AP 圈钱小店 card_slot_a 再 +2、QP 商店 qp_card_slot 再 +4，合计最高 24 张 */
+      id:'cardSlot', group:'sys', name:'四季卡组扩容',
+      unit:2, unitLabel:'张', unlockStage:228, maxBought:3,
+      desc:'每次：四季卡组暂存栏 +2 张卡槽（12 → 18；再配合圈钱小店「四季卡组扩容 · 三」与 QP 商店「四季卡组扩容」最高扩到 24 张）',
+      stepCosts:[60000, 180000, 600000],
+      costOf:function(bought){
+        var a = [60000, 180000, 600000];
+        return a[Math.max(0, Math.min(a.length - 1, bought | 0))];
+      },
+      fmt:function(v){ return String(Math.max(0, v | 0)); },
+      get:function(){ return (typeof cardCapacity === 'function') ? cardCapacity() : 12; },
+      apply:function(){ /* 派生：卡槽容量由 cardCapacity() 按购买次数实时汇总 */ }
+    },
+    {
+      /* v0.22.1：四季魔尘增产（第 228 关解锁）：每级 +0.5 魔尘 / 分钟，1 → 3
+         价格阶梯：30,000 / 80,000 / 200,000 / 500,000 EXP，4 级合计 810,000 EXP */
+      id:'mayoRate', group:'sys', name:'四季魔尘增产',
+      unit:0.5, unitLabel:'魔尘 / 分钟', unlockStage:228, maxBought:4,
+      desc:'每级：四季魔尘基础产出 +0.5 / 分钟（1 → 3 / 分钟，满级后与 QP 商店「四季魔尘增产」乘算）',
+      stepCosts:[30000, 80000, 200000, 500000],
+      costOf:function(bought){
+        var a = [30000, 80000, 200000, 500000];
+        return a[Math.max(0, Math.min(a.length - 1, bought | 0))];
+      },
+      fmt:function(v){ return String(Math.round((Number(v) || 0) * 100) / 100); },
+      get:function(){ return 1 + 0.5 * ((typeof shopLevel === 'function') ? shopLevel('mayoRate') : 0); },
+      apply:function(){ /* 派生：cardDustPerMin() 读取 shopLevel('mayoRate') */ }
+    },
+    {
+      /* v0.22.1：换装预设 · 四（初始 3 套，EXP 商店 +1、圈钱小店 loadout_slot_a +1，上限 5 套） */
+      id:'loadoutSlot', group:'sys', name:'换装预设 · 四',
+      unit:1, unitLabel:'套', cost:50000, maxBought:1,
+      desc:'解锁第 4 套换装预设（圈钱小店可再解锁第 5 套，合计最多 5 套）',
+      fmt:function(v){ return String(Math.max(0, v | 0)); },
+      get:function(){
+        if (typeof loadoutSlotCount === 'function') return loadoutSlotCount();
+        var expLv = (typeof shopLevel === 'function') ? shopLevel('loadoutSlot') : 0;
+        var apLv = (typeof selloutBought === 'function') ? selloutBought('loadout_slot_a') : 0;
+        return Math.min(5, 3 + expLv + apLv);
+      },
+      apply:function(){ /* 派生：换装预设数量由 loadoutSlotCount() 按购买记录汇总 */ }
     }
   ];
 
@@ -429,6 +474,18 @@
       id:'tsuku_slot_b', group:'adventure', unlockStage:178, name:'付丧灵气槽 · 六', cost:900, limit:1, tag:'灵气',
       desc:'付丧灵气激活槽 +1，六槽全开的最后一格。',
       flavor:'八云紫：最后一格最贵，因为它凑齐的时候你会笑出来。'
+    },
+    {
+      /* v0.22.1：换装预设第 5 套（初始 3 套，经验商店 loadoutSlot +1，这里 +1，上限 5 套） */
+      id:'loadout_slot_a', group:'adventure', name:'换装预设 · 五', cost:600, limit:1, tag:'预设',
+      desc:'换装预设 +1 套（第 5 套；配合经验商店「换装预设 · 四」最多 5 套）',
+      flavor:'八云紫：衣服多备几套总没错，反正占的是隙间，不是我的地方。'
+    },
+    {
+      /* v0.22.1：四季卡组扩容 · 三（第 228 关解锁，卡槽 +2，12 → 24 的 AP 来源） */
+      id:'card_slot_a', group:'adventure', unlockStage:228, name:'四季卡组扩容 · 三', cost:1500, limit:1, tag:'卡牌',
+      desc:'四季卡组暂存栏 +2 张卡槽（经验商店、QP 商店各有扩容，三处合计最高 24 张）',
+      flavor:'八云紫：卡牌多了总得有个地方堆，隙间出租，按格收费。'
     },
     {
       id:'greed', group:'adventure', name:'灵梦的贪婪之心', cost:250, limit:1, tag:'掉率',
@@ -553,7 +610,7 @@
     inventory: { t: '物品栏 · 怎么玩', b: [
       '同名装备合并到 Lv.100 才算毕业：整套全满会在「套装图鉴」点亮永久全局加成，别刚拿到低级重复件就丢。',
       '灵石优先喂给常用主力：强化进度跟装备绑定，建议开启「自动合并」与「自动注入」。',
-      '快捷键：鼠标悬停装备按 D 合并 / A 注灵石 / L 锁定；「方案 1/2/3」可一键切换推图套 / 挂机套 / 掉率套。'
+      '快捷键：鼠标悬停装备按 D 合并 / A 注灵石 / L 锁定；「推图攻防 / 刷宝掉率 / 挂机速度」三套换装预设可一键切换（经验商店 / 圈钱小店还能各扩 1 套，最多 5 套）。'
     ] },
     ngu: { t: '幻想乡 NGU · 怎么玩', b: [
       'NGU 等级永久保留，绝不随轮回清零：前期涨得慢很正常，挂前 10～30 级换来的掉率/冒险/EXP 加成就开始滚雪球。',

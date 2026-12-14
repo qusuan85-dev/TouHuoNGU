@@ -618,8 +618,8 @@ function defaultState(){
       autoBoost: true,    // 自动注入新灵石
       filterMaxed: false, // v0.20.15：过滤已满级（Lv.100）重复掉落（老档默认关）
       newDrops: false,    // 背包里有未处理的新掉落（导航黄点）
-      loadouts: [null, null, null],  // 三套换装预设
-      loadoutNames: ['方案 1', '方案 2', '方案 3']   // 配装自定义名称
+      loadouts: [null, null, null, null, null],  // 5 套换装预设（v0.22.1：初始 3 套，EXP / AP 商店各扩 1 套，上限 5）
+      loadoutNames: ['推图攻防', '刷宝掉率', '挂机速度', '方案 4', '方案 5']   // 配装自定义名称
     },
 
     /* —— 幻想乡委托板（第 203 关解锁）——
@@ -655,7 +655,9 @@ function defaultState(){
       totalFruitsHarvested: 0,
       totalExpSpent: 0,
       totalPills: 0,
-      filteredMaxed: 0   // v0.20.15：被「过滤已满级装备」丢掉的件数（累计）
+      filteredMaxed: 0,   // v0.20.15：被「过滤已满级装备」丢掉的件数（累计）
+      normalClearShown: false,  // v0.22.1：《普通难度 250 关通关纪念证书》是否已弹过（首次击败 250 关后置真）
+      bestNumber: 1             // v0.22.1：历史最高 Number（证书展示用，Boss 击杀时采样）
     },
 
     /* —— 东方挑战模式 —— */
@@ -709,7 +711,7 @@ function defaultState(){
       graveyard:false, mausoleum:false, misc6:false, tanuki:false,
       wakai:false, keijou:false, misc7:false, raiko:false,
       dream:false, lunar:false, misc8:false, hecatia:false,
-      shunka:false, houhu:false, okina:false, misc9:false
+      seasons:false, backdoor:false, okina:false, misc9:false
     },
 
     /* —— 界面状态（一并存入存档） —— */
@@ -1181,37 +1183,6 @@ function sanitize(raw){
   s.quests.minor = sanitizeQuestEntry(minorSrc, QUEST_CONFIG.minorNeedMin, QUEST_CONFIG.minorNeedMax);
   if (s.quests.minor) delete s.quests.minor.id;
 
-  /* —— 四季卡牌：老档没有 cards 时安全初始化；卡牌只认合法季节 / 属性，超额截到容量 —— */
-  var crdSrc = (raw.cards && typeof raw.cards === 'object') ? raw.cards : {};
-  var seasonMap = {}, attrMap = {};
-  for (var csi = 0; csi < CARD_SEASONS.length; csi++) seasonMap[CARD_SEASONS[csi].id] = true;
-  for (var cdi = 0; cdi < CARD_DEFS.length; cdi++) attrMap[CARD_DEFS[cdi].id] = true;
-  s.cards.dust = clampNum(numOr(crdSrc.dust, 0), CARDS_CONFIG.dustMax);
-  s.cards.genTimer = Math.max(0, Math.min(CARDS_CONFIG.genSeconds, numOr(crdSrc.genTimer, 0)));
-  s.cards.seq = clampInt(numOr(crdSrc.seq, 0), 0, Number.MAX_SAFE_INTEGER);
-  s.cards.target = attrMap[crdSrc.target] ? crdSrc.target : 'atk';
-  s.cards.castCount = clampInt(numOr(crdSrc.castCount, 0), 0, Number.MAX_SAFE_INTEGER);
-  s.cards.yeetCount = clampInt(numOr(crdSrc.yeetCount, 0), 0, Number.MAX_SAFE_INTEGER);
-  s.cards.dustTotal = clampNum(numOr(crdSrc.dustTotal, 0), Number.MAX_SAFE_INTEGER);
-  s.cards.cards = [];
-  if (Array.isArray(crdSrc.cards)){
-    for (var cci = 0; cci < crdSrc.cards.length && s.cards.cards.length < CARDS_CONFIG.capacity; cci++){
-      var cOne = crdSrc.cards[cci];
-      if (!cOne || typeof cOne !== 'object') continue;
-      if (!seasonMap[cOne.season] || !attrMap[cOne.attr]) continue;
-      var cid = clampInt(numOr(cOne.id, 0), 0, Number.MAX_SAFE_INTEGER);
-      if (cid <= 0) cid = ++s.cards.seq;
-      else if (cid > s.cards.seq) s.cards.seq = cid;
-      s.cards.cards.push({ id: cid, season: cOne.season, attr: cOne.attr, locked: cOne.locked === true });
-    }
-  }
-  s.cards.cast = {};
-  var castSrc = (crdSrc.cast && typeof crdSrc.cast === 'object') ? crdSrc.cast : {};
-  for (var cdi2 = 0; cdi2 < CARD_DEFS.length; cdi2++){
-    var caid = CARD_DEFS[cdi2].id;
-    s.cards.cast[caid] = clampNum(numOr(castSrc[caid], 0), CARDS_CONFIG.castMax);
-  }
-
   /* —— 第二轮：战斗运行态（读档后一律不处于战斗中） —— */
   if (raw.combat && typeof raw.combat === 'object'){
     var cb = raw.combat;
@@ -1322,6 +1293,40 @@ function sanitize(raw){
     }
     s.expShop.wealthAtk = Math.max(0, Math.floor(numOr(raw.expShop.wealthAtk, 0)));
     s.expShop.wealthDef = Math.max(0, Math.floor(numOr(raw.expShop.wealthDef, 0)));
+  }
+
+  /* —— 四季卡牌：老档没有 cards 时安全初始化；卡牌只认合法季节 / 属性，超额截到容量 —— */
+  var crdSrc = (raw.cards && typeof raw.cards === 'object') ? raw.cards : {};
+  var seasonMap = {}, attrMap = {};
+  for (var csi = 0; csi < CARD_SEASONS.length; csi++) seasonMap[CARD_SEASONS[csi].id] = true;
+  for (var cdi = 0; cdi < CARD_DEFS.length; cdi++) attrMap[CARD_DEFS[cdi].id] = true;
+  s.cards.dust = clampNum(numOr(crdSrc.dust, 0), CARDS_CONFIG.dustMax);
+  s.cards.genTimer = Math.max(0, Math.min(CARDS_CONFIG.genSeconds, numOr(crdSrc.genTimer, 0)));
+  s.cards.seq = clampInt(numOr(crdSrc.seq, 0), 0, Number.MAX_SAFE_INTEGER);
+  s.cards.target = attrMap[crdSrc.target] ? crdSrc.target : 'atk';
+  s.cards.castCount = clampInt(numOr(crdSrc.castCount, 0), 0, Number.MAX_SAFE_INTEGER);
+  s.cards.yeetCount = clampInt(numOr(crdSrc.yeetCount, 0), 0, Number.MAX_SAFE_INTEGER);
+  s.cards.dustTotal = clampNum(numOr(crdSrc.dustTotal, 0), Number.MAX_SAFE_INTEGER);
+  s.cards.cards = [];
+  /* v0.22.1：卡槽可扩到 24 张，读档按「当前实际容量」截断（cardCapacity 定义在 js/systems.js） */
+  /* 注意：这一段必须放在 expShop / sellout / qpShop 清洗之后，才能按「这个档实际买了几格」算容量 */
+  var cardCapNow = (typeof cardCapacity === 'function') ? cardCapacity(s) : CARDS_CONFIG.capacity;
+  if (Array.isArray(crdSrc.cards)){
+    for (var cci = 0; cci < crdSrc.cards.length && s.cards.cards.length < cardCapNow; cci++){
+      var cOne = crdSrc.cards[cci];
+      if (!cOne || typeof cOne !== 'object') continue;
+      if (!seasonMap[cOne.season] || !attrMap[cOne.attr]) continue;
+      var cid = clampInt(numOr(cOne.id, 0), 0, Number.MAX_SAFE_INTEGER);
+      if (cid <= 0) cid = ++s.cards.seq;
+      else if (cid > s.cards.seq) s.cards.seq = cid;
+      s.cards.cards.push({ id: cid, season: cOne.season, attr: cOne.attr, locked: cOne.locked === true });
+    }
+  }
+  s.cards.cast = {};
+  var castSrc = (crdSrc.cast && typeof crdSrc.cast === 'object') ? crdSrc.cast : {};
+  for (var cdi2 = 0; cdi2 < CARD_DEFS.length; cdi2++){
+    var caid = CARD_DEFS[cdi2].id;
+    s.cards.cast[caid] = clampNum(numOr(castSrc[caid], 0), CARDS_CONFIG.castMax);
   }
 
   /* —— 第三轮：幻想乡冒险 —— */
@@ -1597,10 +1602,10 @@ function sanitize(raw){
   mergeStoneStacksInBag(s.inventory.bag);
   s.inventory.newDrops = false;
 
-  /* 换装预设：只保留仍能对应到装备图鉴的槽位 */
-  s.inventory.loadouts = [null, null, null];
+  /* 换装预设：只保留仍能对应到装备图鉴的槽位（v0.22.1：5 套，前 3 套免费、4/5 套靠商店解锁） */
+  s.inventory.loadouts = [null, null, null, null, null];
   var loSrc = Array.isArray(inv.loadouts) ? inv.loadouts : [];
-  for (var li = 0; li < 3; li++){
+  for (var li = 0; li < 5; li++){
     var rawLo = loSrc[li];
     if (!rawLo || typeof rawLo !== 'object') continue;
 
@@ -1625,10 +1630,10 @@ function sanitize(raw){
     if (anyLo) s.inventory.loadouts[li] = snapLo;
   }
 
-  /* 配装自定义名称：缺省补「方案 N」，非法值也回退 */
-  s.inventory.loadoutNames = ['方案 1', '方案 2', '方案 3'];
+  /* 配装自定义名称：缺省补默认名，非法值也回退 */
+  s.inventory.loadoutNames = ['推图攻防', '刷宝掉率', '挂机速度', '方案 4', '方案 5'];
   var lnSrc = Array.isArray(inv.loadoutNames) ? inv.loadoutNames : [];
-  for (var lni = 0; lni < 3; lni++){
+  for (var lni = 0; lni < 5; lni++){
     var nn = lnSrc[lni];
     if (typeof nn === 'string' && nn.trim().length){
       s.inventory.loadoutNames[lni] = nn.trim().slice(0, 12);
@@ -1777,6 +1782,8 @@ function sanitize(raw){
   s.stats.totalExpSpent = Math.max(0, Math.floor(numOr(statSrc.totalExpSpent, 0)));
   s.stats.totalPills = Math.max(0, Math.floor(numOr(statSrc.totalPills, 0)));
   s.stats.filteredMaxed = Math.max(0, Math.floor(numOr(statSrc.filteredMaxed, 0)));
+  s.stats.normalClearShown = (statSrc.normalClearShown === true);
+  s.stats.bestNumber = Math.max(1, numOr(statSrc.bestNumber, 1));
 
   /* —— 成就 —— */
   s.achievements = {};
@@ -1797,7 +1804,7 @@ function sanitize(raw){
     graveyard:false, mausoleum:false, misc6:false, tanuki:false,
     wakai:false, keijou:false, misc7:false, raiko:false,
     dream:false, lunar:false, misc8:false, hecatia:false,
-    shunka:false, houhu:false, okina:false, misc9:false
+    seasons:false, backdoor:false, okina:false, misc9:false
   };
   if (raw.setBonus && typeof raw.setBonus === 'object'){
     for (var sk in s.setBonus){

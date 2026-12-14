@@ -1216,9 +1216,9 @@ function bindAllocRightClick(){
 
 /* ---------- 配装改名 ---------- */
 function renameLoadout(idx){
-  if (idx < 0 || idx > 2) return;
+  if (idx < 0 || idx >= loadoutSlotCount()) return;
   var names = gameState.inventory.loadoutNames;
-  if (!names || names.length !== 3) names = gameState.inventory.loadoutNames = ['方案 1', '方案 2', '方案 3'];
+  if (!names || names.length !== 5) names = gameState.inventory.loadoutNames = ['推图攻防', '刷宝掉率', '挂机速度', '方案 4', '方案 5'];
   var cur = names[idx] || ('方案 ' + (idx + 1));
   var s = window.prompt('给第 ' + (idx + 1) + ' 套配装起个名字（最多 12 字）', cur);
   if (s === null) return;
@@ -1282,7 +1282,7 @@ function closeHotkeyModal(){
 }
 
 /* ---------- 全局键盘快捷键 ---------- */
-var MODAL_IDS = ['tut-welcome', 'milestone-modal', 'hotkey-modal', 'offline-modal', 'challenge-win-modal', 'sellout-modal'];
+var MODAL_IDS = ['tut-welcome', 'milestone-modal', 'hotkey-modal', 'offline-modal', 'challenge-win-modal', 'sellout-modal', 'cert-modal'];
 
 /** 当前最上层的可见弹窗（没有则 null） */
 function topVisibleModal(){
@@ -1447,6 +1447,12 @@ function bindEvents(){
 
   var freeApBtn = E('btn-free-ap');
   if (freeApBtn) freeApBtn.addEventListener('click', claimFreeInfoAp);
+
+  /* v0.22.1：游戏信息 → 通关证书 → 再弹一次 */
+  var certReopen = E('btn-cert-reopen');
+  if (certReopen) certReopen.addEventListener('click', function(){
+    if (typeof showNormalClearCert === 'function') showNormalClearCert();
+  });
 
   /* —— 一键注入灵石 —— */
   /* —— 整理背包 —— */

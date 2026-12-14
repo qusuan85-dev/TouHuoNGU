@@ -154,7 +154,7 @@ var TITANS = [
       skillEvery:4, skillMult:2.35, skillHeal:0.04,
       skillLog:'「后符·秘神的绝对领域！」四季星辰与无数后门同时压了下来。',
       autoKills:TITAN_AUTO_KILLS, autoPower:1.53e40, autoTough:1.22e40,
-      expBase:820, expStep:40, expCap:760,
+      expBase:900, expStep:45, expCap:850,
       dropRate:0.12, setKey:'okina', ap:50,
       awayText:'隐岐奈坐回黄金轮椅，回秘神之门后翻四季的下一页去了'
     }
@@ -502,17 +502,17 @@ var TITANS = [
     }
   });
 
-  /* ---- 天空璋（第 28~30 号冒险图）：shunka / houhu / okina / misc9 ----
+  /* ---- 天空璋（第 28~30 号冒险图）：seasons / backdoor / okina / misc9 ----
      不改动 misc ~ misc8；misc9 是第 9 套独立收集套装，四件散件靠各自 zone 混进 28 / 29 两张图的掉落池。 */
   Object.assign(EQUIP_SETS, {
-    shunka: {
+    seasons: {
       name:'四季狂乱之森套', zone:28,
       items:[
         { id:'larva_wing', name:'拉尔瓦的凤蝶之翼', short:'凤蝶之翼', slot:'trinket', base:{ power: 8.0e34, toughness: 1.1e35 }, gb:{ capPct:30.0, cardSpeedPct:40.0, hpRegenPct:30.0 }, desc:'拉尔瓦暴走后抖落的那对蓝色凤蝶翅膀，翅脉里还残着盛夏魔力。别在背后能自动把周围的季节魔力吸过来凝成卡牌，顺便让你挨打时回血回得飞快。' },
         { id:'nemuno_cleaver', name:'山姥磨亮的菜刀', short:'山姥菜刀', slot:'weapon', base:{ power: 1.6e35, toughness: 8.5e34 }, gb:{ mainAtkPct:48.0, advPowerPct:32.0, qpPct:25.0 }, desc:'坂田合欢扛在肩上那把雪亮大菜刀，刀刃上全是“再靠近一步就切片”的物理劝退。拿去砍怪时，连委托板上的委托物都会自己掉出来。' }
       ]
     },
-    houhu: {
+    backdoor: {
       name:'后户之国套', zone:29,
       items:[
         { id:'mai_bamboo', name:'舞的疯狂竹枝', short:'狂舞竹枝', slot:'weapon', base:{ power: 1.3e37, toughness: 6.5e36 }, gb:{ mainAtkPct:55.0, nguSpeedPct:40.0, cardDustPct:35.0 }, desc:'丁礼田舞转圈跳舞时挥的那两根绿色竹枝，敲在敌人身上会留下“生命力暴走”的节奏。拿在手里，四季魔尘也跟着你的舞步往外冒。' },
@@ -677,11 +677,11 @@ var TITANS = [
     { id:28, name:'四季狂乱之森', sub:'春樱与夏阳、秋枫与冬雪挤在同一片林子里', safe:false,
       hp:[4.5e35, 9.0e36], power:[1.5e35, 3.0e36], tough:[1.5e35, 3.0e36],
       monsters:['暴走樱妖', '盛夏蝶群', '红叶山姥', '雪地地藏'],
-      setKey:'shunka', dropRate:0.0010, unlockStage:232, stoneTier:11, stoneTiers:[10, 11] },
+      setKey:'seasons', dropRate:0.0010, unlockStage:232, stoneTier:11, stoneTiers:[10, 11] },
     { id:29, name:'后户之国', sub:'漂着无数扇神秘木门的四季异空间', safe:false,
       hp:[3.5e37, 7.5e38], power:[1.2e37, 2.5e38], tough:[1.2e37, 2.5e38],
       monsters:['绿衣舞童', '粉扇童子', '后门守卫', '四季魔力团'],
-      setKey:'houhu', dropRate:0.0009, unlockStage:241, stoneTier:11 },
+      setKey:'backdoor', dropRate:0.0009, unlockStage:241, stoneTier:11 },
     { id:30, name:'秘神之门 · 泰坦', sub:'摩多罗隐岐奈的后户至深之门，每 100 分钟开启', safe:false, titan:true,
       hp:[3.2e40, 3.2e40], power:[8.5e39, 8.5e39], tough:[6.8e39, 6.8e39],
       monsters:['摩多罗隐岐奈'],

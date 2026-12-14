@@ -950,3 +950,10 @@
   #btn-crd-yeet-low{ white-space:normal; min-height:30px; }
 }
 
+
+@media (max-width: 860px){
+  .cert-card{ width:100%; padding:10px 10px 12px; }
+  .cert-frame{ padding:10px 10px 8px; }
+  .cert-row{ flex-direction:column; align-items:flex-start; gap:1px; }
+  .cert-row b{ text-align:left; }
+}

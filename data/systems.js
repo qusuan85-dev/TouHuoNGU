@@ -345,7 +345,7 @@
 
   var CARDS_CONFIG = {
     unlockStage: 228,
-    capacity: 12,          // 四季卡组暂存栏容量（不占背包）
+    capacity: 12,          // 四季卡组暂存栏「基础容量」（12，不占背包；实际容量见 js/systems.js 的 cardCapacity()，可扩到 24）
     genSeconds: 20 * 60,   // 基础凝聚间隔 20 分钟
     killReduceSec: 2,      // 每次冒险击杀额外缩短 2 秒
     dustPerMin: 1,         // 基础四季魔尘自动产出 1 / 分钟
@@ -435,6 +435,24 @@
     "growth": 1,
     "per": 0,
     "desc": "永久增加 1 个饰品槽，最多同时穿戴 4 件饰品"
+  },
+  {
+    "id": "qp_card_slot",
+    "name": "四季卡组扩容",
+    "maxLv": 2,
+    "base": 600,
+    "growth": 2.0,
+    "per": 2,
+    "desc": "四季卡组暂存栏每级 +2 张卡槽，2 级合计 +4 张（卡槽 12 → 24 的三处来源之一：经验商店 +6、圈钱小店 +2、QP 商店 +4）"
+  },
+  {
+    "id": "qp_mayo",
+    "name": "四季魔尘增产",
+    "maxLv": 4,
+    "base": 400,
+    "growth": 1.8,
+    "per": 25,
+    "desc": "四季魔尘产出每级 +25%（独立乘区，4 级满级 ×2）"
   }
 ];
   window.GAME_DATA.NGU_MAGIC_DEFS = NGU_MAGIC_DEFS;

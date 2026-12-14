@@ -443,6 +443,18 @@ function awardBossKill(stage){
     }
   }
 
+  /* v0.22.1：记录历史最高 Number（通关纪念证书用；Boss 击杀时采样，足够覆盖全流程高点） */
+  try {
+    var nmNow = (typeof getNumberMult === 'function') ? getNumberMult() : 1;
+    if (isFinite(nmNow) && nmNow > (gameState.stats.bestNumber || 1)) gameState.stats.bestNumber = nmNow;
+  } catch (e) {}
+
+  /* v0.22.1：首次击败第 250 关 → 弹《普通难度 250 关通关纪念证书》（旗标写进 stats，可在游戏信息里重看） */
+  if (stage === 250 && gameState.stats && !gameState.stats.normalClearShown){
+    gameState.stats.normalClearShown = true;
+    if (typeof showNormalClearCert === 'function') showNormalClearCert();
+  }
+
   storyDirty = true;
   return gain;
 }

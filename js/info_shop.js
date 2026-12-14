@@ -1175,8 +1175,8 @@ var TIP_SET_BONUS = {
   lunar:  '全满奖励：一次性 3,600 EXP',
   misc8:  '全满激活「纯粹无瑕的绀珠神力」：全攻防 ×4.0 · QP +35% · 灵气与小神灵成长 ×1.6 · 全资源上限 +50% · 一次性 4,000 EXP',
   hecatia:'全满奖励：一次性 4,500 EXP',
-  shunka: '全满奖励：一次性 4,600 EXP',
-  houhu:  '全满奖励：一次性 5,000 EXP',
+  seasons:'全满奖励：一次性 4,800 EXP',
+  backdoor:'全满奖励：一次性 5,200 EXP',
   okina:  '全满奖励：一次性 6,000 EXP',
   misc9:  '全满激活「四季轮转的后户神权」：全攻防 ×5.0 · 卡牌生成与魔尘 +40% · EXP 与 QP +40% · 全资源上限 +60% · 一次性 5,500 EXP'
 };
@@ -1699,6 +1699,10 @@ function tipStone(st){
   h += tipLine('强化方向', st.type === 'tough' ? '韧性' : '力量');
   h += tipLine('持有数量', '×' + stoneCount(st) + ' 颗（拖到装备上一次灌至上限，多余自动保留）');
   if (tierDef.desc) h += tipNote(tierDef.desc);
+  /* v0.22.1：高阶灵石百分比保底说明 */
+  if (stoneTierDef(st.tier).tier >= 6){
+    h += tipNote('高阶保底（Ⅵ 级及以上，或目标装备该方向上限 ≥ 1e7 时）：对同阶 / 低阶装备额外按上限百分比注入——同阶每颗 ≈ 1.5%（约 67 颗灌满），高 1 阶 3.75%，高 2 阶 9.4%，最高 25%/颗；低 1 阶 0.25%，低 ≥2 阶只给固定值。');
+  }
   h += tipNote('拖到任意装备上一次灌到该方向的上限，只扣刚好用得掉的颗数；装备已满上限时一颗都不会扣。');
   h += tipNote('可强化上限 = 该装备当前属性值，灌满即翻倍。');
   return h;
@@ -2757,7 +2761,7 @@ function closeHelp(){
   helpOpenKey = null;
 }
 
-var INFO_PAGES = ['author', 'ach', 'stats', 'settings', 'guide', 'log', 'detail', 'credits'];
+var INFO_PAGES = ['author', 'ach', 'stats', 'settings', 'guide', 'log', 'detail', 'cert', 'credits'];
 
 var infoPage = 'author';
 
@@ -2785,7 +2789,109 @@ function switchInfoPage(page){
   if (page === 'settings') refreshSettings(true);
   if (page === 'log') renderInfoLog(true);
   if (page === 'detail') renderInfoDetail();
+  if (page === 'cert') renderCertPage();
   if (page === 'author') refreshFreeApButton();
+}
+
+/* =========================================================
+   v0.22.1：普通难度 250 关通关纪念证书
+   · 首次击败第 250 关时自动弹窗（由 js/training.js 的 awardBossKill 触发）
+   · 之后可在「游戏信息 → 通关证书」随时重看
+   ========================================================= */
+function certStats(){
+  var st = gameState.stats || {};
+  var totalSec = Math.max(0, numOr(st.totalPlaySeconds, 0));
+  var reb = Math.max(0, Math.floor(numOr(gameState.rebirth.count, 0)));
+  var num = Math.max(1, numOr(st.bestNumber, 1));
+  if (typeof getNumberMult === 'function'){
+    var cur = getNumberMult();
+    if (isFinite(cur) && cur > num) num = cur;
+  }
+  var figDone = 0, figTotal = 0, figSum = 0;
+  var col = gameState.collection || {};
+  for (var id in ITEM_MAP){
+    if (!Object.prototype.hasOwnProperty.call(ITEM_MAP, id)) continue;
+    figTotal++;
+    var lv = Math.max(0, Math.min(EQUIP_MAX_LEVEL, numOr(col[id], 0)));
+    figSum += lv;
+    if (lv >= EQUIP_MAX_LEVEL) figDone++;
+  }
+  var pct = figTotal > 0 ? (figSum / (figTotal * EQUIP_MAX_LEVEL) * 100) : 0;
+  var best = Math.max(0, Math.floor(numOr(gameState.incursion.bestStageEver, 0)));
+  return {
+    totalSec: totalSec, reb: reb, num: num,
+    figDone: figDone, figTotal: figTotal, figPct: pct,
+    best: best, date: (typeof st.normalClearAt === 'string' && st.normalClearAt) ? st.normalClearAt : '—'
+  };
+}
+
+function certHtml(){
+  var c = certStats();
+  return (
+    '<div class="cert-frame">' +
+      '<div class="cert-seal">普通难度 · 第 1~250 关 · 圆满通关</div>' +
+      '<p class="cert-lead">兹证明 <b>博丽灵梦</b>（就是屏幕前的你）已把《幻想乡 NGU》普通难度 250 关全部打穿，<br>' +
+        '八云紫欠下的十万円连本带利如数奉还。</p>' +
+      '<div class="cert-grid">' +
+        '<div class="cert-row"><span>总挂机时长</span><b>' + durHMS(c.totalSec) + '</b></div>' +
+        '<div class="cert-row"><span>累计轮回次数</span><b>' + fmt(c.reb) + ' 次</b></div>' +
+        '<div class="cert-row"><span>历史最高 Number</span><b>×' + fmtMult(c.num) + '</b></div>' +
+        '<div class="cert-row"><span>图鉴收集进度</span><b>' + c.figDone + ' / ' + c.figTotal + ' 件满级 · 总进度 ' + c.figPct.toFixed(1) + '%</b></div>' +
+        '<div class="cert-row"><span>历史最高关卡</span><b>' + c.best + ' / ' + BOSS_COUNT + '</b></div>' +
+        '<div class="cert-row"><span>通关日期</span><b>' + c.date + '</b></div>' +
+      '</div>' +
+      '<div class="cert-evil">' +
+        '<span class="cert-evil-tag">邪恶难度 · Evil Difficulty</span>' +
+        '<span class="cert-evil-note">二周目入场券已到手 · 敬请期待</span>' +
+      '</div>' +
+      '<p class="cert-sign">—— 幻想乡 NGU · 普通难度收官纪念</p>' +
+    '</div>'
+  );
+}
+
+var CERT_MODAL = null;
+
+function ensureCertModal(){
+  if (CERT_MODAL && document.body.contains(CERT_MODAL)) return CERT_MODAL;
+  var mask = document.createElement('div');
+  mask.className = 'modal-mask';
+  mask.id = 'cert-modal';
+  mask.hidden = true;
+  mask.innerHTML =
+    '<div class="modal panel cert-card" role="dialog" aria-modal="true" aria-labelledby="cert-modal-title">' +
+      '<div class="modal-title" id="cert-modal-title">普通难度 250 关 · 通关纪念证书</div>' +
+      '<div class="modal-body" id="cert-modal-body"></div>' +
+      '<div class="modal-actions"><button class="btn btn-wide" id="cert-modal-close" type="button">收下证书</button></div>' +
+    '</div>';
+  document.body.appendChild(mask);
+  mask.addEventListener('click', function(ev){ if (ev.target === mask) closeCertModal(); });
+  var btn = mask.querySelector('#cert-modal-close');
+  if (btn) btn.addEventListener('click', closeCertModal);
+  /* Esc 关闭（自带一份监听，不依赖 main.js 的热键分发顺序） */
+  document.addEventListener('keydown', function(ev){
+    if (ev.key === 'Escape' && CERT_MODAL && !CERT_MODAL.hidden){
+      CERT_MODAL.hidden = true;
+      if (ev.preventDefault) ev.preventDefault();
+    }
+  });
+  CERT_MODAL = mask;
+  return mask;
+}
+
+function showNormalClearCert(){
+  var mask = ensureCertModal();
+  var body = mask.querySelector('#cert-modal-body');
+  if (body) body.innerHTML = certHtml();
+  mask.hidden = false;
+}
+
+function closeCertModal(){
+  if (CERT_MODAL) CERT_MODAL.hidden = true;
+}
+
+function renderCertPage(){
+  var host = E('cert-page-body');
+  if (host) host.innerHTML = certHtml();
 }
 
 function openInfo(page){
