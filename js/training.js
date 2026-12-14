@@ -119,8 +119,10 @@ function startFight(silent){
   if (c.fighting) return;
 
   if (c.playerHp <= 0){
-    if (!silent){ toast('血量不足，等待灵力恢复'); return; }
-    c.playerHp = 1;
+    /* v0.21.4：倒地只能靠自然回血（非战斗每秒 20%）爬起来。
+       以前静默开战会直接给 1 点血，等于绕过了回血节奏；现在两条分支都只提示、不开战。 */
+    if (!silent) toast('血量不足，等待灵力恢复');
+    return;
   }
 
   syncBossState();
@@ -448,16 +450,46 @@ function onBossDefeated(){
   advanceStage();
 }
 
+/** 核爆判定：攻击 ≥ 该关血量 ×1.5 且 防御 ≥ 该关攻击 ×1.5 */
+function nukeCanBreak(stage, atk, def){
+  var hp = bossMaxHp(stage);
+  var bAtk = bossAtk(stage);
+  return atk >= hp * 1.5 && def >= bAtk * 1.5;
+}
+
+/* 核爆失败提示的日志节流：同一关只记一次，避免狂点时刷屏 */
+var nukeFailStage = 0;
+
 /**
  * 核爆：连续瞬秒满足「攻击 ≥ 血量×1.5 且 防御 ≥ 攻击×1.5」的关卡，
  * 正常结算首杀与本轮 EXP，直到遇到打不过的 Boss 停下。
+ *
+ * v0.21.4：**先判定，再动手**。
+ * 以前不管有没有秒掉关卡，函数末尾都会无条件 `c.playerHp = playerMaxHp()`，
+ * 于是「数值不足 → 只弹提示 → 但血还是满了」，狂点核爆等于无限满血药，
+ * 打不过的 Boss 也能靠着无限回血磨死。现在：
+ *   · 数值不足：只写一条日志 + 弹提示，然后立刻 return，不碰血量 / 战斗状态 / boss 血量；
+ *   · 只有真的连破 ≥1 关，才刷新战斗状态（新 Boss 满血、玩家满血迎战、连击计时归零）。
  */
 function nukeRun(){
-  if (challengeBonus().bloodDisabled){ toast('无红雾挑战中禁用核爆'); return; }
+  if (challengeBonus().bloodDisabled){ toast('无红雾挑战中禁用核爆'); return 0; }
   var inc = gameState.incursion;
   var c = gameState.combat;
   var atk = bossFightAtk();
   var def = getTotals().def * (1 + equipBonus().bossDefPct / 100);
+
+  /* ① 先判定当前这一关：不满足阈值就直接收手，什么都不写 */
+  if (!nukeCanBreak(inc.stage, atk, def)){
+    /* 日志只提示一次（狂点核爆时不要刷屏），阈值写在日志里，toast 保持规格原文 */
+    if (nukeFailStage !== inc.stage){
+      nukeFailStage = inc.stage;
+      pushLog('核爆失败：第 ' + inc.stage + ' 关需要攻击 ≥ ' + fmt(Math.ceil(bossMaxHp(inc.stage) * 1.5)) +
+              ' 且防御 ≥ ' + fmt(Math.ceil(bossAtk(inc.stage) * 1.5)), 'bad');
+    }
+    toast('数值不足，无法核爆第 ' + inc.stage + ' 关');
+    return 0;
+  }
+  nukeFailStage = 0;
 
   var broke = 0;
   var gain = 0;
@@ -465,25 +497,19 @@ function nukeRun(){
 
   while (guard++ < 200){
     var stage = inc.stage;
-    var hp = bossMaxHp(stage);
-    var bAtk = bossAtk(stage);
-
-    if (!(atk >= hp * 1.5 && def >= bAtk * 1.5)) break;
+    if (!nukeCanBreak(stage, atk, def)) break;
 
     gain += awardBossKill(stage);
     broke++;
     advanceStage();
   }
 
-  c.playerHp = playerMaxHp();
-
+  /* ② 真的跨过关才刷新战斗状态；broke === 0 这个分支理论上到不了，留着当护栏 */
   if (broke > 0){
+    c.playerHp = playerMaxHp();
+    c.atkAcc = 0;
     pushLog('核爆连破 ' + broke + ' 关，获得 ' + gain + ' EXP', 'good');
     toast('核爆连破 ' + broke + ' 关，+' + gain + ' EXP');
-  } else {
-    var need = bossMaxHp(inc.stage);
-    pushLog('核爆失败：需要攻击 ≥ ' + fmt(Math.ceil(need * 1.5)) + ' 且防御 ≥ ' + fmt(Math.ceil(bossAtk(inc.stage) * 1.5)), 'bad');
-    toast('数值不足，无法核爆第 ' + inc.stage + ' 关');
   }
   return broke;
 }
