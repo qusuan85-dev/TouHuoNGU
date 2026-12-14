@@ -997,6 +997,46 @@ function refreshSettings(forceExport){
   }
 
   markNumFmt();
+  refreshCompatSaveBox();
+}
+
+/* v0.23.1（审计 P1-03）：设置页「兼容副本」区块（节点在 index.html，初始 hidden） */
+var compatBoxBound = false;
+function refreshCompatSaveBox(){
+  var box = E('compat-save-box');
+  if (!box) return;
+  var info = (typeof compatSaveInfo === 'function') ? compatSaveInfo() : null;
+  if (!info){
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  setText(E('compat-save-text'),
+    '保存时间 ' + (info.at ? fullTime(info.at) : '未知') + ' · 存档版本 v' + info.version + ' · ' + info.bytes + ' 字节。' +
+    '这是主档处于只读保护（主档来自更新版本）期间保存的进度；覆盖前会自动把当前主档原文另存一份，两份都可找回。');
+  if (!compatBoxBound){
+    compatBoxBound = true;
+    box.addEventListener('click', function(ev){
+      var btn = ev.target && ev.target.closest ? ev.target.closest('[data-compat-act]') : null;
+      if (!btn) return;
+      var act = btn.getAttribute('data-compat-act');
+      if (act === 'export'){
+        if (typeof exportCompatSave === 'function') exportCompatSave();
+      } else if (act === 'restore'){
+        if (typeof window.confirm === 'function' &&
+            !window.confirm('用兼容副本覆盖主档？当前主档原文会先另存备份，然后页面重新载入。')) return;
+        if (typeof restoreCompatSave === 'function' && restoreCompatSave()){
+          try { location.reload(); } catch (e){ /* 某些环境不允许 reload，刷新后生效 */ }
+        }
+      } else if (act === 'discard'){
+        if (typeof window.confirm === 'function' && !window.confirm('忽略并删除兼容副本？主档不受影响。')) return;
+        if (typeof discardCompatSave === 'function' && discardCompatSave()){
+          toast('已忽略兼容副本');
+          refreshCompatSaveBox();
+        }
+      }
+    });
+  }
 }
 
 /* ---------- 悬停浮窗 ---------- */

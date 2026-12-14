@@ -473,12 +473,12 @@ function advHitShake(){
   }, 400);
 }
 
-function goZone(z){
+function goZone(z, silent){
   var a = gameState.adventure;
   z = Math.max(0, Math.min(ZONES.length - 1, z | 0));
   if (!zoneUnlocked(z)){
-    toast('「' + ZONES[z].name + '」尚未解锁');
-    return;
+    if (!silent) toast('「' + ZONES[z].name + '」尚未解锁');
+    return false;
   }
   /* v0.20.11：从普通刷宝图切走时记一笔，「返回上次刷宝图」靠它 */
   if (z !== a.zone && isFarmZone(a.zone)) a.lastFarmZone = a.zone;
@@ -486,9 +486,25 @@ function goZone(z){
   a.monster = null;
   a.respawn = 0;
   a.monsterAtkCd = 0;
-  if (z > 0) a.lastZone = z;
+  if (z > 0){ a.lastZone = z; lastZoneWarnedZone = 0; }
   var st = adventureStats();
   if (a.hp > st.maxHp) a.hp = st.maxHp;
+  return true;
+}
+
+/* v0.23.1：自动返回目标失效时最多提示一次的记录（成功进入新地图或重新设置 lastZone 时清零） */
+var lastZoneWarnedZone = 0;
+
+/** 自动返回前清理已不可进入的 lastZone；只提示一次，避免每帧刷屏 */
+function clearInvalidLastZone(a){
+  if (!a || !(a.lastZone > 0) || zoneUnlocked(a.lastZone)) return false;
+  var bad = a.lastZone;
+  a.lastZone = 0;
+  if (lastZoneWarnedZone !== bad){
+    lastZoneWarnedZone = bad;
+    toast('「' + ((ZONES[bad] && ZONES[bad].name) || '上次地图') + '」' + zoneLockedText(bad) + '，自动返回已取消');
+  }
+  return true;
 }
 
 function switchZone(dir){
@@ -1142,6 +1158,7 @@ function stepAdventure(dt){
     a.monster = null;
     a.respawn = 0;
     pushAdvLog('「' + zone.name + '」当前不可进入，已撤回博丽神社境内', 'warn');
+    clearInvalidLastZone(a);
     return;
   }
 
@@ -1151,7 +1168,7 @@ function stepAdventure(dt){
     a.respawn = 0;
     a.hp = Math.min(st.maxHp, a.hp + st.maxHp * 0.10 * dt);
     if (a.autoReturn && a.lastZone > 0 && a.hp >= st.maxHp - 0.01){
-      goZone(a.lastZone);
+      if (!clearInvalidLastZone(a)) goZone(a.lastZone, true);
     }
     return;
   }
@@ -2267,9 +2284,15 @@ function boostCapOf(item){
   };
 }
 
-function itemBoostP(item){ return Math.max(0, (item && item.boostPower) | 0); }
+function itemBoostP(item){
+  var v = Number(item && item.boostPower);
+  return (isFinite(v) && v > 0) ? Math.floor(v) : 0;
+}
 
-function itemBoostT(item){ return Math.max(0, (item && item.boostToughness) | 0); }
+function itemBoostT(item){
+  var v = Number(item && item.boostToughness);
+  return (isFinite(v) && v > 0) ? Math.floor(v) : 0;
+}
 
 function itemPower(item){
   var def = item && ITEM_MAP[item.id];
@@ -2306,13 +2329,14 @@ function injectStoneBulk(item, stone){
   var remaining = Math.max(0, capV - cur);
 
   /* 已经满上限：拦截，不消耗任何一颗 */
-  if (remaining <= 0) return { used:0, gain:0, full:true, miss:0, left:left, capped:true };
+  if (remaining <= 0) return { used:0, gain:0, full:true, miss:0, need:0, per:0, left:left, capped:true };
 
   /* v0.22.1：高阶灵石按目标装备上限给百分比保底（低阶 / 前期装备与固定值完全一致） */
   var per = stoneGainFor(item, stone);
   if (!(per > 0)) return null;
 
   var need = Math.ceil(remaining / per);
+  if (need > 1 && (need - 1) * per >= remaining) need -= 1;   // 大数下防浮点误差多算一颗
   var used = Math.min(left, need);
   var gain = Math.min(remaining, used * per);
   if (!(gain > 0)) return null;
@@ -2326,6 +2350,8 @@ function injectStoneBulk(item, stone){
     gain: gain,
     full: (cur + gain) >= capV,
     miss: remaining - gain,
+    need: need,
+    per: per,
     left: stoneCount(stone),
     capped: false
   };

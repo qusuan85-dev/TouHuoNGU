@@ -100,6 +100,22 @@ function flashCatchUp(seconds){
   scheduleCatchUpFlush();
 }
 
+/**
+ * 统一时间差结算入口（v0.23.1 审计 P1-05）：
+ *   短于等于 MAX_DT → 直接按这一帧结算并累加 meta.playTime
+ *   超过 MAX_DT     → 交给 reconcileAway 批量追赶（它内部自己加 meta.playTime，这里不重复加）
+ * 返回实际结算的秒数。调用方负责在结算前先更新 lastTickAt，避免重复结算。
+ */
+function settleElapsed(dt){
+  if (typeof dt !== 'number' || !isFinite(dt) || dt <= 0) return 0;
+  if (dt <= MAX_DT){
+    gameState.meta.playTime += dt;
+    stepGame(dt);
+    return dt;
+  }
+  return reconcileAway(dt);
+}
+
 function loop(){
   var now = Date.now();
   var dt = (now - lastTickAt) / 1000;
@@ -108,13 +124,10 @@ function loop(){
   /* 时间差兜底：负数 / NaN / Infinity 一律按 0 处理 */
   if (typeof dt !== 'number' || !isFinite(dt) || dt < 0) dt = 0;
 
-  if (dt > MAX_DT){
-    /* 这一帧明显超时：被节流或刚从后台回来 → 按真实时间差补齐，而不是只走 1 秒 */
-    var caught = reconcileAway(dt);
-    flashCatchUp(caught);
-  } else if (dt > 0){
-    gameState.meta.playTime += dt;
-    stepGame(dt);
+  if (dt > 0){
+    var settled = settleElapsed(dt);
+    /* 这一帧明显超时：被节流或刚从后台回来 → 按真实时间差补齐并播报 */
+    if (dt > MAX_DT) flashCatchUp(settled);
   }
 
   saveAcc += dt;
@@ -128,7 +141,7 @@ function loop(){
 
 function stepGame(dt){
   gameState.stats.totalPlaySeconds = (gameState.stats.totalPlaySeconds || 0) + dt;
-  challengeStep();
+  challengeStep(dt);
   /* v0.20.10：结算前先把超额分配收回（换装 / 挑战 / 读档 / 轮回都可能把门槛压低） */
   enforceAllocCaps();
   var e = gameState.energy;
@@ -2265,38 +2278,6 @@ function bindEvents(){
   /* —— 后台 / 前台切换（v0.20.0）——
      visibilitychange / focus / pagehide / bfcache 四路共用一组处理函数：
      离开时立刻存档并记下时间点，回来时按真实时间差批量补算。 */
-  var bgHandlers = {
-    /* 离开：把最后那一小段时间结算掉，写盘，记下 lastActiveAt */
-    hide: function(){
-      var now = Date.now();
-      var dt = (now - lastTickAt) / 1000;
-      lastTickAt = now;
-      if (typeof dt === 'number' && isFinite(dt) && dt > 0 && dt <= MAX_DT){
-        gameState.meta.playTime += dt;
-        try { stepGame(dt); } catch (e){ /* 结算失败也不能挡住存档 */ }
-      }
-      saveAcc = 0;
-      try { saveGame(true); } catch (e2){ /* 忽略 */ }
-    },
-
-    /* 回来：按真实时间差补齐，然后刷新界面（不弹离线大窗） */
-    show: function(){
-      var now = Date.now();
-      var away = (now - lastTickAt) / 1000;
-      lastTickAt = now;
-      if (typeof away !== 'number' || !isFinite(away) || away < 0.5){
-        updateUI();
-        return;
-      }
-      var applied = 0;
-      try { applied = reconcileAway(away); } catch (e){ applied = 0; }
-      flashCatchUp(applied);
-      saveAcc = 0;
-      try { saveGame(true); } catch (e2){ /* 忽略 */ }
-      updateUI();
-    }
-  };
-
   document.addEventListener('visibilitychange', function(){
     if (document.hidden) bgHandlers.hide();
     else bgHandlers.show();
@@ -2315,6 +2296,37 @@ function bindEvents(){
   document.addEventListener('resume', bgHandlers.show);
   document.addEventListener('freeze', bgHandlers.hide);
 }
+
+/* 后台 / 前台切换处理器（v0.23.1 审计 P1-05：提到模块级，bindEvents 只负责绑定事件）。
+   时间差统一交给 settleElapsed() 结算，先更新 lastTickAt，连续触发时第二次 dt≈0 不会重复结算。 */
+var bgHandlers = {
+  /* 离开：结算从上次 tick 到现在的整段差值（短差走 stepGame，长差走 reconcileAway），写盘 */
+  hide: function(){
+    var now = Date.now();
+    var dt = (now - lastTickAt) / 1000;
+    lastTickAt = now;
+    if (typeof dt === 'number' && isFinite(dt) && dt > 0){
+      try { settleElapsed(dt); } catch (e){ /* 结算失败也不能挡住存档 */ }
+    }
+    saveAcc = 0;
+    try { saveGame(true); } catch (e2){ /* 忽略 */ }
+  },
+
+  /* 回来：按真实时间差补齐（不足 0.5 秒也照常结算），然后刷新界面（不弹离线大窗） */
+  show: function(){
+    var now = Date.now();
+    var away = (now - lastTickAt) / 1000;
+    lastTickAt = now;
+    var applied = 0;
+    if (typeof away === 'number' && isFinite(away) && away > 0){
+      try { applied = settleElapsed(away); } catch (e){ applied = 0; }
+    }
+    flashCatchUp(applied);
+    saveAcc = 0;
+    try { saveGame(true); } catch (e2){ /* 忽略 */ }
+    updateUI();
+  }
+};
 
 /* =========================================================
    v0.9.0 移动端 UI（顶部 HUD / 底部 Tab / 更多抽屉 / 输入栏气泡）

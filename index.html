@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#121114" />
 <title>幻想乡 NGU · 灵力修行</title>
 <!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
-  <link rel="stylesheet" href="css/base.css?v=0.23.0">
-  <link rel="stylesheet" href="css/panels.css?v=0.23.0">
-  <link rel="stylesheet" href="css/mobile.css?v=0.23.0">
+  <link rel="stylesheet" href="css/base.css?v=0.23.1">
+  <link rel="stylesheet" href="css/panels.css?v=0.23.1">
+  <link rel="stylesheet" href="css/mobile.css?v=0.23.1">
 </head>
 <body>
 <div class="app">
@@ -124,7 +124,7 @@
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
       <span class="evil-badge" id="evil-badge" hidden>【邪恶难度】</span>
-      <div class="ver">v0.23.0 · 幻想乡 NGU</div>
+      <div class="ver">v0.23.1 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -1055,6 +1055,16 @@
               <div class="export-warn">
                 ⚠ 本地缓存随时可能因清理浏览器而清空，请养成定期导出存档的习惯！进度只存在这台设备的浏览器里，换设备不会自动同步。
               </div>
+              <!-- v0.23.1：兼容副本恢复入口（只有存在兼容副本时显示） -->
+              <div class="compat-box" id="compat-save-box" hidden>
+                <div class="compat-title">发现「兼容副本」存档</div>
+                <div class="compat-text" id="compat-save-text"></div>
+                <div class="row-actions">
+                  <button class="btn btn-mini" id="btn-compat-export" type="button" data-compat-act="export">导出兼容副本</button>
+                  <button class="btn btn-mini" id="btn-compat-restore" type="button" data-compat-act="restore">用兼容副本覆盖主档</button>
+                  <button class="btn btn-mini" id="btn-compat-discard" type="button" data-compat-act="discard">忽略兼容副本</button>
+                </div>
+              </div>
               <div class="grid2">
                 <div class="card">
                   <h2 class="card-title">存档</h2>
@@ -1074,7 +1084,7 @@
 
                 <div class="card">
                   <h2 class="card-title">游戏信息</h2>
-                  <div class="kv"><span>版本</span><b>v0.23.0 邪恶难度二周目 · 鬼形兽篇 1~25 关 / 邪恶 NGU / 11 号泰坦</b></div>
+                  <div class="kv"><span>版本</span><b>v0.23.1 邪恶难度二周目 · 鬼形兽篇 / 审计九项修复</b></div>
                   <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
                   <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
                   <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
@@ -1420,18 +1430,18 @@
 </div>
 
 <!-- 静态配置数据（挂载到 window.GAME_DATA） -->
-  <script src="data/core.js?v=0.23.0"></script>
-  <script src="data/stages.js?v=0.23.0"></script>
-  <script src="data/adventure.js?v=0.23.0"></script>
-  <script src="data/systems.js?v=0.23.0"></script>
+  <script src="data/core.js?v=0.23.1"></script>
+  <script src="data/stages.js?v=0.23.1"></script>
+  <script src="data/adventure.js?v=0.23.1"></script>
+  <script src="data/systems.js?v=0.23.1"></script>
 
   <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
-  <script src="js/state.js?v=0.23.0"></script>
-  <script src="js/formulas.js?v=0.23.0"></script>
-  <script src="js/training.js?v=0.23.0"></script>
-  <script src="js/adventure.js?v=0.23.0"></script>
-  <script src="js/systems.js?v=0.23.0"></script>
-  <script src="js/info_shop.js?v=0.23.0"></script>
-  <script src="js/main.js?v=0.23.0"></script>
+  <script src="js/state.js?v=0.23.1"></script>
+  <script src="js/formulas.js?v=0.23.1"></script>
+  <script src="js/training.js?v=0.23.1"></script>
+  <script src="js/adventure.js?v=0.23.1"></script>
+  <script src="js/systems.js?v=0.23.1"></script>
+  <script src="js/info_shop.js?v=0.23.1"></script>
+  <script src="js/main.js?v=0.23.1"></script>
 </body>
 </html>

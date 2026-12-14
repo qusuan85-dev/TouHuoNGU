@@ -219,7 +219,71 @@ function warnReadonlySave(){
   var now = Date.now();
   if (now - readonlyToastAt < 8000) return;
   readonlyToastAt = now;
-  toast('主存档来自更新版本（v' + futureSaveVersion + '），已保护不再覆盖；本次保存写入了兼容副本');
+  toast('主存档来自更新版本（v' + futureSaveVersion + '），已保护不再覆盖；本次保存写入了兼容副本（可在「设置」页恢复或导出）');
+}
+
+/* =========================================================
+   v0.23.1（审计 P1-03）：兼容副本的恢复 / 导出入口
+   —— 主档来自更新版本时，只读保护期间玩的进度写进 COMPAT_SAVE_KEY；
+      以前刷新页面只读主档，这部分进度没有任何入口能取回，后续兼容保存还会把它覆盖。
+      现在：设置页提供「导出 / 用兼容副本覆盖主档 / 忽略」三个操作，
+      覆盖前先把主档原文存进 PRECOMPAT_KEY，两份原文都保留，随时能换回来。
+   ========================================================= */
+var COMPAT_PREV_KEY  = 'gensokyo-ngu.save.compat.prev.v1';   // 上一份兼容副本（每次写新副本前滚存，防误覆盖）
+var PRECOMPAT_KEY    = 'gensokyo-ngu.save.precompat.v1';     // 覆盖主档前的主档原文备份
+
+/** 读取兼容副本的元信息（不存在 / 解不开返回 null） */
+function compatSaveInfo(){
+  try {
+    var text = localStorage.getItem(COMPAT_SAVE_KEY);
+    if (!text) return null;
+    var raw = null;
+    try { raw = decodeSave(text); } catch (e){ raw = null; }
+    var at = 0, ver = 0;
+    if (raw && typeof raw === 'object'){
+      ver = Math.floor(numOr(raw.version, 0));
+      if (raw.meta && typeof raw.meta === 'object'){
+        at = Math.max(numOr(raw.meta.lastSave, 0), numOr(raw.meta.lastSaveTime, 0), numOr(raw.meta.lastActiveAt, 0));
+      }
+    }
+    return { exists: true, text: text, at: at, version: ver, bytes: text.length };
+  } catch (e2){
+    return null;
+  }
+}
+
+/** 导出兼容副本（复制到剪贴板，返回原文） */
+function exportCompatSave(){
+  var info = compatSaveInfo();
+  if (!info){ toast('没有兼容副本可导出'); return ''; }
+  try { copyText(info.text, '兼容副本存档串已复制'); } catch (e){ toast('兼容副本读取成功，请手动导出'); }
+  return info.text;
+}
+
+/** 用兼容副本覆盖主档：主档原文先存 PRECOMPAT_KEY，再写入兼容副本 */
+function restoreCompatSave(){
+  var info = compatSaveInfo();
+  if (!info){ toast('没有可恢复的兼容副本'); return false; }
+  try {
+    var mainRaw = localStorage.getItem(SAVE_KEY);
+    if (mainRaw !== null) localStorage.setItem(PRECOMPAT_KEY, mainRaw);
+    localStorage.setItem(SAVE_KEY, info.text);
+    localStorage.setItem(BACKUP_KEY, info.text);
+    localStorage.removeItem(COMPAT_SAVE_KEY);
+    readonlySave = false;
+    futureSaveVersion = 0;
+    preserveDamagedSave = false;
+    toast('已用兼容副本覆盖主档（旧主档原文已备份），正在重新载入…');
+    return true;
+  } catch (err){
+    toast('恢复兼容副本失败：' + (err && err.message ? err.message : '未知错误'));
+    return false;
+  }
+}
+
+/** 忽略兼容副本（删除，不影响主档） */
+function discardCompatSave(){
+  try { localStorage.removeItem(COMPAT_SAVE_KEY); return true; } catch (e){ return false; }
 }
 
 var TICK_MS = 100;      // 主循环目标间隔 100ms（实际以 Date.now() 真实时间差为准）
@@ -1844,12 +1908,16 @@ function sanitize(raw){
   if (typeof tsukuTrimActiveOn === 'function') tsukuTrimActiveOn(s);
 
   var chSrc = (raw.challenge && typeof raw.challenge === 'object') ? raw.challenge : {};
+  /* v0.23.1（审计 P0-01）：挑战中存档必须还原「开战前备份的永久 Number」。
+     旧逻辑只在备份 > 当前值时恢复，于是「挑战内重生把临时倍率刷高 → 存档 → 读档」会把临时 Number 留成永久值。
+     现在：原档处于挑战中（active 存在）→ 一律还原为有效备份（备份缺失才保留当前值，单独兼容）；不在挑战中 → 残留备份不参与运算。 */
+  var chWasActive = !!(chSrc.active && typeof chSrc.active === 'object');
   s.challenge.active = null;                 // 读档不恢复挑战状态，避免卡死
-  /* 挑战会把 rebirth.number 压回 1，原值存在 savedNumber：
-     中途退出/刷新时必须还原，否则那份倍率永久蒸发。 */
   var savedNum = Math.max(0, numOr(chSrc.savedNumber, 0));
-  s.challenge.savedNumber = savedNum > 0 ? savedNum : 1;
-  if (savedNum > 0 && savedNum > s.rebirth.number) s.rebirth.number = savedNum;
+  if (chWasActive && savedNum > 0){
+    s.rebirth.number = savedNum;
+  }
+  s.challenge.savedNumber = 1;               // 备份用完即清，避免残留值下次再被当成有效备份
   s.challenge.done = {};
   for (var ci = 0; ci < CHALLENGES.length; ci++){
     var cid = CHALLENGES[ci].id;
@@ -2261,6 +2329,11 @@ function saveGame(isAuto){
 
     /* 主档来自更新版本：只写兼容副本，主档原文一个字节都不动 */
     if (readonlySave){
+      /* v0.23.1：覆盖前把上一份兼容副本滚存到 COMPAT_PREV_KEY，避免连续保存把较早进度直接抹掉 */
+      try {
+        var prevCompat = localStorage.getItem(COMPAT_SAVE_KEY);
+        if (prevCompat) localStorage.setItem(COMPAT_PREV_KEY, prevCompat);
+      } catch (ePrev){ /* 滚存失败不影响本次保存 */ }
       localStorage.setItem(COMPAT_SAVE_KEY, encoded);
       gameState.meta = meta;
       renderSaveStamp();
@@ -2325,6 +2398,12 @@ function simulateOffline(seconds){
       dt = Math.min(dt, TICK_MS / 1000);
     }
     elapsed += dt;
+    /* v0.23.1（审计 P1-04）：离线每步都对标在线口径——
+       先把超额分配收回（在线在 stepGame 里做），再按「当步有效效率」算收益，
+       最后用 settleGainCap 封顶（单 tick 满速 = 10 级/秒）。否则旧档超配 / 离线中途效率上涨会让离线突破在线上限。 */
+    if (typeof enforceAllocCaps === 'function') enforceAllocCaps();
+    powEff = energyPowerEff();
+    capEff = energyCapEff();
     /* 灵力恢复 */
     e.current = Math.min(capEff, e.current + energyBarsEff() * powEff * dt);
 
@@ -2333,8 +2412,14 @@ function simulateOffline(seconds){
     for (i = 0; i < ALL_IDS.length; i++){
       var tid = ALL_IDS[i];
       var tr = gameState.training[tid];
-      if (tr.alloc > 0 && isUnlocked(tid)) addProgress(tid, tr.alloc * powEff * trainMul * dt);
+      if (tr.alloc > 0 && isUnlocked(tid)){
+        var tGain = tr.alloc * powEff * trainMul * dt;
+        var tLim = settleGainCap(levelCost(tid), dt);
+        addProgress(tid, tGain > tLim ? tLim : tGain);
+      }
     }
+    /* 自动推进（瀑布溢出）：与在线 stepGame 同口径，把超过单 tick 满速的灵力顺流交给下一阶 */
+    if (typeof stepTrainWaterfall === 'function') stepTrainWaterfall();
 
     stepMagic(dt);
     stepMoney(dt);
@@ -2424,6 +2509,12 @@ function simulateOffline(seconds){
   report.cardsDust = Math.max(0, (gameState.cards ? gameState.cards.dust : 0) - cardsDustBefore);
   report.moneyLv = moneyLvBefore + ' → ' + moneyState().speedLv + '/' + moneyState().multLv;
   report.diggerStopped = diggerCountBefore > 0 && diggerActiveCount() === 0;
+
+  /* v0.23.1（审计 P1-06）：离线结算同样计入「本轮时长」与「累计游玩时长」。
+     以前这两项只在在线 stepGame(dt) 里加，后台一次补算 >30 分钟（走 simulateOffline）时整段不计，
+     导致重生时间倍率与 30 分钟固化判定少算。放在 simulateOffline 出口，启动离线与后台补算两条路径统一入账、不会重复。 */
+  if (gameState.rebirth) gameState.rebirth.elapsed = Math.max(0, numOr(gameState.rebirth.elapsed, 0)) + sec;
+  if (gameState.stats) gameState.stats.totalPlaySeconds = Math.max(0, numOr(gameState.stats.totalPlaySeconds, 0)) + sec;
 
   return report;
 }
@@ -2543,12 +2634,22 @@ function loadGame(){
 
   if (readonlySave){
     setTimeout(function(){
-      toast('主存档来自更新版本（v' + futureSaveVersion + '）：已进入只读保护，不会覆盖原档；当前进度可保存到兼容副本');
+      var hasCompat = (typeof compatSaveInfo === 'function') && !!compatSaveInfo();
+      toast('主存档来自更新版本（v' + futureSaveVersion + '）：已进入只读保护，不会覆盖原档；当前进度可保存到兼容副本' +
+            (hasCompat ? '。设置页可恢复 / 导出兼容副本' : ''));
     }, 0);
   }
 
   try { refreshIdle(); refreshMagicIdle(); } catch (err5){ /* 资源重算失败不阻塞启动 */ }
   try { validateDiggersOnLoad(); } catch (err7){ /* 寻宝队校验失败不阻塞启动 */ }
+
+  /* v0.23.1（审计 P1-03）：兼容副本单独提示一次 —— 不论当前是否只读保护，
+     只要存在兼容副本，启动时就让玩家知道「设置 → 存档」有恢复 / 导出入口。 */
+  try {
+    if (typeof compatSaveInfo === 'function' && compatSaveInfo() && !readonlySave){
+      setTimeout(function(){ toast('发现兼容副本存档（上次只读保护期间的进度），可在「设置 → 存档」恢复或导出'); }, 2600);
+    }
+  } catch (eCompat){ /* 兼容副本检测失败不阻塞启动 */ }
 
   /* 离线收益：距「上次保存 / 上次在线」中较晚的那个超过 30 秒才结算，上限 24 小时。
      用 max() 是因为切后台时 lastActiveAt 会更新，重新打开页面时它比 lastSaveTime 更贴近真实离开点。 */

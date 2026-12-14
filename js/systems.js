@@ -3735,6 +3735,9 @@ function resetRunForChallenge(){
   var inc = gameState.incursion;
   var i;
 
+  /* 挑战内计时按游戏时间从 0 起算（v0.23.1 审计 P1-07） */
+  if (gameState.challenge && gameState.challenge.active) gameState.challenge.active.elapsed = 0;
+
   for (i = 0; i < ALL_IDS.length; i++){
     var t = gameState.training[ALL_IDS[i]];
     t.level = 0;
@@ -3823,6 +3826,7 @@ function startChallenge(id){
     id: id,
     target: target,
     startedAt: Date.now(),
+    elapsed: 0,
     runIndex: runs
   };
   gameState.rebirth.number = 1;
@@ -3892,19 +3896,21 @@ function challengeCheckProgress(stage){
   if (stage >= act.target) finishChallenge(true);
 }
 
-/** 每 tick：超时判负 + 横幅计时 */
-function challengeStep(){
+/** 每 tick：按游戏时间推进挑战计时并判超时；dt 缺省 0 时只检查不推进 */
+function challengeStep(dt){
   var act = challengeActiveChallenge();
   if (!act) return;
 
+  /* 限时按游戏内经过的秒数判定（v0.23.1 审计 P1-07）：
+     后台追赶分段 stepGame(d) 时，每一段只消耗对应的 d，不会拿恢复时刻的真实时钟提前判负。 */
+  if (typeof act.elapsed !== 'number' || !isFinite(act.elapsed) || act.elapsed < 0) act.elapsed = 0;
+  if (typeof dt === 'number' && isFinite(dt) && dt > 0) act.elapsed += dt;
+
   var def = challengeById(act.id);
-  if (def && def.timeLimit){
-    var used = (Date.now() - act.startedAt) / 1000;
-    if (used > def.timeLimit){
-      toast('超时！「' + def.name + '」挑战失败，Number 已恢复');
-      pushLog('【挑战】' + def.name + ' 超时失败', 'bad');
-      finishChallenge(false);
-    }
+  if (def && def.timeLimit && act.elapsed >= def.timeLimit){
+    toast('超时！「' + def.name + '」挑战失败，Number 已恢复');
+    pushLog('【挑战】' + def.name + ' 超时失败', 'bad');
+    finishChallenge(false);
   }
 }
 
@@ -4018,7 +4024,8 @@ function updateChallengeBanner(){
   }
 
   var def = challengeById(act.id);
-  var used = Math.floor((Date.now() - act.startedAt) / 1000);
+  var elapsed = (typeof act.elapsed === 'number' && isFinite(act.elapsed) && act.elapsed > 0) ? act.elapsed : 0;
+  var used = Math.floor(elapsed);
   var timeTxt = mmss(used);
 
   var txt = '【挑战中】' + (def ? def.name : act.id) +
