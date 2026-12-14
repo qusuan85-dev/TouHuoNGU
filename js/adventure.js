@@ -100,7 +100,7 @@ function equipBonus(){
       hpRegenPct:0, sakuraSeedPct:0, moneyPct:0, watchPct:0,
       faithCapPct:0, faithPowerPct:0, faithBarsPct:0, wishPct:0, hackPct:0,
       tsukuSpeedPct:0, tsukuBankPct:0, macGrowPct:0, allCapPct:0, qpPct:0, questDropPct:0, advPowerPct:0, advToughPct:0, hpMaxPct:0,
-      cardSpeedPct:0, cardDustPct:0
+      cardSpeedPct:0, cardDustPct:0, evilNguPct:0
     };
   }
   var out = {
@@ -109,6 +109,7 @@ function equipBonus(){
     tsukuSpeedPct:0, tsukuBankPct:0, macGrowPct:0, allCapPct:0,
     qpPct:0, questDropPct:0, advPowerPct:0, advToughPct:0, hpMaxPct:0,
     cardSpeedPct:0, cardDustPct:0,
+    evilNguPct:0,                 // v0.23.0：邪恶 NGU 速度 +%（100 = ×2.0；js/systems.js 的 evilNguSpeedMul 读这里）
     capPct:0, powerPct:0, barsPct:0,
     magicCapPct:0, magicPowerPct:0,
     bossAtkPct:0, bossDefPct:0, dropPct:0, diggerPct:0, macPct:0,
@@ -154,6 +155,7 @@ function equipBonus(){
     out.allCapPct     += (g.allCapPct || 0) * k;       // v0.21.0：全资源上限
     out.cardSpeedPct  += (g.cardSpeedPct || 0) * k;    // v0.22.0：四季卡牌产速
     out.cardDustPct   += (g.cardDustPct || 0) * k;     // v0.22.0：四季魔尘产速
+    out.evilNguPct    += (g.evilNguPct || 0) * k;      // v0.23.0：邪恶 NGU 速度（仅邪恶难度生效，由 evilNguSpeedMul 消费）
     out.expPct        += (g.expPct || 0) * k;
     out.bloodPct      += (g.bloodPct || 0) * k;
     out.hpRegenPct    += (g.hpRegenPct || 0) * k;
@@ -267,6 +269,17 @@ function equipBonus(){
     out.allCapPct += 50;       // 全资源上限 +50%（末尾折进 capPct / magicCapPct / faithCapPct）
   }
 
+  if (gameState.setBonus.evil_misc1){                    // v0.23.0：畜生界收集套装毕业「畜生界强权法则」
+    /* 分工：
+       全攻防 ×6.0        → getTotals 的 coreMul（evilMisc1Mul(6)，含无装挑战屏蔽）+ adventureStats()；
+       邪恶 NGU 速度 ×2.0 → 这里（+100%，仅邪恶难度生效；由 js/systems.js 的 evilNguSpeedMul 读取 equipBonus().evilNguPct）；
+       四季魔尘 +50%      → 这里（cardDustMul 读 equipBonus().cardDustPct）；
+       QP 获取 +50%       → 这里（qpGainMul 读 equipBonus().qpPct，不重复算） */
+    out.evilNguPct += 100;
+    out.cardDustPct += 50;
+    out.qpPct += 50;
+  }
+
   /* v0.21.0：全资源上限（灵力 / 魔力 / 信仰上限同时 +%） */
   var tkAllCap = out.allCapPct || 0;
   if (tkAllCap > 0){
@@ -291,9 +304,33 @@ function expGainMul(){
     * diggerExpMul()      // 寻宝队：鼠鼠经验探测器
     * macMul('rainbow')    // 小神灵：虹欲（EXP）
     * cardMul('luck');    // v0.22.0：四季卡牌 · EXP / QP / 掉率综合
+  /* v0.23.0：邪恶难度全域 EXP 红利（×2.5 × 邪恶境界洞察 + 邪恶挑战的 expPct）。
+     优先用 js/formulas.js 的 evilExpMul()（普通难度恒为 1）；万一没加载到，按同口径自算一份兜底。 */
+  var evilMul = 1;
+  if (typeof evilExpMul === 'function'){
+    evilMul = evilExpMul();
+  } else if (typeof isEvil === 'function' && isEvil()){
+    var evilExpPct = 0;
+    if (typeof evilNguEffects === 'function'){
+      var ee = evilNguEffects();
+      if (ee && isFinite(ee.expPct)) evilExpPct = ee.expPct;
+    }
+    evilMul = 2.5 * (1 + evilExpPct / 100);
+  }
+  if (!(isFinite(evilMul) && evilMul > 0)) evilMul = 1;
+  mul *= evilMul;
   /* 微调 / 寻宝的指数项可能顶到 double 上限：收口到 NUM_MAX，避免奖励算出 Infinity */
   if (!isFinite(mul) || mul > NUM_MAX) return NUM_MAX;
   return mul > 0 ? mul : 1;
+}
+
+/**
+ * v0.23.0：evil_misc1 毕业「畜生界强权法则」的全攻防 ×6.0 乘区（无装挑战屏蔽）。
+ * 定义在 js/adventure.js；js/formulas.js 的 getTotals（coreMul）与下面的 adventureStats() 共用。
+ */
+function evilMisc1Mul(multiplier){
+  var gearOff = (typeof challengeBonus === 'function') ? !!challengeBonus().gearDisabled : false;
+  return (gameState.setBonus && gameState.setBonus.evil_misc1 && !gearOff) ? multiplier : 1;
 }
 
 function adventureStats(){
@@ -307,8 +344,9 @@ function adventureStats(){
   /* v0.21.0：付丧灵气 · 扫帚之魂（冒险力量 / 韧性） */
   var tkAdv = (typeof tsukuMul === 'function') ? tsukuMul('broom') : 1;
   var cardAdv = cardMul('adv') * misc9Mul(5);   // v0.22.0：四季卡牌 · 冒险 + misc9 全攻防 ×5
-  var power = Math.floor((b.power + eq.power) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * cardAdv * (1 + eq.advPowerPct / 100));
-  var tough = Math.floor((b.toughness + eq.toughness) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * cardAdv * (1 + eq.advToughPct / 100));
+  var evilAdv = evilMisc1Mul(6);                // v0.23.0：evil_misc1 毕业「畜生界强权法则」全攻防 ×6
+  var power = Math.floor((b.power + eq.power) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * cardAdv * evilAdv * (1 + eq.advPowerPct / 100));
+  var tough = Math.floor((b.toughness + eq.toughness) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * cardAdv * evilAdv * (1 + eq.advToughPct / 100));
 
   return {
     power: power,
@@ -348,10 +386,47 @@ function magicPowerEff(){
 }
 
 /* ---------- 冒险：地图 ---------- */
+/** v0.23.0：当前是否邪恶难度（js/state.js 的 isEvil，缺函数时按普通难度处理） */
+function evilModeActive(){
+  return (typeof isEvil === 'function') && !!isEvil();
+}
+
+/** v0.23.0：邪恶历史最高关（gameState.evil.bestStage；缺字段时按 0） */
+function evilBestStage(){
+  var e = gameState && gameState.evil;
+  var n = e ? Number(e.bestStage) : 0;
+  return (isFinite(n) && n > 0) ? Math.floor(n) : 0;
+}
+
+/** v0.23.0：邪恶关卡的确定性签名（解锁状态变化时用来作废选图 / 泰坦快捷栏缓存） */
+function evilUnlockSig(){
+  return (evilModeActive() ? '1' : '0') + ':' + evilBestStage();
+}
+
 function zoneUnlocked(z){
   var def = ZONES[z];
   if (!def) return false;
-  return gameState.incursion.bestStageEver >= (def.unlockStage || 0);
+  /* v0.23.0：邪恶篇地图（unlockEvilStage）只在邪恶难度、且邪恶历史最高关达标后开放；普通难度一律不可进入 */
+  if (def.unlockEvilStage != null){
+    return evilModeActive() && evilBestStage() >= def.unlockEvilStage;
+  }
+  return unlockBestStage() >= (def.unlockStage || 0);
+}
+
+/** v0.23.0：地图锁定文案 —— 邪恶图写「需邪恶第 N 关」，普通图保持「需击败第 N 关」 */
+function zoneLockedText(z){
+  var def = (typeof z === 'number') ? ZONES[z] : z;
+  if (!def) return '';
+  if (def.unlockEvilStage != null) return '需邪恶第 ' + def.unlockEvilStage + ' 关';
+  return '需击败第 ' + (def.unlockStage || 0) + ' 关';
+}
+
+/** v0.23.0：解锁条件短文案（泰坦胶囊用）—— 「邪恶第 N 关解锁」/「第 N 关解锁」 */
+function zoneUnlockShortText(z){
+  var def = (typeof z === 'number') ? ZONES[z] : z;
+  if (!def) return '';
+  if (def.unlockEvilStage != null) return '邪恶第 ' + def.unlockEvilStage + ' 关解锁';
+  return '第 ' + (def.unlockStage || 0) + ' 关解锁';
 }
 
 /** 推荐无伤挂机韧性 = 该区域最强怪物 Power × 2 */
@@ -432,7 +507,7 @@ function switchZone(dir){
 var TITAN_SHORT = {
   marisa:'1号·魔理沙', yuyuko:'2号·幽幽子', eternity:'3号·辉夜/妹红',
   suwako:'4号·诹访子', koishi:'5号·恋恋', nue:'6号·鵺', mamizou:'7号·猯藏', raiko:'8号·雷鼓', hecatia:'9号·赫卡提亚',
-  okina:'10号·隐岐奈'
+  okina:'10号·隐岐奈', saki:'11号·早鬼'
 };
 
 var advZoneOpen = false;   // 抽屉展开态（只在内存里，不进存档）
@@ -493,7 +568,7 @@ function buildTitanQuick(){
     var def = titanById(btn.dataset.titan);
     if (!def) return;
     if (!zoneUnlocked(def.zone)){
-      toast('「' + def.name + '」需先击败第 ' + ZONES[def.zone].unlockStage + ' 关');
+      toast('「' + def.name + '」' + zoneLockedText(ZONES[def.zone]));
       return;
     }
     goZone(def.zone);
@@ -511,9 +586,9 @@ function resetAdvViewCaches(){ tqSigCache = ''; zdSigCache = ''; }
 function updateTitanQuick(){
   var a = gameState.adventure;
 
-  /* 签名：当前图(a.zone) / 解锁进度(bestStageEver) / 冷却秒数任一变化就整段重算
+  /* 签名：当前图(a.zone) / 解锁进度(bestStageEver + 邪恶难度与邪恶最高关) / 冷却秒数任一变化就整段重算
      冷却项用 Math.floor —— 与 mmss() 的取整方向一致，否则倒计时文字会慢半拍 */
-  var tqSig = (a.zone | 0) + '|' + (gameState.incursion.bestStageEver | 0);
+  var tqSig = (a.zone | 0) + '|' + (gameState.incursion.bestStageEver | 0) + '|' + evilUnlockSig();
   for (var si = 0; si < TITANS.length; si++){
     var sc = titanState(TITANS[si]).cooldown;
     tqSig += '|' + (sc > 0 ? Math.floor(sc) : 0);
@@ -538,8 +613,8 @@ function updateTitanQuick(){
       refs.node.disabled = true;
       if (refs.node.className !== 'tq-chip locked') refs.node.className = 'tq-chip locked';
       setText(refs.name, name);
-      setText(refs.state, '第 ' + ZONES[def.zone].unlockStage + ' 关解锁');
-      refs.node.title = def.name + ' · 需先击败第 ' + ZONES[def.zone].unlockStage + ' 关';
+      setText(refs.state, zoneUnlockShortText(ZONES[def.zone]));
+      refs.node.title = def.name + ' · ' + zoneLockedText(ZONES[def.zone]);
       continue;
     }
 
@@ -624,9 +699,10 @@ function updateZoneDrawer(){
   var btn = E('btn-zone-expand');
   if (btn) setText(btn, advZoneOpen ? '收起选图 ▲' : '展开选图 ▼');
 
-  /* v0.21.2：27 张卡的循环走签名缓存；抽屉开合 / 按钮文字上面已逐帧刷新 */
+  /* v0.21.2：地图卡的循环走签名缓存；抽屉开合 / 按钮文字上面已逐帧刷新
+     v0.23.0：签名追加邪恶难度与邪恶最高关（邪恶图 31/32 的解锁只看它们） */
   var zdSig = (advZoneOpen ? 1 : 0) + '|' + (a.zone | 0) + '|' +
-              (gameState.incursion.bestStageEver | 0) + '|' + collectionVer;
+              (gameState.incursion.bestStageEver | 0) + '|' + evilUnlockSig() + '|' + collectionVer;
   if (zdSig === zdSigCache) return;
   zdSigCache = zdSig;
 
@@ -646,8 +722,8 @@ function updateZoneDrawer(){
       r.node.title = def.name + ' · ' + def.sub;
     } else if (!unlocked){
       setText(r.tag, '未解锁');
-      setText(r.meta, '需击败第 ' + def.unlockStage + ' 关');
-      r.node.title = def.name + ' · 需先击败第 ' + def.unlockStage + ' 关';
+      setText(r.meta, zoneLockedText(def));
+      r.node.title = def.name + ' · ' + zoneLockedText(def);
     } else {
       var info = zoneCollectInfo(def);
       setText(r.tag, info.total ? (info.seen + '/' + info.total) : '—');
@@ -767,7 +843,7 @@ function useSkill(id){
   if (!sk) return false;
 
   /* 终极符卡等有解锁门槛的技能 */
-  if (sk.unlockStage && gameState.incursion.bestStageEver < sk.unlockStage) return false;
+  if (sk.unlockStage && unlockBestStage() < sk.unlockStage) return false;
   if (!skillReady(id)) return false;
   if (!a.monster && (sk.kind === 'dmg' || sk.kind === 'charge')) return false;
 
@@ -845,8 +921,8 @@ function zoneDropPool(z){
     for (i = 0; i < set.items.length; i++) pool.push(set.items[i]);
   }
 
-  /* 散件池：misc ~ misc7 都按 zone 混入 */
-  var miscSets = ['misc', 'misc2', 'misc3', 'misc4', 'misc5', 'misc6', 'misc7', 'misc8', 'misc9'];
+  /* 散件池：misc ~ misc9 与邪恶篇的 evil_misc1 都按各自 zone 混入（v0.23.0：evil_misc1 的 4 件进 31 / 32 图） */
+  var miscSets = ['misc', 'misc2', 'misc3', 'misc4', 'misc5', 'misc6', 'misc7', 'misc8', 'misc9', 'evil_misc1'];
   for (var s = 0; s < miscSets.length; s++){
     var miscSet = EQUIP_SETS[miscSets[s]];
     if (!miscSet) continue;
@@ -905,7 +981,8 @@ function onMonsterKilled(){
         var dest = addItemStatus(dropped);
         var luckyKind = (def.setKey === 'misc' || def.setKey === 'misc2' || def.setKey === 'misc3' ||
                          def.setKey === 'misc4' || def.setKey === 'misc5' || def.setKey === 'misc6' ||
-                         def.setKey === 'misc7' || def.setKey === 'misc8' || def.setKey === 'misc9') ? 'lucky' : 'good';
+                         def.setKey === 'misc7' || def.setKey === 'misc8' || def.setKey === 'misc9' ||
+                         def.setKey === 'evil_misc1') ? 'lucky' : 'good';
         if (dest === 'overflow'){
           pushAdvLog('背包已满，「' + def.name + '」Lv.0 已移入溢出暂存区（' + overflowList().length + '/' + OVERFLOW_MAX + '）', 'warn');
         } else if (dest !== 'salvaged'){
@@ -917,14 +994,17 @@ function onMonsterKilled(){
 
   /* 小概率 EXP：普通小怪 3%，区域头目（每图第 4 只）15%
      v0.21.3：档位表原来只排到 14 号图，15 号之后的图（含新的 22~27）永远吃不到幸运 EXP，
-     这里按原有阶梯（约每图 ×1.55 / ×1.6）补齐到 27 号图。 */
+     这里按原有阶梯（约每图 ×1.55 / ×1.6）补齐到 27 号图。
+     v0.23.0：再按同一阶梯续到 31 / 32（邪恶普通图）；33 为泰坦图（走 onTitanKilled），照 30 号图惯例补一条备用。 */
   var expTable = isBossMob
     ? { 1:1, 2:3, 3:6, 5:15, 7:30, 8:50, 10:90, 11:160, 13:260, 14:420,
         15:670, 16:1050, 17:1700, 18:2700, 19:4300, 20:6900, 21:11000,
-        22:17500, 23:28000, 24:45000, 25:72000, 26:115000, 27:185000, 28:296000, 29:470000, 30:3000000 }
+        22:17500, 23:28000, 24:45000, 25:72000, 26:115000, 27:185000, 28:296000, 29:470000, 30:3000000,
+        31:750000, 32:1200000, 33:4500000 }
     : { 1:1, 2:2, 3:4, 5:8, 7:16, 8:28, 10:50, 11:90, 13:150, 14:240,
         15:380, 16:600, 17:950, 18:1500, 19:2400, 20:3800, 21:6000,
-        22:9500, 23:15000, 24:24000, 25:38000, 26:60000, 27:95000, 28:152000, 29:240000, 30:1500000 };
+        22:9500, 23:15000, 24:24000, 25:38000, 26:60000, 27:95000, 28:152000, 29:240000, 30:1500000,
+        31:384000, 32:615000, 33:2500000 };
   var baseExp = expTable[z.id] || 0;
 
   if (baseExp > 0 && Math.random() < (isBossMob ? 0.15 : 0.03)){
@@ -1055,6 +1135,15 @@ function stepAdventure(dt){
   }
 
   var zone = ZONES[a.zone] || ZONES[0];
+
+  /* v0.23.0：当前所在地图若已不可进入（例如邪恶篇地图 31~33 在普通难度下），立刻撤回安全区，绝不在里面继续刷怪 */
+  if (zone.id !== 0 && !zoneUnlocked(zone.id)){
+    a.zone = 0;
+    a.monster = null;
+    a.respawn = 0;
+    pushAdvLog('「' + zone.name + '」当前不可进入，已撤回博丽神社境内', 'warn');
+    return;
+  }
 
   /* 安全区：不遇怪，每秒回 10% */
   if (zone.safe){
@@ -1213,6 +1302,10 @@ function checkSetBonus(){
                  key === 'backdoor' ? 5200 :
                  key === 'okina' ? 6000 :
                  key === 'misc9' ? 5500 :
+                 key === 'sanzu' ? 6500 :
+                 key === 'primate' ? 7500 :
+                 key === 'saki' ? 9000 :
+                 key === 'evil_misc1' ? 10000 :
                  key === 'tanuki' ? 2400 :
                  key === 'myouren' ? 1100 :
                  key === 'senjin' ? 1300 :
@@ -1239,6 +1332,11 @@ function checkSetBonus(){
     if (key === 'misc9'){
       pushAdvLog('图鉴完成：四季轮转的后户神权（全攻防 ×5.0 · 卡牌生成与魔尘 +40% · EXP 与 QP +40% · 全资源上限 +60% · +' + reward + ' EXP）', 'good');
       toast('四季轮转的后户神权已激活');
+      continue;
+    }
+    if (key === 'evil_misc1'){
+      pushAdvLog('图鉴完成：畜生界强权法则（全攻防 ×6.0 · 邪恶 NGU 速度 ×2.0 · 四季魔尘与 QP +50% · +' + reward + ' EXP）', 'good');
+      toast('畜生界强权法则已激活！全攻防 ×6.0');
       continue;
     }
     if (key === 'misc6'){
@@ -2057,6 +2155,8 @@ function stoneValue(st){
 
 /**
  * v0.22.1：装备所属区域的「装备阶位」（1~12），决定高阶灵石的百分比保底档位。
+ * v0.23.0：阶位随 BOOST_TIERS 延到 14 —— 31 图 sanzu / evil_misc1（zone 31）→ 12，32 图 primate / evil_misc1（zone 32）→ 13，33 图 saki → 14；
+ *          新套装沿用同一兜底链，无需改逻辑（smoke test：同阶每颗 1.5% 上限 = 67 颗灌满）。
  * 取值优先级：
  *   ① 装备自带 zone（misc 散件）且该图有 stoneTier → 用它；
  *   ② 装备所属套装的 zone（普通套装件没有自己的 zone，靠 setKey → EQUIP_SETS[..].zone）→ 该图 stoneTier；
@@ -2110,8 +2210,8 @@ function stoneGainFor(item, stone){
 
 function stoneLabel(st){
   if (!st) return '';
-  /* v0.21.3：阶位表补到 Ⅺ；v0.22.0：补到 Ⅻ */
-  var roman = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ', 'Ⅷ', 'Ⅸ', 'Ⅹ', 'Ⅺ', 'Ⅻ'][stoneTierDef(st.tier).tier] || '?';
+  /* v0.21.3：阶位表补到 Ⅺ；v0.22.0：补到 Ⅻ；v0.23.0：补到 ⅩⅣ */
+  var roman = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ', 'Ⅷ', 'Ⅸ', 'Ⅹ', 'Ⅺ', 'Ⅻ', 'ⅩⅢ', 'ⅩⅣ'][stoneTierDef(st.tier).tier] || '?';
   return (st.type === 'tough' ? '韧' : '力') + roman;
 }
 
@@ -2497,7 +2597,26 @@ function applyFruitReward(def, t){
 }
 
 /* ---------- 左栏泰坦状态 ---------- */
+/** v0.23.0：index.html 静态只写到 titan-status-10；TITANS 里多出来的泰坦（11 号骊驹早鬼）在这里动态补一行 */
+function ensureTitanStatusNodes(){
+  for (var i = 1; i <= TITANS.length; i++){
+    if (E('titan-status-' + i)) continue;
+    var anchor = null;
+    for (var j = i - 1; j >= 1; j--){
+      anchor = E('titan-status-' + j);
+      if (anchor) break;
+    }
+    if (!anchor || !anchor.parentNode) return;
+    var div = document.createElement('div');
+    div.className = 'titan-status';
+    div.id = 'titan-status-' + i;
+    div.textContent = i + '号泰坦 · 未解锁';
+    anchor.parentNode.appendChild(div);
+  }
+}
+
 function updateTitanStatus(){
+  ensureTitanStatusNodes();
   var labels = TITAN_SHORT;
   var readyText = {
     marisa: '魔理沙：上门借东西了！',
@@ -2509,7 +2628,8 @@ function updateTitanStatus(){
     mamizou: '猯藏：变个身再打！',
     raiko: '雷鼓：四拍开场，跟不跟得上是你的事！',
     hecatia: '赫卡提亚：Welcome Hell，来都来了！',
-    okina: '隐岐奈：后户之门已开，来试试四季的终极舞台吧！'
+    okina: '隐岐奈：后户之门已开，来试试四季的终极舞台吧！',
+    saki: '早鬼：劲牙组演武开场，马蹄声就是发令枪！'
   };
 
   for (var i = 0; i < TITANS.length; i++){
@@ -2520,7 +2640,7 @@ function updateTitanStatus(){
     var unlocked = zoneUnlocked(def.zone);
     if (!unlocked){
       node.className = 'titan-status locked';
-      setText(node, labels[def.id] + ' · 未解锁（击败第 ' + ZONES[def.zone].unlockStage + ' 关）');
+      setText(node, labels[def.id] + ' · 未解锁（' + zoneLockedText(ZONES[def.zone]) + '）');
       continue;
     }
 
@@ -2605,11 +2725,37 @@ function buildAdventureUI(){
   bindTitanAutoExtra();
 }
 
-/** v0.21.3：8 / 9 号泰坦的「自动退治」勾选框补绑
-    （index.html 已有 auto-kill-wrap8 / wrap9，js/main.js 只绑到 7 号；
-     门槛判定走各泰坦自身的 autoKills / autoPower / autoTough，见 titanAutoUnlocked） */
+/** v0.23.0：index.html 静态只写到 auto-kill-wrap10 / adv-autokill10；
+     TITANS 里第 11 个及以后的泰坦勾选框在这里动态创建（追在最后一个静态勾选框后面） */
+function ensureTitanAutoWrap(n, labelText){
+  var wrap = E('auto-kill-wrap' + n);
+  if (wrap) return wrap;
+  var anchor = E('auto-kill-wrap10') || E('auto-kill-wrap9') || E('auto-kill-wrap7') || E('auto-kill-wrap');
+  if (!anchor || !anchor.parentNode) return null;
+  wrap = document.createElement('label');
+  wrap.className = 'chk';
+  wrap.id = 'auto-kill-wrap' + n;
+  wrap.hidden = true;
+  var box = document.createElement('input');
+  box.type = 'checkbox';
+  box.id = 'adv-autokill' + n;
+  wrap.appendChild(box);
+  wrap.appendChild(document.createTextNode(' ' + (labelText || ('自动退治 ' + n + ' 号泰坦'))));
+  anchor.parentNode.appendChild(wrap);
+  return wrap;
+}
+
+/** v0.21.3：8~10 号泰坦的「自动退治」勾选框补绑
+    （index.html 已有 auto-kill-wrap8~10，js/main.js 只绑到 7 号；
+      门槛判定走各泰坦自身的 autoKills / autoPower / autoTough，见 titanAutoUnlocked）
+    v0.23.0：循环上界改为 TITANS.length；第 11 个（骊驹早鬼）的 wrap11 / adv-autokill11 由 ensureTitanAutoWrap 动态补建后再绑 */
 function bindTitanAutoExtra(){
-  for (var n = 8; n <= 10; n++){
+  ensureTitanStatusNodes();
+  for (var n = 8; n <= TITANS.length; n++){
+    if (n > 10){
+      var tdef = TITANS[n - 1];
+      ensureTitanAutoWrap(n, tdef ? ('自动退治' + tdef.name) : '');
+    }
     var box = E('adv-autokill' + n);
     if (!box || box.dataset.titanBound) continue;
     box.dataset.titanBound = '1';
@@ -2835,6 +2981,16 @@ function updateAdventureView(){
     if (box10 && box10.checked !== !!titanState(t10).autoKill) box10.checked = !!titanState(t10).autoKill;
   }
 
+  /* 11 号泰坦（骊驹早鬼）—— index.html 没有静态勾选框：缺了就让 bindTitanAutoExtra 动态补建并绑定 */
+  if (!E('auto-kill-wrap11') && E('auto-kill-wrap10')) bindTitanAutoExtra();
+  var wrap11 = E('auto-kill-wrap11');
+  if (wrap11 && TITANS[10]){
+    var t11 = TITANS[10];
+    wrap11.hidden = !(zoneUnlocked(t11.zone) && titanAutoUnlocked(t11));
+    var box11 = E('adv-autokill11');
+    if (box11 && box11.checked !== !!titanState(t11).autoKill) box11.checked = !!titanState(t11).autoKill;
+  }
+
   /* 技能冷却条 */
   var btns = document.querySelectorAll('#skill-grid .skill');
   for (var i = 0; i < btns.length; i++){
@@ -2847,7 +3003,7 @@ function updateAdventureView(){
     var fill = btns[i].querySelector('[data-f="fill"]');
     if (fill) fill.style.width = pct.toFixed(1) + '%';
     btns[i].classList.toggle('cooling', remain > 0);
-    var locked = !!(sk.unlockStage && gameState.incursion.bestStageEver < sk.unlockStage);
+    var locked = !!(sk.unlockStage && unlockBestStage() < sk.unlockStage);
     btns[i].classList.toggle('locked', locked);
     var desc = btns[i].querySelector('.skill-desc');
     if (desc){
@@ -3784,6 +3940,13 @@ function renderEquipSummary(){
   add('信仰恢复', eq.faithBarsPct);
   add('奇迹速度', eq.wishPct);
   add('微调速度', eq.hackPct);
+  add('四季卡速', eq.cardSpeedPct);
+  add('四季魔尘', eq.cardDustPct);
+  add('付丧成长', eq.tsukuSpeedPct);
+  add('小神灵成长', eq.macGrowPct);
+  add('全资源上限', eq.allCapPct);
+  add('QP 获取', eq.qpPct);
+  add('邪恶 NGU 速度', eq.evilNguPct);
 
   host.textContent = parts.length ? ('当前穿戴：' + parts.join(' · ')) : '当前穿戴：无全局加成';
 }
@@ -3875,6 +4038,7 @@ function renderItemDetail(){
   if (g.bossDefPct) parts.push('Boss 防御 +' + (g.bossDefPct * gk).toFixed(1) + '%');
   if (g.dropPct) parts.push('掉落率 +' + (g.dropPct * gk).toFixed(1) + '%');
   if (g.nguSpeedPct) parts.push('NGU 速度 +' + (g.nguSpeedPct * gk).toFixed(1) + '%');
+  if (g.evilNguPct) parts.push('邪恶 NGU 速度 +' + (g.evilNguPct * gk).toFixed(1) + '%');
   if (g.expPct) parts.push('EXP 获取 +' + (g.expPct * gk).toFixed(1) + '%');
   if (g.bloodPct) parts.push('红雾产出 +' + (g.bloodPct * gk).toFixed(1) + '%');
   if (g.hpRegenPct) parts.push('冒险生命回复 +' + (g.hpRegenPct * gk).toFixed(1) + '%');
@@ -3897,6 +4061,8 @@ function renderItemDetail(){
   if (g.advPowerPct) parts.push('冒险力量 +' + (g.advPowerPct * gk).toFixed(1) + '%');
   if (g.advToughPct) parts.push('冒险韧性 +' + (g.advToughPct * gk).toFixed(1) + '%');
   if (g.hpMaxPct) parts.push('冒险生命上限 +' + (g.hpMaxPct * gk).toFixed(1) + '%');
+  if (g.cardSpeedPct) parts.push('四季卡牌产速 +' + (g.cardSpeedPct * gk).toFixed(1) + '%');
+  if (g.cardDustPct) parts.push('四季魔尘 +' + (g.cardDustPct * gk).toFixed(1) + '%');
   setText(E('d-gb'), parts.length ? parts.join(' · ') : '无');
 
   /* 与已穿戴装备的属性对比 */
@@ -3975,8 +4141,12 @@ function setDiscovered(key){
   for (var i = 0; i < items.length; i++){
     if ((gameState.collection[items[i].id] | 0) > 0) return true;   // 首次收集
   }
-  var z = ZONES[setZoneOf(key)];
-  var need = z ? (z.unlockStage || 0) : 0;
+  var zi = setZoneOf(key);
+  var z = ZONES[zi];
+  if (!z) return false;
+  /* v0.23.0：邪恶篇套装（sanzu / primate / saki / evil_misc1）只在邪恶难度且邪恶最高关达标后视为已发现 */
+  if (z.unlockEvilStage != null) return zoneUnlocked(zi);
+  var need = z.unlockStage || 0;
   return (gameState.incursion.bestStageEver | 0) >= need;
 }
 

@@ -8,6 +8,38 @@ var BOSS_HP_CACHE  = [];
 
 var BOSS_ATK_CACHE = [];
 
+/* ---------- 邪恶难度（Evil Difficulty）《鬼形兽篇》1～25 关数值缓存（v0.23.0） ----------
+   邪恶 1 关基准直接写死：HP 3.589e98 / ATK 8.109e91（= 普通 250 关的 10,000 倍）；
+   2～25 关每关 HP ×2.55 / ATK ×2.45。
+   邪恶基础修行的能耗 ×1000 与攻防收益 ×1e6 分别在 formulas.js 的 levelCost() / getTotals() 里处理。 */
+var EVIL_HP_CACHE  = [];
+
+var EVIL_ATK_CACHE = [];
+
+var EVIL_BASE_HP  = 3.589e98;
+
+var EVIL_BASE_ATK = 8.109e91;
+
+var EVIL_HP_STEP  = 2.55;
+
+var EVIL_ATK_STEP = 2.45;
+
+/** 惰性构建邪恶 1～25 关 HP / ATK 表（只由 bossMaxHp / bossAtk 在邪恶难度下触发） */
+function buildEvilBossTables(){
+  EVIL_HP_CACHE  = [0];
+  EVIL_ATK_CACHE = [0];
+  var hp = EVIL_BASE_HP;
+  var atk = EVIL_BASE_ATK;
+  for (var s = 1; s <= EVIL_BOSS_COUNT; s++){
+    if (s > 1){
+      hp  *= EVIL_HP_STEP;
+      atk *= EVIL_ATK_STEP;
+    }
+    EVIL_HP_CACHE[s]  = hp;
+    EVIL_ATK_CACHE[s] = atk;
+  }
+}
+
 function buildBossTables(){
   BOSS_HP_CACHE  = [0];
   BOSS_ATK_CACHE = [0];
@@ -56,18 +88,32 @@ function buildBossTables(){
 }
 
 function bossMaxHp(stage){
+  if (isEvil()){
+    if (!EVIL_HP_CACHE.length) buildEvilBossTables();
+    var en = Math.max(1, Math.min(EVIL_BOSS_COUNT, stage | 0));
+    return EVIL_HP_CACHE[en];
+  }
   if (!BOSS_HP_CACHE.length) buildBossTables();
   var n = Math.max(1, Math.min(BOSS_COUNT, stage | 0));
   return BOSS_HP_CACHE[n];
 }
 
 function bossAtk(stage){
+  if (isEvil()){
+    if (!EVIL_ATK_CACHE.length) buildEvilBossTables();
+    var en = Math.max(1, Math.min(EVIL_BOSS_COUNT, stage | 0));
+    return EVIL_ATK_CACHE[en];
+  }
   if (!BOSS_ATK_CACHE.length) buildBossTables();
   var n = Math.max(1, Math.min(BOSS_COUNT, stage | 0));
   return BOSS_ATK_CACHE[n];
 }
 
 function bossAt(stage){
+  if (isEvil()){
+    var ei = Math.max(0, Math.min(EVIL_BOSSES.length - 1, (stage | 0) - 1));
+    return EVIL_BOSSES[ei];
+  }
   var i = Math.max(0, Math.min(BOSS_COUNT - 1, (stage | 0) - 1));
   return BOSSES[i];
 }
@@ -173,6 +219,7 @@ function combatExchange(){
 
 /** 历史首杀奖励：1~3 关 1 EXP；4~10 关 n-2；辉针城 176~200 关 620 → 1,200 EXP；绀珠传 201~225 关 1,250 → 2,400 EXP；天空璋 226~250 关 2,500 → 4,800 EXP */
 function bossExpFirst(stage){
+  if (isEvil()) return evilBossExpFirst(stage);
   var n = Math.max(1, stage | 0);
   if (n >= 226) return Math.round(2500 + (Math.min(n, 250) - 226) * 2300 / 24);
   if (n >= 201) return Math.round(1250 + (Math.min(n, 225) - 201) * 1150 / 24);
@@ -182,6 +229,7 @@ function bossExpFirst(stage){
 
 /** 本轮重打奖励：1~3 关 0 EXP；4~10 关 max(1, floor((n-3)/2))；辉针城按首杀的 15%（90~180 EXP）；绀珠传 15%（188~360）；天空璋 15%（375~720） */
 function bossExpRebirth(stage){
+  if (isEvil()) return evilBossExpRebirth(stage);
   var n = Math.max(1, stage | 0);
   if (n >= 226) return Math.round(bossExpFirst(n) * 0.15);
   if (n >= 201) return Math.round(bossExpFirst(n) * 0.15);
@@ -189,11 +237,25 @@ function bossExpRebirth(stage){
   return n <= 4 ? 0 : Math.max(1, Math.floor((n - 4) / 4));
 }
 
+/** 邪恶第 1～25 关首杀基础 EXP：5,000 → 10,000（再乘 expGainMul() 里的邪恶 ×2.5 等，不在此处乘） */
+function evilBossExpFirst(s){
+  var n = Math.max(1, Math.min(EVIL_BOSS_COUNT, s | 0));
+  return Math.round(5000 + (n - 1) * 5000 / 24);
+}
+
+/** 邪恶第 1～25 关本轮重打奖励：首杀的 15%（750 → 1,500） */
+function evilBossExpRebirth(s){
+  return Math.round(evilBossExpFirst(s) * 0.15);
+}
+
 /** 结算一关击杀奖励，返回获得的 EXP */
 function awardBossKill(stage){
   var inc = gameState.incursion;
-  var firstEver = !inc.killsEver[stage];
-  var firstThis = !inc.killsThisRebirth[stage];
+  var evilNow = isEvil();
+  /* 邪恶难度首杀记录 key 加 'e' 前缀（'e1'..'e25'），避免与普通 1～25 关撞车；普通难度保持纯数字（老档兼容） */
+  var killKey = evilNow ? ('e' + stage) : stage;
+  var firstEver = !inc.killsEver[killKey];
+  var firstThis = !inc.killsThisRebirth[killKey];
 
   /* 先算奖励并校验，确认能安全入账后再写首杀记录：
      否则一次溢出会留下"记了首杀却没给奖励"的半提交状态。 */
@@ -213,13 +275,13 @@ function awardBossKill(stage){
   if (!(gain > 0)) gain = 0;
 
   /* 校验通过：首杀记录与奖励一次性提交 */
-  inc.killsEver[stage] = true;
-  inc.killsThisRebirth[stage] = true;
+  inc.killsEver[killKey] = true;
+  inc.killsThisRebirth[killKey] = true;
 
   /* 历史首杀额外送 AP（每关只有一次） */
   if (firstEver){
     addAp(AP_BOSS_FIRST);
-    pushLog('第 ' + stage + ' 关历史首杀：+' + AP_BOSS_FIRST + ' AP', 'good');
+    pushLog((evilNow ? '邪恶第 ' : '第 ') + stage + ' 关历史首杀：+' + AP_BOSS_FIRST + ' AP', 'good');
   }
 
   if (gain > 0){
@@ -235,6 +297,37 @@ function awardBossKill(stage){
     var prevBest = inc.bestStageEver;
     inc.bestStageEver = stage;
 
+    /* —— v0.23.0：邪恶难度《鬼形兽篇》里程碑（只广播邪恶节点，绝不触发普通难度的解锁 / 回满资源逻辑） —— */
+    if (evilNow){
+      /* evil.bestStage 同步为实时最高关（离开邪恶难度时还会再写回一次） */
+      if (inc.bestStageEver > gameState.evil.bestStage) gameState.evil.bestStage = inc.bestStageEver;
+      if (inc.bestStageEver >= 3 && prevBest < 3){
+        pushLog('——【邪恶 NGU（Evil NGU）】正式解锁！独立乘区，普通与邪恶难度双向永久生效！', 'good');
+        toast('邪恶 NGU 已解锁');
+      }
+      if (inc.bestStageEver >= 5 && prevBest < 5){
+        pushLog('——邪恶第 5 关突破 1e100（Googol）血量门槛', 'good');
+      }
+      if (inc.bestStageEver >= 7 && prevBest < 7){
+        pushLog('——【Zone 31：赛之河原·三途川岸】正式解锁！', 'good');
+        toast('新地图：赛之河原·三途川岸');
+      }
+      if (inc.bestStageEver >= 10 && prevBest < 10){
+        pushLog('——【邪恶专属挑战（Evil Challenges）】正式解锁！', 'good');
+        toast('邪恶专属挑战已解锁');
+      }
+      if (inc.bestStageEver >= 16 && prevBest < 16){
+        pushLog('——【Zone 32：灵长园·畜生界】正式解锁！', 'good');
+        toast('新地图：灵长园·畜生界');
+      }
+      if (inc.bestStageEver >= 25 && prevBest < 25){
+        pushLog('——【11 号泰坦：骊驹早鬼】与【Zone 33：劲牙组演武场】正式解锁！（邪恶第二章《虹龙洞篇》敬请期待！）', 'good');
+        toast('新泰坦：骊驹早鬼 · 新地图：劲牙组演武场');
+      }
+    }
+
+    /* —— 普通难度里程碑（邪恶难度下整段跳过，保证普通 1～250 的解锁逻辑逐位不变） —— */
+    if (!evilNow){
     if (inc.bestStageEver >= 10 && !gameState.adventure.unlocked){
       gameState.adventure.unlocked = true;
       pushLog('幻想乡冒险与物品栏已解锁', 'good');
@@ -441,6 +534,14 @@ function awardBossKill(stage){
         }
       }
     }
+    }
+  }
+
+  /* —— 普通难度通关第 250 关：解锁邪恶难度 + 入场券广播（只发一次） —— */
+  if (!evilNow && inc.bestStageEver >= BOSS_COUNT && !gameState.evil.unlocked){
+    gameState.evil.unlocked = true;
+    pushLog('——【邪恶难度（Evil Difficulty）】入场券已到手，去「异变轮回」底部切换周目', 'good');
+    toast('邪恶难度已解锁！去「异变轮回」底部切换周目');
   }
 
   /* v0.22.1：记录历史最高 Number（通关纪念证书用；Boss 击杀时采样，足够覆盖全流程高点） */
@@ -450,7 +551,7 @@ function awardBossKill(stage){
   } catch (e) {}
 
   /* v0.22.1：首次击败第 250 关 → 弹《普通难度 250 关通关纪念证书》（旗标写进 stats，可在游戏信息里重看） */
-  if (stage === 250 && gameState.stats && !gameState.stats.normalClearShown){
+  if (!evilNow && stage === 250 && gameState.stats && !gameState.stats.normalClearShown){
     gameState.stats.normalClearShown = true;
     if (typeof showNormalClearCert === 'function') showNormalClearCert();
   }
@@ -463,11 +564,17 @@ function awardBossKill(stage){
 function advanceStage(){
   var inc = gameState.incursion;
   var c = gameState.combat;
+  var evilNow = isEvil();
+  var cap = evilNow ? EVIL_BOSS_COUNT : BOSS_COUNT;
 
-  if (inc.stage >= BOSS_COUNT){
+  if (inc.stage >= cap){
     inc.cleared = true;
     inc.stage = 1;
-    pushLog('全 ' + BOSS_COUNT + ' 关贯通，异变重临——自第 1 关重新开始', 'good');
+    if (evilNow){
+      pushLog('邪恶全 ' + cap + ' 关贯通（《鬼形兽篇》制霸），邪恶化身重临——自邪恶第 1 关重新开始', 'good');
+    } else {
+      pushLog('全 ' + cap + ' 关贯通，异变重临——自第 1 关重新开始', 'good');
+    }
   } else {
     inc.stage += 1;
   }
@@ -477,7 +584,7 @@ function advanceStage(){
   c.atkAcc = 0;
   c.taunt = Math.floor(Math.random() * (currentBoss().taunts.length || 1));
 
-  pushLog('第 ' + inc.stage + ' 关：「' + currentBoss().name + '」出现', '');
+  pushLog((evilNow ? '邪恶第 ' : '第 ') + inc.stage + ' 关：「' + currentBoss().name + '」出现', '');
 }
 
 function onBossDefeated(){
@@ -698,11 +805,51 @@ function rebirthTfShown(best, minutes){
   return tf;
 }
 
+/**
+ * v0.23.0：普通遗产底力（仅邪恶难度生效）
+ * normalLegacyMul = max(1, 普通难度永久 Number ^ 0.90)，普通永久 Number 在邪恶难度下读 normalStash.number。
+ * 普通难度恒返回 1（formulas.js 的 getNumberMult() 会无条件乘它，普通难度必须逐位不变）。
+ */
+function normalLegacyMul(){
+  if (!isEvil()) return 1;
+  var n = (gameState.normalStash && isFinite(gameState.normalStash.number)) ? gameState.normalStash.number : 1;
+  if (!(n > 1)) return 1;
+  var m = Math.pow(n, 0.90);
+  return (isFinite(m) && m > 1) ? m : 1;
+}
+
+/** 邪恶轮回加成：0.25 × 本轮邪恶最高击败^1.15（仅邪恶难度；普通难度为 0，与普通 bossBonus 同吃 tfEff） */
+function evilBossBonusOf(best){
+  if (!isEvil()) return 0;
+  var b = Math.max(0, numOr(best, 0));
+  if (b <= 0) return 0;
+  var v = 0.25 * Math.pow(b, 1.15);
+  return (isFinite(v) && v > 0) ? v : 0;
+}
+
+/**
+ * 邪恶异变共鸣百分点（由 evilNguEffects().resonatePct 提供，缺函数 / 缺字段按 0 防御）。
+ * 设计稿 §三.1：邪恶 NGU 升级后的倍率在普通与邪恶难度双向永久生效，因此这里**不按难度门控**；
+ * 未升级时恒为 0，普通难度下 (普通共鸣 + 0) 与旧值逐位相等。
+ */
+function evilResonatePctNow(){
+  if (typeof evilNguEffects !== 'function') return 0;
+  var e = evilNguEffects();
+  if (!e) return 0;
+  var v = (typeof e.resonatePct === 'number') ? e.resonatePct
+        : (typeof e.eResonatePct === 'number') ? e.eResonatePct : 0;
+  return (isFinite(v) && v > 0) ? v : 0;
+}
+
 function rebirthMult(){
   var minutes = rebirthMinutes();
   var best = gameState.incursion.bestStageThisRebirth;
   var bossBonus = 0.08 * Math.pow(best, 1.05);
-  var reso = 1 + nguEffects().resonatePct / 100;   // 异变共鸣 NGU
+  /* v0.23.0：邪恶难度额外 +0.25×best^1.15（与普通 bossBonus 同吃 tfEff，秒重生照样刷不动）；
+     共鸣乘区同时吃邪恶异变共鸣（邪恶 NGU 双向永久生效，不按难度门控；未升级时为 0，普通难度逐位不变）。 */
+  if (isEvil()) bossBonus += evilBossBonusOf(best);
+  var resoPct = nguEffects().resonatePct + evilResonatePctNow();   // 普通异变共鸣 + 邪恶异变共鸣
+  var reso = 1 + resoPct / 100;
   /* 共鸣乘在时间系数「内部」：高共鸣不能靠秒重生刷 Number。
      新手期（5~24 关）额外叠加一个极小的启动系数，让前 5 分钟也能看到系数在跳。 */
   var lambda = newbieLambda(best);
@@ -788,9 +935,8 @@ function doRebirth(){
   reb.number = newNumber;
   /* 挑战内的重生只滚临时倍率，不计入永久「异变轮回次数」 */
   if (!inChal) reb.count += 1;
-  reb.elapsed = 0;
 
-  /* 修行重置 + 减耗 */
+  /* 修行减耗结算（只结算减耗；等级 / 进度 / 分配归零由 resetRunState 统一处理） */
   for (var i = 0; i < ALL_IDS.length; i++){
     var t = gameState.training[ALL_IDS[i]];
     if (t.level > 0 && !inChal){
@@ -799,6 +945,56 @@ function doRebirth(){
       var mul = rebirthReduceMul(t.level);
       if (mul < 1) t.capReduction = Math.max(0.0001, t.capReduction * mul);
     }
+  }
+
+  /* 本轮状态重置（修行 / 红雾 / 怀表 / 推图 / 战斗等；与 switchDifficulty 共用同一口径） */
+  reb.elapsed = 0;
+  resetRunState();
+
+  if (inChal){
+    pushLog('【挑战】轮內重生：Number ×' + fmtMult(oldNumber) + ' → ×' + fmtMult(newNumber) +
+            '（结束后恢复 ×' + fmtMult(gameState.challenge.savedNumber || 1) + '）', 'good');
+  } else {
+    pushLog('异变轮回：Number ×' + fmtMult(oldNumber) + ' → ×' + fmtMult(newNumber), 'good');
+  }
+
+  /* v0.20.5：轮回初始资源保底（经验商店，只对普通轮回发放）；挑战内不发，免得刷保底 */
+  if (!inChal) applyRebirthStartBonus();
+
+  updateUI();
+  saveGame(true);
+  toast(inChal ? ('挑战内重生完成 ×' + fmtMult(mult) + '（本轮推图归零，Number 结束后恢复）')
+               : ('轮回完成，Number 增长 ×' + fmtMult(mult)));
+  macSolidToast(macSolid);
+  if (tsukuRes && tsukuRes.gained > 0) toast('付丧灵气入库 +' + fmt(tsukuRes.gained) + ' 永久等级');
+}
+
+/** 邪恶 NGU 的本轮回收：progress 与 alloc 清零，lv 永久保留（doRebirth / switchDifficulty 共用） */
+function resetEvilNguRun(){
+  if (gameState.evil && gameState.evil.ngus){
+    var eg = gameState.evil.ngus;
+    for (var egk in eg.prog) eg.prog[egk] = 0;
+    for (var ega in eg.alloc) eg.alloc[ega] = 0;
+  }
+}
+
+/**
+ * 标准轮回重置（纯重置）：v0.23.0 从 doRebirth() 抽出，doRebirth() 与 switchDifficulty() 共用。
+ * 只负责把「本轮」状态清零 / 还原：
+ *   修行等级·进度·分配、已分配灵力/魔力、红雾仪式与寻宝投入、怀表与赛钱、信仰存量与分配、
+ *   推图当前关 / 本轮最高击败 / 本轮首杀 / 通关标记、战斗运行态、邪恶 NGU 的 prog/alloc（lv 保留）。
+ * 不负责：Number 结算、减耗结算、EXP 结算、小神灵固化、付丧灵气入库、轮回开场保底、战报 / 存档 / 弹窗。
+ * 永久资产（装备、背包、图鉴、EXP/AP/QP 商店、红雾科技、奇迹、微调、寻宝队、小神灵永久级、
+ * 付丧永久级、四季卡牌、换装预设、成就、两条轨道的永久 Number）一律不碰。
+ */
+function resetRunState(){
+  var inc = gameState.incursion;
+  var c = gameState.combat;
+  var i;
+
+  /* 修行：等级 / 进度 / 分配清零（减耗 capReduction 永久保留） */
+  for (i = 0; i < ALL_IDS.length; i++){
+    var t = gameState.training[ALL_IDS[i]];
     t.level = 0;
     t.progress = 0;
     t.alloc = 0;
@@ -806,13 +1002,14 @@ function doRebirth(){
 
   gameState.energy.current = 0;
 
-  /* NGU：只回收已分配灵力，等级与进度永久保留 */
+  /* NGU：只回收已分配灵力，等级与进度永久保留；邪恶 NGU 同样只回收 prog / alloc */
   for (var nk in gameState.ngu){
     gameState.ngu[nk].alloc = 0;
   }
   for (var mk in gameState.nguMagic){
     gameState.nguMagic[mk].alloc = 0;
   }
+  resetEvilNguRun();
 
   /* 魔力与红雾：回收已分配魔力，重置仪式等级与红雾存量 */
   gameState.magic.current = 0;
@@ -850,30 +1047,90 @@ function doRebirth(){
   inc.cleared = false;
 
   /* 战斗重置 */
-  var c = gameState.combat;
   c.fighting = false;
   c.auto = false;
   c.atkAcc = 0;
   c.bossStage = 1;
   c.bossHp = bossMaxHp(1);
   c.playerHp = Math.min(c.playerHp, playerMaxHp());
+}
 
-  if (inChal){
-    pushLog('【挑战】轮內重生：Number ×' + fmtMult(oldNumber) + ' → ×' + fmtMult(newNumber) +
-            '（结束后恢复 ×' + fmtMult(gameState.challenge.savedNumber || 1) + '）', 'good');
-  } else {
-    pushLog('异变轮回：Number ×' + fmtMult(oldNumber) + ' → ×' + fmtMult(newNumber), 'good');
+/**
+ * v0.23.0：普通 / 邪恶难度双轨切换（返回是否切换成功）。
+ * 1) 把当前轨的永久值存回当前难度的暂存处：
+ *      number = rebirth.number；bestStage = max(旧暂存 bestStage, inc.bestStageEver)；
+ * 2) 切轨并把目标轨的永久值写进活动字段（rebirth.number / inc.bestStageEver）；
+ * 3) 跑一次标准轮回重置 resetRunState()（与 doRebirth 同口径；不结算 Number / EXP，永久资产 100% 保留）：
+ *      修行 / 红雾 / 怀表 / 本轮击杀 / 战斗等清零，Boss 当前关一律回到第 1 关（inc.stage = 1）。
+ * stashStage 字段保留在存档结构里但恒为 1（兼容用），不再参与逻辑。
+ */
+function switchDifficulty(target){
+  if (target !== 'evil' && target !== 'normal') return false;
+  if (target === gameState.difficulty) return false;
+  if (target === 'evil' && !gameState.evil.unlocked){
+    toast('击败普通第 250 关后解锁邪恶难度');
+    return false;
+  }
+  /* 限时挑战进行中不切换：挑战借用的临时 Number 与推图状态由挑战框架收尾 */
+  if (typeof challengeActiveChallenge === 'function' && challengeActiveChallenge()){
+    toast('挑战进行中，无法切换难度');
+    return false;
   }
 
-  /* v0.20.5：轮回初始资源保底（经验商店，只对普通轮回发放）；挑战内不发，免得刷保底 */
-  if (!inChal) applyRebirthStartBonus();
+  var inc = gameState.incursion;
+  var reb = gameState.rebirth;
+
+  /* 1) 存当前轨 */
+  if (gameState.difficulty === 'evil'){
+    gameState.evil.number = reb.number;
+    gameState.evil.bestStage = Math.max(gameState.evil.bestStage, inc.bestStageEver);
+    gameState.evil.stashStage = 1;
+  } else {
+    gameState.normalStash.number = reb.number;
+    gameState.normalStash.bestStage = Math.max(gameState.normalStash.bestStage, inc.bestStageEver);
+    gameState.normalStash.stage = 1;
+  }
+
+  /* 2) 切轨 */
+  gameState.difficulty = target;
+
+  /* 3) 载入目标轨的永久值（邪恶首次进入：number 1 / bestStage 0） */
+  if (target === 'evil'){
+    reb.number = gameState.evil.number;
+    inc.bestStageEver = gameState.evil.bestStage;
+  } else {
+    reb.number = gameState.normalStash.number;
+    inc.bestStageEver = gameState.normalStash.bestStage;
+  }
+  /* 载入后收口到合法区间（防御坏档；正常档不会触发） */
+  var isEv = isEvil();
+  var cap = isEv ? EVIL_BOSS_COUNT : BOSS_COUNT;
+  inc.bestStageEver = Math.max(0, Math.min(cap, inc.bestStageEver | 0));
+  if (!(reb.number >= 1) || !isFinite(reb.number)) reb.number = 1;
+
+  /* 4) 标准轮回重置：Boss 当前关回到第 1 关，战斗复位为 bossStage=1 / bossHp=bossMaxHp(1)；
+        不结算 Number / EXP；邪恶 NGU 的 prog/alloc 清零、lv 保留 */
+  reb.elapsed = 0;
+  resetRunState();
+
+  /* 档案 / 卷册跟随新难度 */
+  storyStage = 1;
+  storyLastStage = -1;
+  storyDirty = true;
+
+  if (isEv){
+    pushLog('——难度切换：进入【邪恶难度（Evil Difficulty）】· 本轮已重置，自邪恶第 1 关开始（普通难度永久 Number ×' +
+            fmtMult(gameState.normalStash.number) + ' 已暂存，普通遗产底力生效）', 'good');
+  } else {
+    pushLog('——难度切换：返回【普通难度】· 本轮已重置，自第 1 关开始（邪恶难度永久 Number ×' +
+            fmtMult(gameState.evil.number) + ' 已暂存）', 'good');
+  }
 
   updateUI();
   saveGame(true);
-  toast(inChal ? ('挑战内重生完成 ×' + fmtMult(mult) + '（本轮推图归零，Number 结束后恢复）')
-               : ('轮回完成，Number 增长 ×' + fmtMult(mult)));
-  macSolidToast(macSolid);
-  if (tsukuRes && tsukuRes.gained > 0) toast('付丧灵气入库 +' + fmt(tsukuRes.gained) + ' 永久等级');
+  toast(isEv ? '已切换到邪恶难度：本轮已重置，永久资产与普通永久 Number 全部保留'
+             : '已切回普通难度：本轮已重置，永久资产与邪恶永久 Number 全部保留');
+  return true;
 }
 
 /**
@@ -973,7 +1230,7 @@ function shopMaxAffordable(item){
 var SHOP_BATCH_LIMIT = 1000;
 
 function stageRequirementMet(item){
-  return !item.unlockStage || gameState.incursion.bestStageEver >= item.unlockStage;
+  return !item.unlockStage || unlockBestStage() >= item.unlockStage;
 }
 
 function buyShop(id, count){
@@ -1537,20 +1794,23 @@ function updateCards(){
 /** 当前所处的章节（10 关一章） */
 function stageChapter(stage){
   var n = Math.max(1, stage | 0);
-  for (var i = 0; i < VOLUMES.length; i++){
-    if (n >= VOLUMES[i].start && n <= VOLUMES[i].end) return VOLUMES[i].id;
+  var vols = isEvil() ? EVIL_VOLUMES : VOLUMES;
+  for (var i = 0; i < vols.length; i++){
+    if (n >= vols[i].start && n <= vols[i].end) return vols[i].id;
   }
-  return VOLUMES.length;
+  return vols.length;
 }
 
 function volumeOf(ch){
-  for (var i = 0; i < VOLUMES.length; i++) if (VOLUMES[i].id === ch) return VOLUMES[i];
+  var vols = isEvil() ? EVIL_VOLUMES : VOLUMES;
+  for (var i = 0; i < vols.length; i++) if (vols[i].id === ch) return vols[i];
   return null;
 }
 
 function stageChapterName(ch){
-  for (var i = 0; i < VOLUMES.length; i++){
-    if (VOLUMES[i].id === ch) return VOLUMES[i].name;
+  var vols = isEvil() ? EVIL_VOLUMES : VOLUMES;
+  for (var i = 0; i < vols.length; i++){
+    if (vols[i].id === ch) return vols[i].name;
   }
   return '第 ' + ch + ' 卷';
 }
@@ -1560,6 +1820,9 @@ function renderStageStrip(){
   if (!host) return;
 
   var inc = gameState.incursion;
+  var evilNow = isEvil();
+  var bossList = evilNow ? EVIL_BOSSES : BOSSES;
+  var bossCap = evilNow ? EVIL_BOSS_COUNT : BOSS_COUNT;
   var ch = stageChapter(inc.stage);
   var vol = volumeOf(ch);
   var start = vol ? vol.start : (ch - 1) * 10 + 1;
@@ -1567,25 +1830,26 @@ function renderStageStrip(){
 
   /* v0.20.9：没遇到的关卡不剧透 Boss 名，发现边界与剧情档案共用 storySeenMax() */
   var seenMax = storySeenMax();
-  var sig = ch + '|' + inc.stage + '|' + seenMax + '|';
-  for (var i = start; i <= end; i++) sig += inc.killsThisRebirth[i] ? '1' : '0';
+  var sig = (evilNow ? 'E' : 'N') + '|' + ch + '|' + inc.stage + '|' + seenMax + '|';
+  for (var i = start; i <= end; i++) sig += inc.killsThisRebirth[evilNow ? ('e' + i) : i] ? '1' : '0';
   if (host.__sig === sig) return;
   host.__sig = sig;
 
   var html = '';
   for (var n = start; n <= end; n++){
-    if (n > BOSS_COUNT) break;                 // 末卷不满 10 关时不能越界
-    if (!BOSSES[n - 1]) break;
+    if (n > bossCap) break;                    // 末卷不满 10 关时不能越界
+    if (!bossList[n - 1]) break;
     var cls = 'cell';
-    if (inc.killsThisRebirth[n]) cls += ' done';
+    if (inc.killsThisRebirth[evilNow ? ('e' + n) : n]) cls += ' done';
     if (n === inc.stage) cls += ' cur';
-    var cellTip = n <= seenMax ? ('第 ' + n + ' 关 · ' + BOSSES[n - 1].name) : ('第 ' + n + ' 关');
+    var cellTip = n <= seenMax ? ((evilNow ? '邪恶第 ' : '第 ') + n + ' 关 · ' + bossList[n - 1].name)
+                               : ((evilNow ? '邪恶第 ' : '第 ') + n + ' 关');
     html += '<span class="' + cls + '" title="' + cellTip + '"></span>';
   }
   host.innerHTML = html;
 
   var capNode = E('stage-chapter');
-  if (capNode) setText(capNode, stageChapterName(ch) + '　·　第 ' + start + '–' + Math.min(BOSS_COUNT, end) + ' 关');
+  if (capNode) setText(capNode, stageChapterName(ch) + '　·　第 ' + start + '–' + Math.min(bossCap, end) + ' 关');
 }
 
 function renderLog(){
@@ -1619,21 +1883,22 @@ var storyDirty = true;
 /** 已解锁（遇到过）的最大关卡：历史最高击败的下一关，或当前关卡 */
 function storySeenMax(){
   var inc = gameState.incursion;
-  return Math.min(BOSS_COUNT, Math.max(1, inc.bestStageEver + 1, inc.stage));
+  return Math.min(bossCountNow(), Math.max(1, inc.bestStageEver + 1, inc.stage));
 }
 
 function renderStory(){
-  var stage = Math.max(1, Math.min(BOSS_COUNT, storyStage));
-  var b = BOSSES[stage - 1];
+  var evilNow = isEvil();
+  var stage = Math.max(1, Math.min(bossCountNow(), storyStage));
+  var b = (evilNow ? EVIL_BOSSES : BOSSES)[stage - 1];
   var inc = gameState.incursion;
 
-  setText(E('story-title'), '异变档案 · 第 ' + stage + ' 关（' + b.name + '）');
+  setText(E('story-title'), (evilNow ? '邪恶异变档案' : '异变档案') + ' · 第 ' + stage + ' 关（' + b.name + '）');
   setText(E('b-taunt'), b.quote);
   setText(E('story-text'), b.story);
 
   var afterNode = E('story-after');
   if (afterNode){
-    var done = !!inc.killsEver[stage];
+    var done = !!inc.killsEver[evilNow ? ('e' + stage) : stage];
     afterNode.className = 'story-after ' + (done ? 'done' : 'locked');
     setText(afterNode, done ? b.after : '[ 击败该目标后解锁退治后记 ]');
   }
@@ -1666,7 +1931,8 @@ function updateBattleView(){
 
   syncBossState();
 
-  setText(E('inc-stage'), '第 ' + inc.stage + ' / ' + BOSS_COUNT + ' 关');
+  var evilNow = isEvil();
+  setText(E('inc-stage'), (evilNow ? '邪恶第 ' : '第 ') + inc.stage + ' / ' + bossCountNow() + ' 关');
 
   setText(E('p-hp'), fmt(c.playerHp) + ' / ' + fmt(maxHp));
   setWidth(E('p-fill'), maxHp > 0 ? (c.playerHp / maxHp) * 100 : 0);
@@ -1678,7 +1944,7 @@ function updateBattleView(){
   setText(E('b-hp'), fmt(c.bossHp) + ' / ' + fmt(bossMax));
   setWidth(E('b-fill'), bossMax > 0 ? (c.bossHp / bossMax) * 100 : 0);
   setText(E('b-atk'), fmt(bossAtk(inc.stage)));
-  setText(E('b-sub'), '第 ' + inc.stage + ' 关');
+  setText(E('b-sub'), (evilNow ? '邪恶第 ' : '第 ') + inc.stage + ' 关');
 
   /* 推进到新关卡时，档案自动翻到最新一关 */
   if (storyLastStage !== inc.stage){
@@ -1739,7 +2005,7 @@ var REB_ROWS = [
   { k:'chal',   label:'挑战加速倍率',       last:true,
     on:function(){ return !!challengeRebirthCurve(rebirthMinutes()); } },
   { k:'reso',   label:'异变共鸣（NGU）',     last:true,
-    on:function(){ return nguEffects().resonatePct > 0 || (gameState.ngu.resonate && gameState.ngu.resonate.level > 0); } },
+    on:function(){ return nguEffects().resonatePct > 0 || (gameState.ngu.resonate && gameState.ngu.resonate.level > 0) || evilResonatePctNow() > 0; } },
   { k:'tsuku',  label:'付丧灵气（合计）',  star:true,
     on:function(){ return typeof tsukuUnlocked === 'function' && tsukuUnlocked() && tsukuTotalMul() > 1.0001; } },
   { k:'newbie', label:'新手加速系数 λ',
@@ -1751,7 +2017,7 @@ var REB_ROWS = [
   { k:'void',   label:'虚数之果（西行妖）',  star:true,
     on:function(){ return gameState.sakura && gameState.sakura.voidMult > 1; } },
   { k:'ngu',    label:'NGU 总等级',          star:true,
-    on:function(){ return gameState.incursion.bestStageEver >= NGU_UNLOCK_STAGE; } },
+    on:function(){ return unlockBestStage() >= NGU_UNLOCK_STAGE; } },
   { k:'digger', label:'寻宝队运行总等级',    star:true,
     on:function(){ return typeof diggersUnlocked === 'function' && diggersUnlocked(); } },
   { k:'mac',    label:'小神灵永久总等级',    star:true,
@@ -1836,13 +2102,18 @@ function updateRebirthView(){
   var voidM = Math.max(1, numOr(gameState.sakura && gameState.sakura.voidMult, 1));
   var incM = Math.max(1, numOr(inc.numberMult, 1));
   var bossBase = 0.08 * Math.pow(best, 1.05);
-  var reso = 1 + nguEffects().resonatePct / 100;
+  var resoPct = nguEffects().resonatePct;
+  resoPct += evilResonatePctNow();   // 邪恶异变共鸣双向永久生效，不按难度门控
+  if (isEvil()){
+    bossBase += evilBossBonusOf(best);   // 邪恶轮回加成与普通 bossBonus 同吃 tfEff
+  }
+  var reso = 1 + resoPct / 100;
   var lambda = newbieLambda(best);
   var upg = upgradedCount();
 
   /* 顶部摘要 */
   setText(E('r-time'), timeText);
-  setText(E('r-best'), best + ' / ' + BOSS_COUNT);
+  setText(E('r-best'), best + ' / ' + bossCountNow());
   setText(E('r-count'), String(reb.count));
 
   /* 大箭头对比（永久倍率） */
@@ -1946,7 +2217,7 @@ function updateRebirthView(){
 
   var chBtn = E('btn-challenge-jump');
   if (chBtn){
-    var chOpen = inc.bestStageEver >= CHAL_UNLOCK_STAGE;
+    var chOpen = unlockBestStage() >= CHAL_UNLOCK_STAGE;
     chBtn.disabled = !chOpen;
     setText(chBtn, chOpen ? '东方挑战模式' : '东方挑战模式（第 ' + CHAL_UNLOCK_STAGE + ' 关解锁）');
   }
@@ -2122,17 +2393,30 @@ function closeMilestoneModal(){
   if (box) box.hidden = true;
 }
 
+/** 邪恶难度《鬼形兽篇》里程碑（左栏紧凑块 / 全部里程碑弹窗共用） */
+function evilMilestoneItems(){
+  return [
+    { n:3,  label:'邪恶 NGU（Evil NGU）' },
+    { n:7,  label:'Zone 31：赛之河原·三途川岸' },
+    { n:10, label:'邪恶专属挑战（Evil Challenges）' },
+    { n:16, label:'Zone 32：灵长园·畜生界' },
+    { n:25, label:'11 号泰坦：骊驹早鬼 · Zone 33：劲牙组演武场' }
+  ];
+}
+
 /* ---------- 左栏：异变推图信息块 ---------- */
 function updateIncursionInfo(){
   var inc = gameState.incursion;
   var stage = inc.stage;
+  var evilNow = isEvil();
+  var killKey = evilNow ? ('e' + stage) : stage;
   var boss = bossAt(stage);
 
-  setText(E('info-stage'), '第 ' + stage + ' 关 · ' + boss.name);
+  setText(E('info-stage'), (evilNow ? '邪恶第 ' : '第 ') + stage + ' 关 · ' + boss.name);
   var firstExp = Math.max(1, Math.floor(clampNum(bossExpFirst(stage) * expGainMul(), NUM_MAX)));
   var rebExp = Math.max(0, Math.floor(clampNum(bossExpRebirth(stage) * expGainMul(), NUM_MAX)));
-  setText(E('info-kill'), inc.killsEver[stage] ? '已领取' : '+' + fmt(firstExp) + ' EXP');
-  setText(E('info-kill2'), inc.killsThisRebirth[stage] ? '已领取' : '+' + fmt(rebExp) + ' EXP');
+  setText(E('info-kill'), inc.killsEver[killKey] ? '已领取' : '+' + fmt(firstExp) + ' EXP');
+  setText(E('info-kill2'), inc.killsThisRebirth[killKey] ? '已领取' : '+' + fmt(rebExp) + ' EXP');
 
   /* 里程碑还要看 4 号泰坦首杀与奇迹总等级，所以 sig 一并带上 */
   var msTitan4 = 0;
@@ -2140,11 +2424,12 @@ function updateIncursionInfo(){
     msTitan4 = gameState.adventure.titans[TITANS[3].id].kills | 0;
   }
   var msWishSum = (typeof wishLevelSum === 'function') ? wishLevelSum() : 0;
-  var sig = (inc.bestStageEver | 0) + '|' + Math.min(1, msTitan4) + '|' + (msWishSum >= 3 ? 1 : 0);
+  var sig = (evilNow ? 'E' : 'N') + '|' + (inc.bestStageEver | 0) + '|' +
+            (evilNow ? 0 : Math.min(1, msTitan4)) + '|' + (evilNow ? 0 : (msWishSum >= 3 ? 1 : 0));
   var host = E('info-milestones');
   if (host && host.__sig !== sig){
     host.__sig = sig;
-    var items = [
+    var items = evilNow ? evilMilestoneItems() : [
       { n:5,   label:'异变轮回' },
       { n:10,  label:'幻想乡冒险 · 物品栏' },
       { n:15,  label:'雾之湖地图' },

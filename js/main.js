@@ -256,12 +256,12 @@ function catchUp(seconds){
 
 /** 导航解锁判定：10 冒险/物品栏、25 红雾、38 NGU、42 挑战、45 西行妖、55 怀表、102 信仰 */
 function isNavLocked(id){
-  if (id === 'adventure' || id === 'inventory') return gameState.incursion.bestStageEver < 10;
-  if (id === 'ngu') return gameState.incursion.bestStageEver < NGU_UNLOCK_STAGE;
-  if (id === 'blood') return gameState.incursion.bestStageEver < MAGIC_UNLOCK_STAGE;
-  if (id === 'sakura') return gameState.incursion.bestStageEver < SAKURA_UNLOCK_STAGE;
+  if (id === 'adventure' || id === 'inventory') return unlockBestStage() < 10;
+  if (id === 'ngu') return unlockBestStage() < NGU_UNLOCK_STAGE;
+  if (id === 'blood') return unlockBestStage() < MAGIC_UNLOCK_STAGE;
+  if (id === 'sakura') return unlockBestStage() < SAKURA_UNLOCK_STAGE;
   if (id === 'wish') return !faithUnlocked();
-  if (id === 'money') return gameState.incursion.bestStageEver < MONEY_UNLOCK_STAGE;
+  if (id === 'money') return unlockBestStage() < MONEY_UNLOCK_STAGE;
   if (id === 'diggers') return !diggersUnlocked();
   if (id === 'macguffins') return !macguffinsUnlocked();
   if (id === 'tsuku') return !tsukuUnlocked();
@@ -568,6 +568,9 @@ function updateUI(){
   /* 当前视图的专项刷新 */
   var view = gameState.ui.view;
 
+  /* v0.23.0：难度切换条（异变轮回面板底部）+ 左栏邪恶徽标 */
+  updateDifficultyUI();
+
   /* 修行条目：只在修行页刷新，别的页不用每 tick 写 12 行 DOM */
   if (view === 'training') updateCards();
 
@@ -616,6 +619,56 @@ function updateUI(){
 
   /* 悬停浮窗实时刷新 */
   tickTooltip();
+}
+
+/**
+ * v0.23.0：难度切换条 + 邪恶徽标刷新（只写 DOM 变化时的状态，不碰 CSS）。
+ *   · #btn-diff-normal / #btn-diff-evil 的 on 类跟随当前难度；
+ *   · 未解锁邪恶时 #btn-diff-evil 置灰，hint 提示解锁条件；
+ *   · 已解锁时 hint 提示切换会执行一次轮回、永久资产与另一难度 Number 全部保留；
+ *   · 邪恶难度下显示 #evil-badge。
+ */
+function updateDifficultyUI(){
+  var evilNow = isEvil();
+  var unlocked = !!(gameState.evil && gameState.evil.unlocked);
+  var sig = (evilNow ? 'E' : 'N') + (unlocked ? '1' : '0');
+  if (updateDifficultyUI.__sig === sig) return;
+  updateDifficultyUI.__sig = sig;
+
+  var nBtn = E('btn-diff-normal');
+  var eBtn = E('btn-diff-evil');
+  var hint = E('diff-hint');
+  var badge = E('evil-badge');
+  if (nBtn){
+    nBtn.classList.toggle('on', !evilNow);
+    nBtn.disabled = false;
+  }
+  if (eBtn){
+    eBtn.classList.toggle('on', evilNow);
+    eBtn.disabled = !unlocked;
+  }
+  if (hint){
+    setText(hint, unlocked
+      ? '切换将执行一次轮回，永久资产与另一难度 Number 全部保留'
+      : '击败普通第 250 关解锁');
+  }
+  if (badge) badge.hidden = !evilNow;
+}
+
+/** v0.23.0：难度切换点击入口 —— 确认框 → switchDifficulty() → 立即刷新界面 */
+function requestSwitchDifficulty(target){
+  if (target !== 'evil' && target !== 'normal') return false;
+  if (target === gameState.difficulty) return false;
+  if (target === 'evil' && !(gameState.evil && gameState.evil.unlocked)){
+    toast('击败普通第 250 关后解锁邪恶难度');
+    return false;
+  }
+  var ok = window.confirm('切换难度将执行一次轮回（保留全部永久资产与另一难度的永久 Number），继续？');
+  if (!ok) return false;
+  var res = switchDifficulty(target);
+  updateDifficultyUI();
+  updateUI();
+  return res;
 }
 
 /** 毕业态：Lv.100 且双属性强化满 */
@@ -979,7 +1032,7 @@ function castSkillByIndex(n){
   var list = [];
   for (var i = 0; i < ADV_SKILLS.length; i++){
     var sk = ADV_SKILLS[i];
-    if (sk.unlockStage && gameState.incursion.bestStageEver < sk.unlockStage) continue;
+    if (sk.unlockStage && unlockBestStage() < sk.unlockStage) continue;
     list.push(sk);
   }
   var sk2 = list[n - 1];
@@ -1052,7 +1105,8 @@ function rebirthPendingList(){
     var td = TITANS[i];
     var z = ZONES[td.zone];
     if (!z) continue;
-    if (gameState.incursion.bestStageEver < (z.unlockStage || 0)) continue;
+    /* v0.23.0：用统一的 zoneUnlocked(z) 判定（11 号泰坦骊驹早鬼走 unlockEvilStage，普通进度下不会误报已苏醒） */
+    if (typeof zoneUnlocked === 'function' && !zoneUnlocked(td.zone)) continue;
     var st = titanState(td);
     if ((st.cooldown || 0) > 0) continue;
     if (st.autoKill) continue;
@@ -2197,6 +2251,12 @@ function bindEvents(){
   });
 
   E('btn-rebirth').addEventListener('click', armRebirth);
+
+  /* v0.23.0：难度切换条（普通难度 / 邪恶难度二周目） */
+  var btnDiffNormal = E('btn-diff-normal');
+  if (btnDiffNormal) btnDiffNormal.addEventListener('click', function(){ requestSwitchDifficulty('normal'); });
+  var btnDiffEvil = E('btn-diff-evil');
+  if (btnDiffEvil) btnDiffEvil.addEventListener('click', function(){ requestSwitchDifficulty('evil'); });
 
   window.addEventListener('beforeunload', function(){
     try { saveGame(true); } catch (e) { /* 忽略 */ }

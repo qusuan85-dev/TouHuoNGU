@@ -24,6 +24,11 @@ var BLOOD_PERKS   = GAME_DATA.BLOOD_PERKS;
 
 var BOSSES        = GAME_DATA.BOSSES;
 
+/* v0.23.0：邪恶难度 ·《鬼形兽篇》1～25 关（data/stages.js 导出） */
+var EVIL_BOSSES   = GAME_DATA.EVIL_BOSSES || [];
+
+var EVIL_VOLUMES  = GAME_DATA.EVIL_VOLUMES || [];
+
 var DEFEAT_TAUNTS = GAME_DATA.DEFEAT_TAUNTS;
 
 var SHOP_ITEMS    = GAME_DATA.SHOP_ITEMS;
@@ -363,6 +368,40 @@ var DEFAULT_CUSTOM_INPUTS = [500, 2000, 10000, 50000];
 
 var BOSS_COUNT = BOSSES.length;
 
+/* v0.23.0：邪恶第 1～25 关（《鬼形兽篇》） */
+var EVIL_BOSS_COUNT = EVIL_BOSSES.length || 25;
+
+/**
+ * 当前是否处于邪恶难度。
+ * 注意：必须写成函数声明（formulas.js 比 training.js 先加载，运行时调用）。
+ */
+function isEvil(){
+  return !!(gameState && gameState.difficulty === 'evil');
+}
+
+/** 当前难度的 Boss 总数：普通 250 / 邪恶 25 */
+function bossCountNow(){
+  return isEvil() ? EVIL_BOSS_COUNT : BOSS_COUNT;
+}
+
+/**
+ * 邪恶难度默认子状态（v0.23.0）。
+ * ngus 键按 GAME_DATA.EVIL_NGU_DEFS / EVIL_NGU_MAGIC_DEFS（data/systems.js）预置；
+ * 定义表尚未提供时退化为空对象，后续由 sanitize()/邪恶 NGU 模块惰性补齐。
+ */
+function defaultEvilNgus(){
+  var o = { lv:{}, prog:{}, alloc:{} };
+  var defs = (GAME_DATA.EVIL_NGU_DEFS || []).concat(GAME_DATA.EVIL_NGU_MAGIC_DEFS || []);
+  for (var i = 0; i < defs.length; i++){
+    var id = defs[i] && defs[i].id;
+    if (!id) continue;
+    o.lv[id] = 0;
+    o.prog[id] = 0;
+    o.alloc[id] = 0;
+  }
+  return o;
+}
+
 /* 中间导航栏：locked 由 isNavLocked() 动态判定
    （异变轮回 / 经验商店不再占用导航位，改由左栏常驻按钮进入） */
 var NAV_ITEMS = [
@@ -403,6 +442,20 @@ function defaultState(){
   return {
     version: VERSION,
     createdAt: Date.now(),
+
+    /* —— 难度轨（v0.23.0 邪恶难度二周目双轨）——
+       incursion.stage / incursion.bestStageEver / rebirth.number 恒为「当前难度」的活动值；
+       另一条轨道的值暂存在 evil.* / normalStash.* 里，切换难度时互换。 */
+    difficulty: 'normal',                 // 'normal' | 'evil'
+    evil: {
+      unlocked: false,                    // 普通难度 bestStageEver >= 250 后置真
+      number: 1,                          // 邪恶难度永久 Number（独立保存）
+      bestStage: 0,                       // 邪恶历史最高关（0..25）
+      stashStage: 1,                      // 邪恶难度「当前关」暂存（不在邪恶难度时保存这里）
+      ngus: defaultEvilNgus(),            // 邪恶 NGU：{ lv:{}, prog:{}, alloc:{} }
+      challenges: { evilNoGear: 0, evilSpeed: 0 }   // 邪恶挑战完成次数 0..3
+    },
+    normalStash: { stage: 1, bestStage: 0, number: 1 },   // 在邪恶难度时，普通难度的当前关 / 最高关 / Number 暂存
 
     meta: {
       lastSave: 0,     // 上次保存时间戳
@@ -711,7 +764,8 @@ function defaultState(){
       graveyard:false, mausoleum:false, misc6:false, tanuki:false,
       wakai:false, keijou:false, misc7:false, raiko:false,
       dream:false, lunar:false, misc8:false, hecatia:false,
-      seasons:false, backdoor:false, okina:false, misc9:false
+      seasons:false, backdoor:false, okina:false, misc9:false,
+      sanzu:false, primate:false, saki:false, evil_misc1:false   // v0.23.0 邪恶篇套装 / 鬼形兽收集套
     },
 
     /* —— 界面状态（一并存入存档） —— */
@@ -1080,6 +1134,23 @@ function sanitize(raw){
   s.meta.saveVersion = rawVer;
   raw = migrateState(raw, rawVer);
 
+  /* —— 难度轨（v0.23.0）：先于 incursion / combat 清洗，决定活动关卡上限 ——
+     老档没有 difficulty / evil / normalStash：读成 normal + 全默认，绝不破坏普通进度。 */
+  s.difficulty = (raw.difficulty === 'evil') ? 'evil' : 'normal';
+  var evilSrc = (raw.evil && typeof raw.evil === 'object') ? raw.evil : {};
+  var nstSrc = (raw.normalStash && typeof raw.normalStash === 'object') ? raw.normalStash : {};
+  var curBossCap = (s.difficulty === 'evil') ? EVIL_BOSS_COUNT : BOSS_COUNT;
+  s.evil.number = Math.max(1, numOr(evilSrc.number, 1));
+  s.evil.bestStage = clampInt(numOr(evilSrc.bestStage, 0), 0, EVIL_BOSS_COUNT);
+  s.evil.stashStage = clampInt(numOr(evilSrc.stashStage, 1), 1, EVIL_BOSS_COUNT);
+  s.evil.ngus = sanitizeEvilNgus(evilSrc.ngus);
+  var evilChalSrc = (evilSrc.challenges && typeof evilSrc.challenges === 'object') ? evilSrc.challenges : {};
+  s.evil.challenges.evilNoGear = clampInt(numOr(evilChalSrc.evilNoGear, 0), 0, 3);
+  s.evil.challenges.evilSpeed = clampInt(numOr(evilChalSrc.evilSpeed, 0), 0, 3);
+  s.normalStash.number = Math.max(1, numOr(nstSrc.number, 1));
+  s.normalStash.bestStage = clampInt(numOr(nstSrc.bestStage, 0), 0, BOSS_COUNT);
+  s.normalStash.stage = clampInt(numOr(nstSrc.stage, 1), 1, BOSS_COUNT);
+
   s.createdAt = numOr(raw.createdAt, s.createdAt);
 
   if (raw.meta && typeof raw.meta === 'object'){
@@ -1116,19 +1187,35 @@ function sanitize(raw){
   /* —— 第二轮：异变推图 —— */
   if (raw.incursion && typeof raw.incursion === 'object'){
     var inc = raw.incursion;
-    var legacyBest = clampInt(numOr(inc.bestStage, 0), 0, BOSS_COUNT);
+    var legacyBest = clampInt(numOr(inc.bestStage, 0), 0, curBossCap);
 
-    s.incursion.stage = clampInt(numOr(inc.stage, 1), 1, BOSS_COUNT);
-    s.incursion.bestStageThisRebirth = clampInt(numOr(inc.bestStageThisRebirth, legacyBest), 0, BOSS_COUNT);
-    s.incursion.bestStageEver = clampInt(numOr(inc.bestStageEver, legacyBest), 0, BOSS_COUNT);
+    s.incursion.stage = clampInt(numOr(inc.stage, 1), 1, curBossCap);
+    s.incursion.bestStageThisRebirth = clampInt(numOr(inc.bestStageThisRebirth, legacyBest), 0, curBossCap);
+    s.incursion.bestStageEver = clampInt(numOr(inc.bestStageEver, legacyBest), 0, curBossCap);
     s.incursion.cleared = (inc.cleared === true);
     s.incursion.numberMult = Math.max(1, numOr(inc.numberMult, 1));
     s.incursion.killsEver = sanitizeKillMap(inc.killsEver);
     s.incursion.killsThisRebirth = sanitizeKillMap(inc.killsThisRebirth);
     s.incursion.log = sanitizeLog(inc.log);
-    s.incursion.rebirthUnlocked = (inc.rebirthUnlocked === true) || s.incursion.bestStageEver >= REBIRTH_UNLOCK_STAGE;
+    s.incursion.rebirthUnlocked = (inc.rebirthUnlocked === true) || s.incursion.bestStageEver >= REBIRTH_UNLOCK_STAGE ||
+                                  (s.difficulty === 'evil' && evilSrc.unlocked === true);
   }
   s.incursion.unlocked = true;
+
+  /* —— 邪恶解锁判定 + 永久系统门槛用的「最高关」 ——
+     邪恶难度下 incursion.bestStageEver 只是 1..25 的当前轨道进度；
+     永久系统解锁 / 回收门槛（冒险地图、魔力、背包保底、寻宝队槽位、视图校验、alloc 清零）
+     必须用两条轨道里普通轨的历史最高关。普通难度下 unlockBest 逐位等于 incursion.bestStageEver。 */
+  if (s.difficulty === 'evil'){
+    s.evil.unlocked = (evilSrc.unlocked === true) || s.normalStash.bestStage >= BOSS_COUNT;
+    if (s.incursion.bestStageEver > s.evil.bestStage) s.evil.bestStage = s.incursion.bestStageEver;
+  } else {
+    s.evil.unlocked = (evilSrc.unlocked === true) || s.incursion.bestStageEver >= BOSS_COUNT;
+  }
+  var unlockBest = (s.difficulty === 'evil')
+    ? Math.max(s.incursion.bestStageEver, s.normalStash.bestStage)
+    : s.incursion.bestStageEver;
+  if (unlockBest >= REBIRTH_UNLOCK_STAGE) s.incursion.rebirthUnlocked = true;
 
   var qpSource = raw.qp && typeof raw.qp === 'object' ? raw.qp : {};
   s.qp.current = clampInt(numOr(qpSource.current, 0), 0, Number.MAX_SAFE_INTEGER);
@@ -1153,7 +1240,7 @@ function sanitize(raw){
     var zid = numOr(src.zone, -1);
     var zdef = ZONES[zid];
     if (!Number.isInteger(zid) || !zdef || zdef.safe || zdef.titan) return null;
-    if (s.incursion.bestStageEver < QUEST_CONFIG.unlockStage) return null;
+    if (unlockBest < QUEST_CONFIG.unlockStage) return null;
     var need = clampInt(numOr(src.need, minNeed), minNeed, maxNeed);
     return {
       id: clampInt(numOr(src.id, 0), 0, Number.MAX_SAFE_INTEGER),
@@ -1188,7 +1275,7 @@ function sanitize(raw){
     var cb = raw.combat;
     s.combat.auto = (cb.auto === true);
     s.combat.playerHp = Math.max(0, numOr(cb.playerHp, 100));
-    s.combat.bossStage = clampInt(numOr(cb.bossStage, s.incursion.stage), 1, BOSS_COUNT);
+    s.combat.bossStage = clampInt(numOr(cb.bossStage, s.incursion.stage), 1, curBossCap);
     s.combat.bossHp = Math.max(0, numOr(cb.bossHp, bossMaxHp(s.combat.bossStage)));
     s.combat.taunt = clampInt(numOr(cb.taunt, 0), 0, 1);
   }
@@ -1377,11 +1464,18 @@ function sanitize(raw){
     };
   }
 
-  s.adventure.unlocked       = (adv.unlocked === true) || s.incursion.bestStageEver >= 10;
+  s.adventure.unlocked       = (adv.unlocked === true) || unlockBest >= 10;
 
   /* 地图解锁校验（用本地快照，避免依赖尚未赋值的全局 gameState） */
   var zDef = ZONES[s.adventure.zone];
-  if (zDef && s.incursion.bestStageEver < (zDef.unlockStage || 0)) s.adventure.zone = 0;
+  if (zDef){
+    /* v0.23.0：Zone 31~33 带 unlockEvilStage —— 只在邪恶难度、且邪恶历史最高关达标时开放；
+       普通地图仍按 unlockBest（普通轨历史最高关）判定。 */
+    var zOk = (zDef.unlockEvilStage != null)
+      ? (s.difficulty === 'evil' && (s.evil.bestStage | 0) >= zDef.unlockEvilStage)
+      : (unlockBest >= (zDef.unlockStage || 0));
+    if (!zOk) s.adventure.zone = 0;
+  }
   if (ZONES[s.adventure.zone] && ZONES[s.adventure.zone].safe) s.adventure.monster = null;
 
   /* —— 第四轮：永久 NGU —— */
@@ -1488,7 +1582,7 @@ function sanitize(raw){
   }
 
   /* 未解锁时清空魔力分配 */
-  if (s.incursion.bestStageEver < MAGIC_UNLOCK_STAGE){
+  if (unlockBest < MAGIC_UNLOCK_STAGE){
     for (var rj in s.blood.rituals) s.blood.rituals[rj].alloc = 0;
     for (var nj in s.nguMagic) s.nguMagic[nj].alloc = 0;
     s.magic.current = 0;
@@ -1521,7 +1615,7 @@ function sanitize(raw){
   s.inventory.bagSize = clampInt(numOr(capRaw, BAG_MIN) + baseBump, BAG_MIN, capMax);
 
   /* 里程碑保底：跨版本/跨轮回都能补齐（只升不降，绝不动已有格里的物品） */
-  var msFloor = bagBaseFloor(s.incursion.bestStageEver);
+  var msFloor = bagBaseFloor(unlockBest);
   if (s.inventory.bagSize < msFloor) s.inventory.bagSize = Math.min(capMax, msFloor);
 
   var trRaw = (typeof inv.trinketSlots === 'number' && isFinite(inv.trinketSlots)) ? inv.trinketSlots : 1;
@@ -1653,7 +1747,7 @@ function sanitize(raw){
     var lrUpg = strictNum(lr.upgraded);
     var lrAt  = strictNum(lr.at);
     s.lastRebirth = {
-      best: clampInt(lrBest, 0, BOSS_COUNT),
+      best: clampInt(lrBest, 0, curBossCap),
       tf: Math.max(0, Math.min(1.01, lrTf)),                     // 理论上限 1 + 新手微启动 0.005
       mult: clampNum(Math.max(1, lrMult), NUM_MAX),
       minutes: Math.min(FIELD_MAX, Math.max(0, lrMin === null ? 0 : lrMin)),
@@ -1703,7 +1797,7 @@ function sanitize(raw){
     };
     if (s.diggers[dgid].act > s.diggers[dgid].max) s.diggers[dgid].act = s.diggers[dgid].max;
   }
-  var diggerSlots = s.incursion.bestStageEver >= DIGGER_UNLOCK_STAGE ? diggerSlotsMax(s) : 0;
+  var diggerSlots = unlockBest >= DIGGER_UNLOCK_STAGE ? diggerSlotsMax(s) : 0;
   for (var dgj = 0; dgj < DIGGER_DEFS.length; dgj++){
     var machine = s.diggers[DIGGER_DEFS[dgj].id];
     if (machine.act <= 0) continue;
@@ -1804,7 +1898,8 @@ function sanitize(raw){
     graveyard:false, mausoleum:false, misc6:false, tanuki:false,
     wakai:false, keijou:false, misc7:false, raiko:false,
     dream:false, lunar:false, misc8:false, hecatia:false,
-    seasons:false, backdoor:false, okina:false, misc9:false
+    seasons:false, backdoor:false, okina:false, misc9:false,
+    sanzu:false, primate:false, saki:false, evil_misc1:false
   };
   if (raw.setBonus && typeof raw.setBonus === 'object'){
     for (var sk in s.setBonus){
@@ -1847,11 +1942,11 @@ function sanitize(raw){
   }
 
   /* 未解锁的页面不允许作为初始视图 */
-  if (s.ui.view === 'quests' && s.incursion.bestStageEver < QUEST_CONFIG.unlockStage) s.ui.view = 'training';
-  if (s.ui.view === 'cards' && s.incursion.bestStageEver < CARDS_CONFIG.unlockStage) s.ui.view = 'training';
-  if (s.ui.view === 'diggers' && s.incursion.bestStageEver < DIGGER_UNLOCK_STAGE) s.ui.view = 'training';
+  if (s.ui.view === 'quests' && unlockBest < QUEST_CONFIG.unlockStage) s.ui.view = 'training';
+  if (s.ui.view === 'cards' && unlockBest < CARDS_CONFIG.unlockStage) s.ui.view = 'training';
+  if (s.ui.view === 'diggers' && unlockBest < DIGGER_UNLOCK_STAGE) s.ui.view = 'training';
   if (s.ui.view === 'rebirth' && !s.incursion.rebirthUnlocked) s.ui.view = 'training';
-  if (s.ui.view === 'wish' && s.incursion.bestStageEver < FAITH_UNLOCK_STAGE) s.ui.view = 'training';
+  if (s.ui.view === 'wish' && unlockBest < FAITH_UNLOCK_STAGE) s.ui.view = 'training';
 
   /* —— 新手引导 —— */
   var hasTut = !!(raw.tutorial && typeof raw.tutorial === 'object');
@@ -1870,12 +1965,12 @@ function sanitize(raw){
   }
 
   /* 老玩家（25 关以上 / 已重生过）：欢迎卡与前期清单都不打扰 */
-  var tutBest = (s.incursion && s.incursion.bestStageEver) | 0;
+  var tutBest = (unlockBest) | 0;
   var tutReb = (s.rebirth && s.rebirth.count) | 0;
   if (tutBest >= 25 || tutReb >= 1) s.tutorial.welcomeDismissed = true;
 
   /* 首次升级到 v0.5.8 的老档：跳过清单，并把已达成的解锁横幅全部预标已读 */
-  if (!hasTut && (s.incursion.bestStageEver >= 15 || (s.rebirth.count | 0) >= 1)){
+  if (!hasTut && (unlockBest >= 15 || (s.rebirth.count | 0) >= 1)){
     s.tutorial.checklistDismissed = true;
     s.tutorial.checklistCollapsed = true;
     var preSeen = tutUnlockedKeys(s);
@@ -1883,7 +1978,7 @@ function sanitize(raw){
   }
 
   /* —— 解锁节奏保护（v0.5.5 重排后）：未到解锁关的分配全部清空，等级与进度一律保留 —— */
-  var best = s.incursion.bestStageEver;
+  var best = unlockBest;
   if (best < NGU_UNLOCK_STAGE){
     for (var nk in s.ngu) s.ngu[nk].alloc = 0;
   }
@@ -2040,6 +2135,31 @@ function sanitizeKillMap(src){
   if (!src || typeof src !== 'object') return out;
   for (var n = 1; n <= BOSS_COUNT; n++){
     if (src[n]) out[n] = true;
+  }
+  /* v0.23.0：邪恶难度首杀 key 用 'e' + stage（'e1'..'e25'），与普通 1..250 的纯数字 key 互不冲突 */
+  for (var e = 1; e <= EVIL_BOSS_COUNT; e++){
+    var ek = 'e' + e;
+    if (src[ek]) out[ek] = true;
+  }
+  return out;
+}
+
+/**
+ * 邪恶 NGU 状态清洗（v0.23.0）：键只认 data/systems.js 的 EVIL_NGU_DEFS / EVIL_NGU_MAGIC_DEFS 白名单，
+ * 等级 / 进度 / 分配全部非负有限；老档缺失或定义表未提供时补空对象，绝不 NaN。
+ */
+function sanitizeEvilNgus(src){
+  var out = { lv:{}, prog:{}, alloc:{} };
+  var defs = (GAME_DATA.EVIL_NGU_DEFS || []).concat(GAME_DATA.EVIL_NGU_MAGIC_DEFS || []);
+  var lvSrc = (src && src.lv && typeof src.lv === 'object') ? src.lv : {};
+  var progSrc = (src && src.prog && typeof src.prog === 'object') ? src.prog : {};
+  var allocSrc = (src && src.alloc && typeof src.alloc === 'object') ? src.alloc : {};
+  for (var i = 0; i < defs.length; i++){
+    var id = defs[i] && defs[i].id;
+    if (!id) continue;
+    out.lv[id] = clampInt(numOr(lvSrc[id], 0), 0, 999999);
+    out.prog[id] = Math.min(PROGRESS_MAX, Math.max(0, numOr(progSrc[id], 0)));
+    out.alloc[id] = Math.min(FIELD_MAX, Math.max(0, Math.floor(numOr(allocSrc[id], 0))));
   }
   return out;
 }
@@ -2253,7 +2373,7 @@ function simulateOffline(seconds){
       var sfod = SAKURA_FRUITS[sfo];
       var sfos = gameState.sakura.fruits[sfod.id];
       if (!sfos || !sfos.active) continue;
-      if (gameState.incursion.bestStageEver < sfod.unlockStage) continue;
+      if (unlockBestStage() < sfod.unlockStage) continue;
       if (sfos.maturity < sfos.maxTier){
         sfos.maturity = Math.min(sfos.maxTier, sfos.maturity + sec / SAKURA_GROWTH * sakuraSpeedMul());
       }

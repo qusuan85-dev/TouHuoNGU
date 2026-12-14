@@ -46,6 +46,55 @@
       short:'全局 EXP（前 100 级 +0.8%/级）',   effect:'每级永久提升全来源 EXP 获取' }
   ];
 
+  /* ---- 邪恶 NGU（v0.23.0，邪恶难度专属，邪恶第 3 关解锁）----
+     11 项与普通 NGU 完全独立：单级成本 = floor(baseCost × (L + 1))；
+     收益由 js/systems.js 的 evilNguBonusOfDef(def, lv) 计算，返回「百分点」数值（r = 5.0 即前 100 级每级 +5%）：
+       L <= 100       : pct = L × r
+       100 < L <= 1000: pct = 100r + 2.2r × (L − 100)^0.65
+       L > 1000       : pct = at1000 + 1.5r × (L − 1000)^0.40
+                        at1000 = 100r + 2.2r × 900^0.65
+     前 6 项（EVIL_NGU_DEFS）吃闲置灵力，后 5 项（EVIL_NGU_MAGIC_DEFS）吃闲置魔力。 */
+  var EVIL_NGU_UNLOCK_STAGE = 3;
+
+  var EVIL_NGU_DEFS = [
+    { id:'e_atk', name:'邪恶符卡增幅', baseCost:2.5e8, r:5.0, mode:'growth', label:'主线攻防',
+      short:'主线攻防（前 100 级 +5.0%/级）',
+      effect:'每级永久提升异变推图总攻击与总防御' },
+    { id:'e_train', name:'邪恶修行悟性', baseCost:3.5e8, r:6.0, mode:'growth', label:'修行速度',
+      short:'修行速度（前 100 级 +6.0%/级）',
+      effect:'每级永久提升基础修行速度' },
+    { id:'e_adv', name:'邪恶冒险体魄', baseCost:6.0e8, r:4.0, mode:'growth', label:'冒险攻防血',
+      short:'冒险力量 / 韧性 / 生命（前 100 级 +4.0%/级）',
+      effect:'每级永久提升冒险总力量、总韧性与生命上限' },
+    { id:'e_luck', name:'邪恶寻宝直觉', baseCost:1.0e9, r:2.0, mode:'growth', label:'掉率乘区',
+      short:'掉落率（前 100 级 +2.0%/级）',
+      effect:'每级永久提升冒险装备掉率（独立乘区）' },
+    { id:'e_qp', name:'邪恶委托直觉', baseCost:1.4e9, r:2.5, mode:'growth', label:'QP 获取',
+      short:'QP 获取（前 100 级 +2.5%/级）',
+      effect:'每级永久提升委托点数（QP）获取' },
+    { id:'e_resonate', name:'邪恶异变共鸣', baseCost:2.2e9, r:3.0, mode:'growth', label:'邪恶轮回倍率',
+      short:'邪恶轮回倍率（前 100 级 +3.0%/级）',
+      effect:'每级提升邪恶异变轮回（重生）的 Number 结算倍率' }
+  ];
+
+  var EVIL_NGU_MAGIC_DEFS = [
+    { id:'em_blood', name:'邪恶红雾浓缩', baseCost:3.0e8, r:5.0, mode:'growth', label:'红雾产出',
+      short:'红雾产出（前 100 级 +5.0%/级）',
+      effect:'每级永久提升红雾仪式产出' },
+    { id:'em_card', name:'邪恶四季凝卡', baseCost:5.5e8, r:2.5, mode:'growth', label:'卡速与魔尘',
+      short:'四季卡牌凝聚速度与魔尘（前 100 级 +2.5%/级）',
+      effect:'每级永久提升四季卡牌凝聚速度与四季魔尘产出' },
+    { id:'em_beard', name:'邪恶付丧共鸣', baseCost:9.0e8, r:3.5, mode:'growth', label:'付丧与小神灵成长',
+      short:'付丧灵气与小神灵成长（前 100 级 +3.5%/级）',
+      effect:'每级永久提升付丧灵气生长速度与小神灵成长速度' },
+    { id:'em_wish', name:'邪恶祈愿褶皱', baseCost:1.5e9, r:4.0, mode:'growth', label:'奇迹与微调速度',
+      short:'守矢奇迹与隙间微调速度（前 100 级 +4.0%/级）',
+      effect:'每级永久提升守矢奇迹研发与隙间微调速度' },
+    { id:'em_exp', name:'邪恶境界洞察', baseCost:2.5e9, r:2.5, mode:'growth', label:'全局 EXP',
+      short:'全局 EXP（前 100 级 +2.5%/级）',
+      effect:'每级永久提升全来源 EXP 获取' }
+  ];
+
 
 
   /* ---- CHALLENGES ---- */
@@ -67,6 +116,27 @@
       reward:'所有泰坦刷新冷却 -10%；全局 EXP 获取 +15%',
       short:'泰坦冷却 -10% / EXP +15%',
       flavor:'帕秋莉把红茶壶收走了，只能靠灵力硬肝。' }
+  ];
+
+  /* ---- EVIL_CHALLENGES：邪恶专属挑战（v0.23.0，邪恶第 10 关解锁）----
+     独立数组，不混进普通 CHALLENGES；目标关是邪恶难度关卡（1..25），
+     完成次数记录在 gameState.evil.challenges = { evilNoGear, evilSpeed }。 */
+  var EVIL_CHAL_UNLOCK_STAGE = 10;
+
+  var EVIL_CHALLENGES = [
+    { id:'evilNoGear', name:'邪恶无装挑战', runMax:3, targets:[5, 10, 15], gearDisabled:true,
+      limit:'装备属性与全部词条暂时失效（装备仍穿在身上，只是不算数）',
+      reward:'邪恶 NGU 速度永久 +25%；主线与冒险全攻防永久 +50%',
+      short:'邪恶 NGU 速度 +25% / 全攻防 +50%',
+      rewardNguSpeedPct:25, rewardAllStatsPct:50,
+      flavor:'灵梦：连装备都不让穿？行，反正邪恶难度本来也不讲道理。' },
+
+    { id:'evilSpeed', name:'邪恶极速 20 分钟', runMax:3, targets:[6, 12, 18], timeLimit:20 * 60,
+      limit:'20 分钟内推完目标关卡（带挑战专属轮回加速）',
+      reward:'四季卡牌产速永久 +20%；全局 EXP 永久 +25%',
+      short:'四季卡牌产速 +20% / EXP +25%',
+      rewardCardSpeedPct:20, rewardExpPct:25,
+      flavor:'咲夜把怀表塞给你：二十分钟，多一秒都没有。' }
   ];
 
   /* ---- CHALLENGE_REBIRTH：挑战内「轮內重生」加速曲线（v0.20.17） ----
@@ -457,6 +527,11 @@
 ];
   window.GAME_DATA.NGU_MAGIC_DEFS = NGU_MAGIC_DEFS;
   window.GAME_DATA.CHALLENGES = CHALLENGES;
+  window.GAME_DATA.EVIL_NGU_UNLOCK_STAGE = EVIL_NGU_UNLOCK_STAGE;
+  window.GAME_DATA.EVIL_NGU_DEFS = EVIL_NGU_DEFS;
+  window.GAME_DATA.EVIL_NGU_MAGIC_DEFS = EVIL_NGU_MAGIC_DEFS;
+  window.GAME_DATA.EVIL_CHAL_UNLOCK_STAGE = EVIL_CHAL_UNLOCK_STAGE;
+  window.GAME_DATA.EVIL_CHALLENGES = EVIL_CHALLENGES;
   window.GAME_DATA.CHALLENGE_TF_STOPS = CHALLENGE_TF_STOPS;
   window.GAME_DATA.CHALLENGE_ACCEL_STOPS = CHALLENGE_ACCEL_STOPS;
   window.GAME_DATA.SAKURA_GROWTH = SAKURA_GROWTH;

@@ -584,6 +584,11 @@ function apNow(){
 function addAp(n){
   n = Math.floor(n || 0);
   if (n <= 0) return 0;
+  /* v0.23.0：邪恶难度全域红利 AP ×1.5（evilMul 定义在 js/formulas.js，普通难度恒为 1） */
+  if (typeof evilMul === 'function'){
+    var m = evilMul('ap');
+    if (isFinite(m) && m > 1) n = Math.floor(n * m);
+  }
   var s = sellout();
   s.ap = apNow() + n;
   return n;
@@ -1100,6 +1105,19 @@ function tooltipHtml(item, pos){
   if (g.wishPct) parts.push('奇迹速度 +' + (g.wishPct * gk).toFixed(1) + '%');
   if (g.hackPct) parts.push('微调速度 +' + (g.hackPct * gk).toFixed(1) + '%');
   if (g.diggerPct) parts.push('寻宝队效率 +' + (g.diggerPct * gk).toFixed(1) + '%');
+  /* v0.23.0：补齐 0.21/0.22 新增词条的悬浮窗显示（此前这些词条只算进面板不显示） */
+  if (g.tsukuSpeedPct) parts.push('付丧灵气生长 +' + (g.tsukuSpeedPct * gk).toFixed(1) + '%');
+  if (g.tsukuBankPct) parts.push('付丧入库 +' + (g.tsukuBankPct * gk).toFixed(1) + '%');
+  if (g.macGrowPct) parts.push('小神灵成长 +' + (g.macGrowPct * gk).toFixed(1) + '%');
+  if (g.allCapPct) parts.push('全资源上限 +' + (g.allCapPct * gk).toFixed(1) + '%');
+  if (g.qpPct) parts.push('QP 获取 +' + (g.qpPct * gk).toFixed(1) + '%');
+  if (g.questDropPct) parts.push('委托掉落 +' + (g.questDropPct * gk).toFixed(1) + '%');
+  if (g.cardSpeedPct) parts.push('四季卡牌产速 +' + (g.cardSpeedPct * gk).toFixed(1) + '%');
+  if (g.cardDustPct) parts.push('四季魔尘 +' + (g.cardDustPct * gk).toFixed(1) + '%');
+  if (g.evilNguPct) parts.push('邪恶 NGU 速度 +' + (g.evilNguPct * gk).toFixed(1) + '%');
+  if (g.hpMaxPct) parts.push('血量上限 +' + (g.hpMaxPct * gk).toFixed(1) + '%');
+  if (g.advPowerPct) parts.push('冒险力量 +' + (g.advPowerPct * gk).toFixed(1) + '%');
+  if (g.advToughPct) parts.push('冒险韧性 +' + (g.advToughPct * gk).toFixed(1) + '%');
 
   if (parts.length) html += '<div class="tt-attr">' + parts.join('　') + '</div>';
 
@@ -1178,7 +1196,12 @@ var TIP_SET_BONUS = {
   seasons:'全满奖励：一次性 4,800 EXP',
   backdoor:'全满奖励：一次性 5,200 EXP',
   okina:  '全满奖励：一次性 6,000 EXP',
-  misc9:  '全满激活「四季轮转的后户神权」：全攻防 ×5.0 · 卡牌生成与魔尘 +40% · EXP 与 QP +40% · 全资源上限 +60% · 一次性 5,500 EXP'
+  misc9:  '全满激活「四季轮转的后户神权」：全攻防 ×5.0 · 卡牌生成与魔尘 +40% · EXP 与 QP +40% · 全资源上限 +60% · 一次性 5,500 EXP',
+  /* v0.23.0：邪恶难度篇 */
+  sanzu:  '全满奖励：一次性 6,500 EXP',
+  primate:'全满奖励：一次性 7,500 EXP',
+  saki:   '全满奖励：一次性 9,000 EXP',
+  evil_misc1:'全满激活「畜生界强权法则」：全攻防 ×6.0 · 邪恶 NGU 速度 ×2.0 · 四季魔尘与 QP +50% · 一次性 10,000 EXP'
 };
 
 function tipLine(label, value){
@@ -1334,7 +1357,12 @@ function tipTitanRow(idx){
 
   var h = tipHeader((idx + 1) + ' 号泰坦 · ' + def.name, def.title);
   if (!zoneUnlocked(def.zone)){
-    h += tipLine('解锁条件', '历史击败第 ' + ZONES[def.zone].unlockStage + ' 关');
+    /* v0.23.0：邪恶篇的图按「邪恶第 N 关」提示，不再一律显示普通关号 */
+    var zDef = ZONES[def.zone] || {};
+    var lockTxt = (zDef.unlockEvilStage != null)
+      ? ('邪恶难度下击败邪恶第 ' + zDef.unlockEvilStage + ' 关')
+      : ('历史击败第 ' + zDef.unlockStage + ' 关');
+    h += tipLine('解锁条件', lockTxt);
     return h + tipNote('它甚至还没听说你要来。');
   }
 
@@ -1868,7 +1896,7 @@ function achUnlocked(id){
 
 /* ---------- 达成条件 ---------- */
 var ACH_CHECKS = {
-  first_blood: function(){ return gameState.incursion.bestStageEver >= 1; },
+  first_blood: function(){ return unlockBestStage() >= 1; },
   adventure_on: function(){ return !!gameState.adventure.unlocked; },
   first_rebirth: function(){ return (gameState.rebirth.count | 0) >= 1; },
 
@@ -1881,13 +1909,13 @@ var ACH_CHECKS = {
   magic_on: function(){ return magicUnlocked(); },
   first_pill: function(){ return (gameState.stats.totalPills | 0) >= 1; },
 
-  stage10: function(){ return gameState.incursion.bestStageEver >= 28; },
-  stage20: function(){ return gameState.incursion.bestStageEver >= 50; },
+  stage10: function(){ return unlockBestStage() >= 28; },
+  stage20: function(){ return unlockBestStage() >= 50; },
   titan1: function(){ return (titanState(TITANS[0]).kills | 0) >= 1; },
   time_machine: function(){ return (moneyState().speedLv | 0) >= 1; },
   money_pit5: function(){ return (moneyState().pitBestTier | 0) >= 5; },
   titan3: function(){ return TITANS[2] ? ((titanState(TITANS[2]).kills | 0) >= 2) : false; },
-  stage75: function(){ return gameState.incursion.bestStageEver >= 75; },
+  stage75: function(){ return unlockBestStage() >= 75; },
   faith_on: function(){ return faithUnlocked(); },
   first_wish: function(){
     for (var wi = 0; wi < WISH_DEFS.length; wi++) if (wishLv(WISH_DEFS[wi].id) >= 1) return true;
@@ -1898,7 +1926,7 @@ var ACH_CHECKS = {
     return false;
   },
   titan4: function(){ return TITANS[3] ? ((titanState(TITANS[3]).kills | 0) >= 1) : false; },
-  stage100: function(){ return gameState.incursion.bestStageEver >= 100; },
+  stage100: function(){ return unlockBestStage() >= 100; },
 
   lv100: function(){
     var inv = gameState.inventory;

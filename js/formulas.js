@@ -10,7 +10,12 @@ function levelCost(id){
   var reduce = (t.capReduction > 0 ? t.capReduction : 1) * (gameState.trainingCostReduction > 0 ? gameState.trainingCostReduction : 1);
   reduce *= challengeBonus().trainCostMul;   // 无装挑战：永久减耗
   reduce *= selloutTrainMul();               // 圈钱小店：修行芯片 -50%
-  return Math.max(1, Math.floor(def.baseCost * reduce));
+  var cost = Math.max(1, Math.floor(def.baseCost * reduce));
+  /* v0.23.0：邪恶难度「邪恶基础修行」——单级能耗 ×1000
+     （对应的单级攻防收益 ×1e6 在 getTotals() 里乘，两边口径成对）
+     普通难度恒为原值，逐位不变。 */
+  if (evilModeOn()) cost = Math.max(1, Math.floor(cost * 1000));
+  return cost;
 }
 
 function isUnlocked(id){
@@ -150,22 +155,41 @@ function calcUsed(){
   }
   if (gameState.money) used += gameState.money.speedAlloc || 0;
   if (gameState.wish) used += gameState.wish.eAlloc || 0;
+  /* v0.23.0：邪恶 NGU 灵力 6 项（e_*）同样占用闲置灵力——否则邪恶 NGU 可以无限分配 */
+  if (gameState.evil && gameState.evil.ngus && gameState.evil.ngus.alloc){
+    var ea = gameState.evil.ngus.alloc;
+    for (var ek in ea){
+      if (ek.charAt(0) === 'e' && ek.charAt(1) !== 'm') used += numOr(ea[ek], 0);
+    }
+  }
   return used;
 }
 
+/* v0.23.0：永久系统解锁用的「历史最高关」。
+   邪恶难度下当前轨最高关只有 1..25，直接拿它当门槛会把魔力 / NGU / 奇迹等已解锁系统全判回未解锁，
+   所以邪恶难度取 max(当前轨最高关, 普通轨最高关)；普通难度原样返回。 */
+function unlockBestStage(){
+  var cur = (gameState.incursion && gameState.incursion.bestStageEver) || 0;
+  if (typeof isEvil === 'function' && isEvil()){
+    var ns = gameState.normalStash && gameState.normalStash.bestStage;
+    if (isFinite(ns) && ns > cur) cur = ns;
+  }
+  return cur;
+}
+
 function nguUnlocked(){
-  return gameState.incursion.bestStageEver >= NGU_UNLOCK_STAGE;
+  return unlockBestStage() >= NGU_UNLOCK_STAGE;
 }
 
 /** 异变轮回是否解锁：桌面按钮 / 移动 HUD / 更多面板共用这一个判定 */
 function rebirthUnlocked(){
   if (gameState.incursion.rebirthUnlocked) return true;
-  return gameState.incursion.bestStageEver >= REBIRTH_UNLOCK_STAGE;
+  return unlockBestStage() >= REBIRTH_UNLOCK_STAGE;
 }
 
 /** 魔力 NGU 单独解锁（第 50 关），与灵力 NGU 错开节奏 */
 function nguMagicUnlocked(){
-  return gameState.incursion.bestStageEver >= MNGU_UNLOCK_STAGE;
+  return unlockBestStage() >= MNGU_UNLOCK_STAGE;
 }
 
 /** 前 1000 级维持原成本曲线。指定养成项后续每级成本梯度降低至 65%。 */
@@ -199,6 +223,12 @@ function nguEffects(){
   e.trainPct   = nguPctOf('train');
   e.spawnPct   = nguPctOf('spawn');   // 双曲渐近，天然封顶 75%
   e.resonatePct= nguPctOf('resonate');   // 异变共鸣
+  /* v0.23.0：邪恶 NGU 的 4 条百分比（主线攻防 / 修行速度 / 冒险 / 掉率）与普通 NGU 独立相加，
+     共用同一个出口，这样 getTotals / adventureStats / 掉率 都自动吃上。 */
+  e.atkPct   += evilPctOf('atkPct');
+  e.trainPct += evilPctOf('trainPct');
+  e.advPct   += evilPctOf('advPct');
+  e.luckPct  += evilPctOf('luckPct');
   return e;
 }
 
@@ -277,7 +307,7 @@ function respawnTime(){
 }
 
 function magicUnlocked(){
-  return gameState.incursion.bestStageEver >= MAGIC_UNLOCK_STAGE;
+  return unlockBestStage() >= MAGIC_UNLOCK_STAGE;
 }
 
 function calcMagicUsed(){
@@ -294,6 +324,13 @@ function calcMagicUsed(){
   }
   if (gameState.money) used += gameState.money.multAlloc || 0;
   if (gameState.wish) used += gameState.wish.mAlloc || 0;
+  /* v0.23.0：邪恶 NGU 魔力 5 项（em_*）同样占用闲置魔力 */
+  if (gameState.evil && gameState.evil.ngus && gameState.evil.ngus.alloc){
+    var ma = gameState.evil.ngus.alloc;
+    for (var mk in ma){
+      if (mk.indexOf('em_') === 0) used += numOr(ma[mk], 0);
+    }
+  }
   return used;
 }
 
@@ -329,9 +366,9 @@ function moneyState(){
   return m;
 }
 
-function moneyUnlocked(){ return gameState.incursion.bestStageEver >= MONEY_UNLOCK_STAGE; }
+function moneyUnlocked(){ return unlockBestStage() >= MONEY_UNLOCK_STAGE; }
 
-function pitUnlocked(){ return gameState.incursion.bestStageEver >= PIT_UNLOCK_STAGE; }
+function pitUnlocked(){ return unlockBestStage() >= PIT_UNLOCK_STAGE; }
 
 function moneySpeedCost(){ return Math.floor(50000 * (moneyState().speedLv + 1)); }
 
@@ -370,7 +407,7 @@ function moneyPerSec(){
    娜兹玲寻宝队（Diggers）—— 第 128 关解锁
    两种等级：max（花赛钱升级上限）、act（运行等级，每秒烧赛钱换永久乘区）
    ========================================================= */
-function diggersUnlocked(){ return gameState.incursion.bestStageEver >= DIGGER_UNLOCK_STAGE; }
+function diggersUnlocked(){ return unlockBestStage() >= DIGGER_UNLOCK_STAGE; }
 
 function diggerDef(id){
   for (var i = 0; i < DIGGER_DEFS.length; i++){ if (DIGGER_DEFS[i].id === id) return DIGGER_DEFS[i]; }
@@ -561,7 +598,7 @@ function diggerSustainableLv(id){
    小神灵挂件（MacGuffins）—— 第 153 关解锁
    mul = 1 + ((cur + perm) × rate)^0.75；cur 只在装备进槽位时参与
    ========================================================= */
-function macguffinsUnlocked(){ return gameState.incursion.bestStageEver >= MACGUFFIN_UNLOCK_STAGE; }
+function macguffinsUnlocked(){ return unlockBestStage() >= MACGUFFIN_UNLOCK_STAGE; }
 
 function macDef(id){
   for (var i = 0; i < MACGUFFIN_DEFS.length; i++){ if (MACGUFFIN_DEFS[i].id === id) return MACGUFFIN_DEFS[i]; }
@@ -637,6 +674,60 @@ function macSolidifyRate(){
  * misc8 毕业的 +35pp 由 js/adventure.js 折进 equipBonus().qpPct，这里只读不重复算；
  * equipBonus() 在 adventure.js（后加载），所以用 typeof 防御，避免任何加载顺序问题。
  */
+/* =========================================================
+   v0.23.0：邪恶难度（Evil Difficulty）全域红利出口
+   · 只有 isEvil() 为真时才 > 1，普通难度恒等于 1（旧数值逐位不变）
+   · 所有「邪恶红利」统一从这里取，避免各处重复乘算
+   ========================================================= */
+var EVIL_GLOBAL_MUL = { exp: 2.5, ap: 1.5, qp: 1.5, dust: 1.5 };
+
+function evilModeOn(){
+  return (typeof isEvil === 'function') && isEvil();
+}
+
+/** 邪恶难度全域红利：'exp' 2.5 / 'ap' 1.5 / 'qp' 1.5 / 'dust' 1.5 */
+function evilMul(kind){
+  if (!evilModeOn()) return 1;
+  var v = EVIL_GLOBAL_MUL[kind];
+  return (isFinite(v) && v > 0) ? v : 1;
+}
+
+/** 邪恶 NGU / 邪恶挑战的某个百分点出口（缺函数时按 0） */
+function evilPctOf(key){
+  if (typeof evilNguEffects === 'function'){
+    var e = evilNguEffects();
+    if (e && isFinite(e[key])) return e[key];
+  }
+  return 0;
+}
+
+/**
+ * 全局 EXP 出口（邪恶）：
+ *   邪恶 NGU「邪恶境界洞察」+ 邪恶挑战的 +25%/次 → **双向永久生效**（普通难度也吃，见设计稿 §三.1）；
+ *   难度全域红利 ×2.5 → 只在邪恶难度生效。
+ * 普通难度且无邪恶 NGU 等级时恒为 1，旧数值逐位不变。
+ */
+function evilExpMul(){
+  var nguPart = 1 + evilPctOf('expPct') / 100;   // 双向永久
+  var m = nguPart * evilMul('exp');              // 全域红利仅邪恶
+  return (isFinite(m) && m > 0) ? m : 1;
+}
+
+/** 邪恶挑战的「主线与冒险全攻防 +50%/次」——永久奖励，双向生效 */
+function evilAllStatsMul(){
+  var pct = 0;
+  if (typeof evilChallengeStats === 'function'){
+    var st = evilChallengeStats();
+    if (st && isFinite(st.allStatsPct) && st.allStatsPct > 0) pct = st.allStatsPct;
+  }
+  return 1 + pct / 100;
+}
+
+/**
+ * 委托点数（QP）获取倍率 = (1 + 装备词条 qpPct / 100) × 四季卡牌综合 × 邪恶（难度 1.5 × 邪恶委托直觉）。
+ * misc8 毕业的 +35pp 由 js/adventure.js 折进 equipBonus().qpPct，这里只读不重复算；
+ * equipBonus() 在 adventure.js（后加载），所以用 typeof 防御，避免任何加载顺序问题。
+ */
 function qpGainMul(){
   var pct = 0;
   if (typeof equipBonus === 'function'){
@@ -644,7 +735,9 @@ function qpGainMul(){
     if (eq && isFinite(eq.qpPct) && eq.qpPct > 0) pct = eq.qpPct;
   }
   if (!isFinite(pct) || pct < 0) pct = 0;
-  return (1 + pct / 100) * cardMul('luck');
+  /* v0.23.0：邪恶难度 QP ×1.5 + 邪恶委托直觉（e_qp） */
+  var evilQp = evilMul('qp') * (1 + evilPctOf('qpPct') / 100);
+  return (1 + pct / 100) * cardMul('luck') * evilQp;
 }
 
 function stepMoney(dt){
@@ -1021,6 +1114,12 @@ function getNumberMult(){
   if (gameState.sakura && isFinite(gameState.sakura.voidMult)) n *= Math.max(1, gameState.sakura.voidMult);
   /* v0.21.0：付丧灵气 · 魔导书之魂（Number 额外乘区） */
   n *= tsukuMul('grimoire');
+  /* v0.23.0：邪恶难度 · 普通遗产底力 normalLegacyMul = max(1, 普通永久 Number^0.90)
+     （普通难度下该函数恒为 1，旧数值逐位不变） */
+  if (typeof normalLegacyMul === 'function'){
+    var lg = normalLegacyMul();
+    if (isFinite(lg) && lg > 0) n *= lg;
+  }
   return Math.min(Number.MAX_VALUE, n);
 }
 
@@ -1036,6 +1135,10 @@ function getTotals(){
     rawDef += gameState.training[DEF_IDS[i]].level * TRAINING_DEFS[DEF_IDS[i]].perLevel;
   }
 
+  /* v0.23.0：邪恶难度「邪恶基础修行」——单级基础攻防收益 ×1e6
+     （能耗 ×1000 在 js/training.js 的修行成本处处理，两边口径对应） */
+  if (evilModeOn()){ rawAtk *= 1e6; rawDef *= 1e6; }
+
   var num = getNumberMult();
   var ngu = nguEffects();
   var eq = equipBonus();
@@ -1047,13 +1150,17 @@ function getTotals(){
   if (gameState.setBonus.misc7 && !cb.gearDisabled) coreMul *= 3.5;   // 辉针城「下克上的数值逆转」：全攻防 ×3.5
   coreMul *= misc5Mul(2.5);   // 毗沙门天的财务庇佑：全攻防 ×2.5
   coreMul *= misc8Mul(4) * misc9Mul(5) * qpStatsMul();          // v0.21.3 QP 商店全攻防乘区；v0.22.0 misc9 ×5
+  /* v0.23.0：evil_misc1 毕业「畜生界强权法则」全攻防 ×6.0（函数定义在 js/adventure.js） */
+  if (typeof evilMisc1Mul === 'function') coreMul *= evilMisc1Mul(6);
   coreMul *= diggerStatsMul();                    // 寻宝队：毗沙门攻防炉
   coreMul *= macMul('red');                       // 小神灵：赤欲（攻防）
   var cardAtk = cardMul('atk');
+  /* v0.23.0：邪恶挑战「邪恶无装挑战」每次 +50% 主线与冒险全攻防 */
+  var evilStatsMul = evilAllStatsMul();
   var atkMul = (1 + ngu.atkPct / 100) * (1 + (eq.mainAtkPct + cb.mainAtkPct) / 100) * wishA *
-               (1 + wealthAtkPct() / 100) * coreMul * tsukuMul('gohei') * cardAtk;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防
+               (1 + wealthAtkPct() / 100) * coreMul * tsukuMul('gohei') * cardAtk * evilStatsMul;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防
   var defMul = (1 + ngu.atkPct / 100) * (1 + (eq.mainDefPct + cb.mainDefPct) / 100) * wishA *
-               (1 + wealthDefPct() / 100) * coreMul * tsukuMul('gohei') * cardAtk;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防
+               (1 + wealthDefPct() / 100) * coreMul * tsukuMul('gohei') * cardAtk * evilStatsMul;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防
   return {
     rawAtk: rawAtk,
     rawDef: rawDef,

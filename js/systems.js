@@ -2,6 +2,15 @@
    js/systems.js —— NGU / 红雾仪式 / 西行妖 / 挑战 / 怀表 / 赛钱箱 / 信仰与奇迹微调
    ========================================================= */
 
+/* ---------- v0.23.0 邪恶难度专属：邪恶 NGU（11 项）/ 邪恶挑战（2 项）别名 ----------
+   data/systems.js 已先加载；这里取别名（同普通 NGU_DEFS 的用法），并全部带兜底，
+   避免数据文件尚未导出时整段脚本 ReferenceError。 */
+var EVIL_NGU_DEFS        = (window.GAME_DATA && window.GAME_DATA.EVIL_NGU_DEFS) ? window.GAME_DATA.EVIL_NGU_DEFS : [];
+var EVIL_NGU_MAGIC_DEFS  = (window.GAME_DATA && window.GAME_DATA.EVIL_NGU_MAGIC_DEFS) ? window.GAME_DATA.EVIL_NGU_MAGIC_DEFS : [];
+var EVIL_CHALLENGES      = (window.GAME_DATA && window.GAME_DATA.EVIL_CHALLENGES) ? window.GAME_DATA.EVIL_CHALLENGES : [];
+var EVIL_NGU_UNLOCK_STAGE = (window.GAME_DATA && typeof window.GAME_DATA.EVIL_NGU_UNLOCK_STAGE === 'number') ? window.GAME_DATA.EVIL_NGU_UNLOCK_STAGE : 3;
+var EVIL_CHAL_UNLOCK_STAGE = (window.GAME_DATA && typeof window.GAME_DATA.EVIL_CHAL_UNLOCK_STAGE === 'number') ? window.GAME_DATA.EVIL_CHAL_UNLOCK_STAGE : 10;
+
 function reclaimAll(){
   var refund = 0;
   for (var i = 0; i < ALL_IDS.length; i++){
@@ -23,6 +32,14 @@ function reclaimAll(){
   if (gameState.wish){
     refund += gameState.wish.eAlloc || 0;
     gameState.wish.eAlloc = 0;
+  }
+  /* v0.23.0：邪恶灵力 NGU 的分配同样吃闲置灵力，一并回收（不动等级与进度） */
+  if (gameState.evil && gameState.evil.ngus && gameState.evil.ngus.alloc){
+    for (var ek in gameState.evil.ngus.alloc){
+      var evA = numOr(gameState.evil.ngus.alloc[ek], 0);
+      refund += evA;
+      gameState.evil.ngus.alloc[ek] = 0;
+    }
   }
   refreshIdle();
   if (refund > 0) toast('已回收 ' + fmt(refund) + ' 点灵力');
@@ -96,6 +113,7 @@ function buildNGUUI(){
   buildNguList('ngu-list', NGU_DEFS, 'energy');
   buildNguList('ngu-magic-list', NGU_MAGIC_DEFS, 'magic');
   switchNguTab(nguTab);
+  if (typeof buildEvilNguUI === 'function') buildEvilNguUI();
 }
 
 /** AP「NGU 智能挂机芯片」：达标后停投并顺流给下一条 */
@@ -358,6 +376,8 @@ function updateNGUView(){
 
   updateNguList(NGU_DEFS, 'energy');
   updateNguList(NGU_MAGIC_DEFS, 'magic');
+  /* v0.23.0：邪恶 NGU 子标签 + 11 行；只改文字 / 进度 / disabled，不重建 DOM */
+  if (typeof updateEvilNguView === 'function') updateEvilNguView();
 }
 
 function updateNguList(defs, mode){
@@ -433,7 +453,7 @@ var BLOOD_REFS = {};
    西行妖（Sakura Tree）
    ========================================================= */
 function sakuraUnlocked(){
-  return gameState.incursion.bestStageEver >= SAKURA_UNLOCK_STAGE;
+  return unlockBestStage() >= SAKURA_UNLOCK_STAGE;
 }
 
 function fruitDef(id){
@@ -450,7 +470,7 @@ function fruitState(id){
 }
 
 function fruitUnlocked(def){
-  return gameState.incursion.bestStageEver >= def.unlockStage;
+  return unlockBestStage() >= def.unlockStage;
 }
 
 function fruitTier(id){
@@ -1162,6 +1182,15 @@ function reclaimMagic(){
   if (gameState.wish){
     refund += gameState.wish.mAlloc || 0;
     gameState.wish.mAlloc = 0;
+  }
+  /* v0.23.0：邪恶魔力 NGU 的分配同样吃闲置魔力，一并回收（不动等级与进度） */
+  if (gameState.evil && gameState.evil.ngus && gameState.evil.ngus.alloc){
+    for (var ei = 0; ei < EVIL_NGU_MAGIC_DEFS.length; ei++){
+      var eid = EVIL_NGU_MAGIC_DEFS[ei].id;
+      var eA = numOr(gameState.evil.ngus.alloc[eid], 0);
+      refund += eA;
+      gameState.evil.ngus.alloc[eid] = 0;
+    }
   }
   refreshMagicIdle();
   toast(refund > 0 ? ('已回收 ' + fmt(refund) + ' 点魔力') : '当前没有已分配的魔力');
@@ -1949,7 +1978,7 @@ function stepDiggers(dt){
    ========================================================= */
 
 /** 解锁判定：历史最佳关卡达到 203（推图侧在通关广播里对齐） */
-function questUnlocked(){ return gameState.incursion.bestStageEver >= QUEST_CONFIG.unlockStage; }
+function questUnlocked(){ return unlockBestStage() >= QUEST_CONFIG.unlockStage; }
 /* 兼容：早期草稿用的是复数名 */
 function questsUnlocked(){ return questUnlocked(); }
 
@@ -2495,7 +2524,7 @@ function updateQuestView(){
   if (note) note.hidden = unlocked;
 }
 
-function faithUnlocked(){ return gameState.incursion.bestStageEver >= FAITH_UNLOCK_STAGE; }
+function faithUnlocked(){ return unlockBestStage() >= FAITH_UNLOCK_STAGE; }
 
 /** 信仰上限：基础 × (1 + 装备上限%) × 赞助徽章 ×1.3；琪露诺挑战中锁死 99 */
 /** 小神灵挂件（MacGuffins）：掉落、成长与重生固化 */
@@ -2514,7 +2543,8 @@ function macGrowCur(id, n){
   var st = macState(id);
   if (!(n > 0)) return false;
   /* v0.21.0：付丧灵气 · 万宝槌余韵 + misc7 套装词条（小神灵成长速度） */
-  n *= tsukuMul('mallet') * (1 + (equipBonus().macGrowPct || 0) / 100) * misc8Mul(1.6) * cardMul('grow');
+  n *= tsukuMul('mallet') * (1 + (equipBonus().macGrowPct || 0) / 100) * misc8Mul(1.6) * cardMul('grow') *
+       (1 + evilNguEffects().beardPct / 100);   /* v0.23.0：邪恶付丧共鸣（em_beard）同时加快小神灵成长 */
   if (!(n > 0) || !isFinite(n)) return false;
   if (st.cur >= MACGUFFIN_MAX_LEVEL) return false;
   var next = st.cur + n;
@@ -2756,7 +2786,8 @@ function hackLevelSum(){
    守矢神社奇迹（Wishes）
    ========================================================= */
 function wishUnlocked(){
-  if (gameState.incursion.bestStageEver < WISH_UNLOCK_STAGE) return false;
+  /* v0.23.0：永久解锁门槛走 unlockBestStage()，邪恶难度下不会被当前轨 1..25 关误判回未解锁 */
+  if (unlockBestStage() < WISH_UNLOCK_STAGE) return false;
   var t4 = TITANS[3];
   if (!t4) return true;
   return (titanState(t4).kills | 0) >= 1;   // 必须先打赢 4 号泰坦
@@ -2822,7 +2853,9 @@ function wishSpeedMul(){
   var misc4W = (cbW.gearDisabled || !gameState.setBonus.misc4) ? 1 : 1.5;
   /* v0.21.3：misc6 毕业文案里写的「奇迹与微调 ×1.5」以前从未生效，这里补上（无装挑战同样屏蔽） */
   var misc6W = (cbW.gearDisabled || !gameState.setBonus.misc6) ? 1 : 1.5;
-  return (1 + pct / 100) * misc4W * misc6W * diggerWishMul() * macW * cardMul('wish');
+  /* v0.23.0：邪恶 NGU · 邪恶祈愿褶皱（em_wish）—— 未解锁 / 无等级时乘 1，普通数值逐位不变 */
+  var evilWishW = 1 + evilNguEffects().wishPct / 100;
+  return (1 + pct / 100) * misc4W * misc6W * diggerWishMul() * macW * cardMul('wish') * evilWishW;
 }
 
 /** 每秒分给每条激活奇迹的进度（先算总速率，再按激活数均分） */
@@ -2899,19 +2932,19 @@ function pitCdEff(){
    隙间微调（Hacks）
    ========================================================= */
 function hackUnlocked(){
-  return gameState.incursion.bestStageEver >= HACK_UNLOCK_STAGE && wishLevelSum() >= 3;
+  return unlockBestStage() >= HACK_UNLOCK_STAGE && wishLevelSum() >= 3;
 }
 
 /** 未解锁时的具体原因（提示用） */
 function wishLockHint(){
-  if (gameState.incursion.bestStageEver < WISH_UNLOCK_STAGE){
+  if (unlockBestStage() < WISH_UNLOCK_STAGE){
     return '守矢奇迹要通关第 ' + WISH_UNLOCK_STAGE + ' 关才通电（地灵殿篇）';
   }
   return '还要先打赢 4 号泰坦「泄矢诹访子」至少 1 次，才能许愿';
 }
 
 function hackLockHint(){
-  if (gameState.incursion.bestStageEver < HACK_UNLOCK_STAGE){
+  if (unlockBestStage() < HACK_UNLOCK_STAGE){
     return '隙间微调要通关第 ' + HACK_UNLOCK_STAGE + ' 关才开机（地灵殿篇）';
   }
   return '隙间微调要守矢奇迹总等级 ≥ 3 才开放（当前 ' + wishLevelSum() + '）';
@@ -3026,7 +3059,9 @@ function hackSpeedMul(){
   /* v0.21.3：misc6「奇迹与微调 ×1.5」补齐，与 wishSpeedMul 同口径 */
   var misc6W = (challengeBonus().gearDisabled || !gameState.setBonus.misc6) ? 1 : 1.5;
   var cb = challengeBonus();
-  return m * (gameState.setBonus.misc4 && !cb.gearDisabled ? 1.5 : 1) * misc6W * diggerWishMul() * (cb.cirnoLock ? 1 : macMul('orange')) * cardMul('wish');
+  /* v0.23.0：em_wish 同样作用于隙间微调速度（无等级时乘 1） */
+  var evilWishW = 1 + evilNguEffects().wishPct / 100;
+  return m * (gameState.setBonus.misc4 && !cb.gearDisabled ? 1.5 : 1) * misc6W * diggerWishMul() * (cb.cirnoLock ? 1 : macMul('orange')) * cardMul('wish') * evilWishW;
 }
 
 /** 隙间微调每秒单点进度：信仰效率 × 微调速度词条/套装 */
@@ -3128,7 +3163,7 @@ var TSUKU_REQ_BASE   = tsukuNum(TSUKU_REQ_BASE,   tsukuNum(GAME_DATA.TSUKU_REQ_B
 var TSUKU_REQ_GROW   = tsukuNum(TSUKU_REQ_GROW,   tsukuNum(GAME_DATA.TSUKU_REQ_GROW, 1.015));
 var TSUKU_REQ_LIN    = tsukuNum(TSUKU_REQ_LIN,    tsukuNum(GAME_DATA.TSUKU_REQ_LIN, 0.08));
 var TSUKU_MAX_STEPS  = tsukuNum(TSUKU_MAX_STEPS,  tsukuNum(GAME_DATA.TSUKU_MAX_STEPS, 10000));
-function tsukuUnlocked(){ return gameState.incursion.bestStageEver >= TSUKU_UNLOCK_STAGE; }
+function tsukuUnlocked(){ return unlockBestStage() >= TSUKU_UNLOCK_STAGE; }
 
 /**
  * 已解锁的激活槽（初始 1 槽，上限 6 槽）。来源全部按 id 派生，不额外写状态：
@@ -3263,6 +3298,8 @@ function tsukuReq(tempLv){
 function tsukuSpeedMult(){
   var eq = equipBonus();
   var m = 1 + (eq.tsukuSpeedPct || 0) / 100;
+  /* v0.23.0：邪恶 NGU · 邪恶付丧共鸣（em_beard）—— 无等级时乘 1 */
+  m *= 1 + evilNguEffects().beardPct / 100;
   return (isFinite(m) && m > 0) ? m : 1;
 }
 
@@ -3571,10 +3608,31 @@ function challengeById(id){
   for (var i = 0; i < CHALLENGES.length; i++){
     if (CHALLENGES[i].id === id) return CHALLENGES[i];
   }
+  /* v0.23.0：邪恶挑战独立放在 EVIL_CHALLENGES，这里统一按 id 查找，
+     让 startChallenge / finishChallenge / challengeStep / 横幅 / 结算弹窗复用同一套框架 */
+  for (var j = 0; j < EVIL_CHALLENGES.length; j++){
+    if (EVIL_CHALLENGES[j].id === id) return EVIL_CHALLENGES[j];
+  }
   return null;
 }
 
+/** 是否为邪恶专属挑战 id（evilNoGear / evilSpeed） */
+function isEvilChallengeId(id){
+  for (var i = 0; i < EVIL_CHALLENGES.length; i++){
+    if (EVIL_CHALLENGES[i].id === id) return true;
+  }
+  return false;
+}
+
 function challengeRuns(id){
+  /* 邪恶挑战的完成次数记在 gameState.evil.challenges（0..3），不写进 gameState.challenge.done */
+  if (isEvilChallengeId(id)){
+    var ec = gameState.evil && gameState.evil.challenges;
+    var en = ec ? Math.floor(numOr(ec[id], 0)) : 0;
+    var ed = challengeById(id);
+    var maxN = (ed && ed.runMax) ? ed.runMax : 3;
+    return Math.max(0, Math.min(maxN, en));
+  }
   var d = gameState.challenge && gameState.challenge.done;
   return d ? (d[id] | 0) : 0;
 }
@@ -3584,7 +3642,7 @@ function challengeActiveChallenge(){
 }
 
 function challengeUnlocked(){
-  return gameState.incursion.bestStageEver >= CHAL_UNLOCK_STAGE;
+  return unlockBestStage() >= CHAL_UNLOCK_STAGE;
 }
 
 /** 挑战目标关卡（按已完成次数递增） */
@@ -3625,7 +3683,7 @@ function challengeBonus(){
 
   var act = gameState.challenge.active;
   if (act){
-    if (act.id === 'noGear') out.gearDisabled = true;
+    if (act.id === 'noGear' || act.id === 'evilNoGear') out.gearDisabled = true;
     if (act.id === 'cirno'){ out.cirnoLock = true; out.nguDisabled = true; }
     if (act.id === 'noBlood') out.bloodDisabled = true;
   }
@@ -3690,6 +3748,12 @@ function resetRunForChallenge(){
   for (var mk in gameState.nguMagic){
     gameState.nguMagic[mk].alloc = 0;
   }
+  /* v0.23.0：邪恶 NGU 只回收分配，保留当前这一级的进度（与普通 NGU 同口径） */
+  if (gameState.evil && gameState.evil.ngus && gameState.evil.ngus.alloc){
+    for (var ek in gameState.evil.ngus.alloc){
+      gameState.evil.ngus.alloc[ek] = 0;
+    }
+  }
 
   gameState.magic.current = 0;
   for (var bk in gameState.blood.rituals){
@@ -3729,7 +3793,18 @@ function resetRunForChallenge(){
 }
 
 function startChallenge(id){
-  if (!challengeUnlocked()){ toast('历史击败第 ' + CHAL_UNLOCK_STAGE + ' 关后解锁挑战模式'); return; }
+  var isEvilChal = isEvilChallengeId(id);
+  if (isEvilChal){
+    /* 邪恶挑战：只在邪恶难度下可开启，且邪恶最高关 >= 10 */
+    if (typeof isEvil !== 'function' || !isEvil()){ toast('邪恶挑战只能在邪恶难度下开启'); return; }
+    if (!evilChallengeUnlocked()){
+      toast('击败邪恶第 ' + EVIL_CHAL_UNLOCK_STAGE + ' 关后解锁邪恶挑战');
+      return;
+    }
+  } else if (!challengeUnlocked()){
+    toast('历史击败第 ' + CHAL_UNLOCK_STAGE + ' 关后解锁挑战模式');
+    return;
+  }
   if (challengeActiveChallenge()){ toast('已在挑战中，先完成或放弃当前挑战'); return; }
 
   var def = challengeById(id);
@@ -3773,7 +3848,16 @@ function finishChallenge(win){
   var runsAfter = runsBefore;
 
   if (win && def && runsBefore < def.runMax){
-    gameState.challenge.done[act.id] = runsBefore + 1;
+    if (isEvilChallengeId(act.id)){
+      /* 邪恶挑战：奖励次数写 gameState.evil.challenges = { evilNoGear: n, evilSpeed: n } */
+      var ec = (gameState.evil && typeof gameState.evil === 'object') ? gameState.evil : null;
+      if (ec){
+        if (!ec.challenges || typeof ec.challenges !== 'object') ec.challenges = { evilNoGear: 0, evilSpeed: 0 };
+        ec.challenges[act.id] = runsBefore + 1;
+      }
+    } else {
+      gameState.challenge.done[act.id] = runsBefore + 1;
+    }
     runsAfter = runsBefore + 1;
   }
 
@@ -3875,12 +3959,17 @@ function buildChallengeUI(){
             '</div>';
   }
   host.innerHTML = html;
+  /* v0.23.0：邪恶挑战分组作为 #ch-list 的兄弟节点追加（不会被这里重刷 innerHTML 清掉） */
+  if (typeof buildEvilChallengeUI === 'function') buildEvilChallengeUI();
 }
 
 function updateChallengeUI(){
   var note = E('ch-note');
   var host = E('ch-list');
   if (!note || !host) return;
+
+  /* v0.23.0：邪恶挑战分组独立刷新（普通挑战未解锁时也要更新） */
+  if (typeof updateEvilChallengeUI === 'function') updateEvilChallengeUI();
 
   if (!challengeUnlocked()){
     note.textContent = '历史击败第 ' + CHAL_UNLOCK_STAGE + ' 关后解锁。';
@@ -3955,7 +4044,7 @@ function updateChallengeBanner(){
    ========================================================= */
 
 function cardsUnlocked(){
-  return gameState.incursion.bestStageEver >= CARDS_CONFIG.unlockStage;
+  return unlockBestStage() >= CARDS_CONFIG.unlockStage;
 }
 
 function cardSeasonDef(id){
@@ -4028,7 +4117,10 @@ function cardGenSpeedMul(){
     var eq = equipBonus();
     if (eq && isFinite(eq.cardSpeedPct)) pct = Math.max(0, eq.cardSpeedPct);
   }
-  var m = (1 + pct / 100) * shopCardSpeedMul();
+  /* v0.23.0：邪恶 NGU · 邪恶四季凝卡（em_card）+ 邪恶挑战「邪恶极速 20 分钟」（每次 +20%） */
+  var evilPct = evilNguEffects().cardPct;
+  if (typeof evilChallengeStats === 'function') evilPct += evilChallengeStats().cardSpeedPct;
+  var m = (1 + pct / 100) * shopCardSpeedMul() * (1 + evilPct / 100);
   return (isFinite(m) && m > 0) ? m : 1;
 }
 
@@ -4046,7 +4138,11 @@ function cardDustMul(){
 function cardDustPerMin(){
   var flat = CARDS_CONFIG.dustPerMin + 0.5 * ((typeof shopLevel === 'function') ? shopLevel('mayoRate') : 0);
   var qpMul = 1 + 0.25 * ((typeof qpLv === 'function') ? qpLv('qp_mayo') : 0);
-  return flat * qpMul * cardDustMul();
+  /* v0.23.0：em_card（邪恶四季凝卡）× 邪恶难度全域魔尘红利（普通难度 evilMul('dust') 恒为 1） */
+  var emCard = 1 + evilNguEffects().cardPct / 100;
+  var emDust = (typeof evilMul === 'function') ? evilMul('dust') : 1;
+  if (!(emDust > 0) || !isFinite(emDust)) emDust = 1;
+  return flat * qpMul * cardDustMul() * emCard * emDust;
 }
 
 function cardDustPerSec(){
@@ -4110,6 +4206,8 @@ function cardOnKill(){
 /** 每帧 / 离线步长推进：自动产魔尘 + 自动凝聚卡牌 */
 function stepCards(dt){
   if (!(dt > 0) || !isFinite(dt)) return;
+  /* v0.23.0：邪恶 NGU 进度挂在这里推进（在四季卡牌解锁早退之前调用；离线 simulateOffline 也走 stepCards） */
+  if (typeof stepEvilNgu === 'function') stepEvilNgu(dt);
   if (!cardsUnlocked()) return;
   var c = gameState.cards;
   if (!c) return;
@@ -4403,5 +4501,853 @@ function updateCardsView(){
     r.yeet.disabled = card.locked;
     r.lock.title = card.locked ? '解锁后可献祭 / 分解' : '锁定保护，防止误献祭 / 误分解';
     r.node.title = sd.desc + ' 献祭后给「' + ad.name + '」永久 +' + sd.base + ' 基值。';
+  }
+}
+
+/* =========================================================
+   v0.23.0：邪恶难度专属系统（Evil NGU 11 项 + 邪恶挑战 2 项）
+   ---------------------------------------------------------
+   · 数据：data/systems.js 的 EVIL_NGU_DEFS / EVIL_NGU_MAGIC_DEFS / EVIL_CHALLENGES
+   · 状态：gameState.evil = { unlocked, number, bestStage, stashStage,
+                               ngus:{ lv:{}, prog:{}, alloc:{} }, challenges:{ evilNoGear, evilSpeed } }
+           默认结构与读档清洗由 js/state.js 负责；这里所有读写都带惰性初始化 / 缺失兜底。
+   · 邪恶 NGU 解锁：isEvil() && evil.unlocked && evil.bestStage >= 3；
+     解锁后等级与倍率双向永久生效（普通难度照样吃加成，只是不能继续投入）。
+   ========================================================= */
+
+/* ---------- 基础查询 / 惰性状态 ---------- */
+
+/** 在邪恶灵力 / 魔力两组定义里找 id */
+function evilNguDef(id){
+  var i;
+  for (i = 0; i < EVIL_NGU_DEFS.length; i++) if (EVIL_NGU_DEFS[i].id === id) return EVIL_NGU_DEFS[i];
+  for (i = 0; i < EVIL_NGU_MAGIC_DEFS.length; i++) if (EVIL_NGU_MAGIC_DEFS[i].id === id) return EVIL_NGU_MAGIC_DEFS[i];
+  return null;
+}
+
+/** 是否吃闲置魔力（em_* 5 项）；其余吃闲置灵力 */
+function evilNguIsMagicId(id){
+  for (var i = 0; i < EVIL_NGU_MAGIC_DEFS.length; i++){
+    if (EVIL_NGU_MAGIC_DEFS[i].id === id) return true;
+  }
+  return false;
+}
+
+/** 惰性补全 gameState.evil.ngus = { lv:{}, prog:{}, alloc:{} }（只在写入路径调用） */
+function evilNguEnsure(){
+  if (!gameState.evil || typeof gameState.evil !== 'object') gameState.evil = {};
+  var ev = gameState.evil;
+  var n = ev.ngus;
+  if (!n || typeof n !== 'object') n = ev.ngus = { lv:{}, prog:{}, alloc:{} };
+  if (!n.lv || typeof n.lv !== 'object') n.lv = {};
+  if (!n.prog || typeof n.prog !== 'object') n.prog = {};
+  if (!n.alloc || typeof n.alloc !== 'object') n.alloc = {};
+  return n;
+}
+
+/** 只读：取 ngus 容器（不存在时返回 null，不写 gameState） */
+function evilNguStateRO(){
+  var ev = gameState.evil;
+  return (ev && ev.ngus && typeof ev.ngus === 'object') ? ev.ngus : null;
+}
+
+function evilNguLv(id){
+  var n = evilNguStateRO();
+  if (!n || !n.lv) return 0;
+  return intOf(n.lv[id]);
+}
+
+function evilNguAllocAmt(id){
+  var n = evilNguStateRO();
+  if (!n || !n.alloc) return 0;
+  var v = numOr(n.alloc[id], 0);
+  return (isFinite(v) && v > 0) ? v : 0;
+}
+
+function evilNguProgAmt(id){
+  var n = evilNguStateRO();
+  if (!n || !n.prog) return 0;
+  var v = numOr(n.prog[id], 0);
+  return (isFinite(v) && v > 0) ? v : 0;
+}
+
+/**
+ * 是否已拥有邪恶 NGU（不看当前难度）：邪恶已解锁且邪恶最高关 >= 3。
+ * 等级与倍率靠它「双向永久生效」；能否继续分配看 evilNguUnlocked()。
+ */
+function evilNguOwned(){
+  var ev = gameState.evil;
+  if (!ev || !ev.unlocked) return false;
+  return intOf(ev.bestStage) >= EVIL_NGU_UNLOCK_STAGE;
+}
+
+/** 当前是否可以给邪恶 NGU 投入：必须在邪恶难度下，且已解锁 */
+function evilNguUnlocked(){
+  if (typeof isEvil !== 'function' || !isEvil()) return false;
+  return evilNguOwned();
+}
+
+/* ---------- 收益 / 成本公式 ---------- */
+
+/**
+ * 邪恶 NGU 单条收益（返回百分点数值：5.0 表示 +5%）。逐字按规格实现，双段软上限：
+ *   L <= 100       : pct = L × r
+ *   100 < L <= 1000: pct = 100r + 2.2r × (L − 100)^0.65
+ *   L > 1000       : pct = at1000 + 1.5r × (L − 1000)^0.40
+ *                    at1000 = 100r + 2.2r × 900^0.65
+ * 与普通 NGU 的 nguBonusOfDef 完全分开，互不影响。
+ */
+function evilNguBonusOfDef(def, lv){
+  if (!def) return 0;
+  var r = (typeof def.r === 'number' && isFinite(def.r) && def.r > 0) ? def.r : 0;
+  if (!(r > 0)) return 0;
+  var L = Math.max(0, Math.floor(numOr(lv, 0)));
+  if (L <= 100) return L * r;
+  if (L <= 1000) return 100 * r + 2.2 * r * Math.pow(L - 100, 0.65);
+  var at1000 = 100 * r + 2.2 * r * Math.pow(900, 0.65);
+  return at1000 + r * 1.5 * Math.pow(L - 1000, 0.40);
+}
+
+/** 单级成本：floor(baseCost × (L + 1))（L 为当前等级，0 级 → baseCost） */
+function evilNguCost(def, lv){
+  if (!def) return 1;
+  var L = Math.max(0, Math.floor(numOr(lv, 0)));
+  var base = numOr(def.baseCost, 0);
+  var c = Math.floor(base * (L + 1));
+  if (!isFinite(c) || c <= 0) return (typeof NUM_MAX === 'number' && isFinite(NUM_MAX)) ? NUM_MAX : 1e300;
+  return c;
+}
+
+/** 某条邪恶 NGU 当前等级的单级成本 */
+function evilNguCostOf(id){
+  var def = evilNguDef(id);
+  if (!def) return 1;
+  return evilNguCost(def, evilNguLv(id));
+}
+
+/** 某条邪恶 NGU 的当前加成（百分点） */
+function evilNguPctOf(id){
+  var def = evilNguDef(id);
+  if (!def) return 0;
+  var pct = evilNguBonusOfDef(def, evilNguLv(id));
+  return isFinite(pct) ? pct : 0;
+}
+
+/**
+ * 邪恶 NGU 总出口（倍数口径的百分点；5.0 表示 +5%）。
+ * 未解锁 / 无等级时 11 个字段全部为 0。
+ * expPct 里已并入邪恶挑战「邪恶极速 20 分钟」的全局 EXP +25%/次（别人只读这一个出口）。
+ */
+function evilNguEffects(){
+  var out = {
+    atkPct:0, trainPct:0, advPct:0, luckPct:0, qpPct:0, resonatePct:0,   /* 灵力 6 项 */
+    bloodPct:0, cardPct:0, beardPct:0, wishPct:0, expPct:0              /* 魔力 5 项 */
+  };
+  if (!evilNguOwned()) return out;
+  out.atkPct      = evilNguPctOf('e_atk');
+  out.trainPct    = evilNguPctOf('e_train');
+  out.advPct      = evilNguPctOf('e_adv');
+  out.luckPct     = evilNguPctOf('e_luck');
+  out.qpPct       = evilNguPctOf('e_qp');
+  out.resonatePct = evilNguPctOf('e_resonate');
+  out.bloodPct    = evilNguPctOf('em_blood');
+  out.cardPct     = evilNguPctOf('em_card');
+  out.beardPct    = evilNguPctOf('em_beard');
+  out.wishPct     = evilNguPctOf('em_wish');
+  out.expPct      = evilNguPctOf('em_exp');
+  /* 邪恶挑战：全局 EXP +25% / 次（与 em_exp 相加后从同一个 expPct 出口给出去） */
+  if (typeof evilChallengeStats === 'function') out.expPct += evilChallengeStats().expPct;
+  return out;
+}
+
+/* ---------- 邪恶 NGU 进度速度 ---------- */
+
+/**
+ * 邪恶 NGU 速度百分比 = 普通挑战累计的「全 NGU 速度」（琪露诺智商挑战 +15%/次）
+ *                        + 邪恶挑战「邪恶无装挑战」累计（+25%/次）
+ *                        + 装备 / 套装的 evilNguPct 词条（含 evil_misc1 毕业 +100 = ×2.0）。
+ */
+function evilNguSpeedPct(){
+  var base = 0;
+  if (typeof challengeBonus === 'function'){
+    var cb = challengeBonus();
+    if (cb && typeof cb.nguSpeedPct === 'number' && isFinite(cb.nguSpeedPct)) base = cb.nguSpeedPct;
+  }
+  /* evil_misc1 毕业 +100（= ×2.0）与 4 件装备的 evilNguPct 词条（无装挑战时 equipBonus 已归零） */
+  if (typeof equipBonus === 'function'){
+    var eqE = equipBonus();
+    if (eqE && typeof eqE.evilNguPct === 'number' && isFinite(eqE.evilNguPct) && eqE.evilNguPct > 0) base += eqE.evilNguPct;
+  }
+  var stats = (typeof evilChallengeStats === 'function') ? evilChallengeStats() : null;
+  var add = (stats && typeof stats.nguSpeedPct === 'number' && isFinite(stats.nguSpeedPct)) ? stats.nguSpeedPct : 0;
+  return base + add;
+}
+
+function evilNguSpeedMul(){
+  var m = 1 + evilNguSpeedPct() / 100;
+  return (isFinite(m) && m > 0) ? m : 1;
+}
+
+/**
+ * 邪恶 NGU 每秒单点产出：对应资源效率 × (1 + 邪恶 NGU 速度% / 100)。
+ * 灵力 6 项用 energyPowerEff，魔力 5 项用 magicPowerEff。
+ */
+function evilNguSecRate(isMagic){
+  var base = 1;
+  if (isMagic){
+    if (typeof magicPowerEff === 'function') base = magicPowerEff();
+  } else {
+    if (typeof energyPowerEff === 'function') base = energyPowerEff();
+  }
+  if (!isFinite(base) || base < 0) base = 0;
+  var rate = base * evilNguSpeedMul();
+  return (isFinite(rate) && rate > 0.0001) ? rate : 0.0001;
+}
+
+/**
+ * 每帧 / 离线步长推进邪恶 NGU（调用点：本文件 stepCards(dt) 入口处，每帧一次）。
+ * 只在邪恶难度且已解锁时推进；等级永久保留（lv），进度写 prog，分配写 alloc。
+ */
+function stepEvilNgu(dt){
+  if (!(dt > 0) || !isFinite(dt)) return;
+  if (!evilNguUnlocked()) return;
+  var n = evilNguEnsure();
+  var rateE = evilNguSecRate(false);
+  var rateM = evilNguSecRate(true);
+
+  var groups = [
+    { defs: EVIL_NGU_DEFS, rate: rateE },
+    { defs: EVIL_NGU_MAGIC_DEFS, rate: rateM }
+  ];
+  for (var g = 0; g < groups.length; g++){
+    var defs = groups[g].defs;
+    var rate = groups[g].rate;
+    for (var i = 0; i < defs.length; i++){
+      var def = defs[i];
+      var id = def.id;
+      var alloc = Math.max(0, numOr(n.alloc[id], 0));
+      if (!(alloc > 0)) continue;
+      var lv = intOf(n.lv[id]);
+      if (lv >= FIELD_MAX) continue;
+      var prog = numOr(n.prog[id], 0);
+      if (!(prog >= 0) || !isFinite(prog)) prog = 0;
+      /* advanceCapped 需要 { alloc, level, progress } 形状；结算后写回三张表 */
+      var t = { alloc: alloc, level: lv, progress: prog };
+      advanceCapped(t, rate, dt, (function(d){ return function(){ return evilNguCost(d, t.level); }; })(def));
+      n.lv[id] = t.level;
+      n.prog[id] = t.progress;
+    }
+  }
+}
+
+/* ---------- 邪恶 NGU 分配 / 回收 ---------- */
+
+function evilNguAmountFor(id, dir){
+  var isMagic = evilNguIsMagicId(id);
+  var cur = evilNguAllocAmt(id);
+  var pool = dir > 0 ? Math.floor(Math.max(0, numOr(isMagic ? gameState.magic.idle : gameState.energy.idle, 0))) : cur;
+
+  if (typeof allocPreset !== 'undefined'){
+    if (allocPreset === 'input') return Math.max(1, Math.floor(inputAmount));
+    if (allocPreset === 'max') return Math.max(1, pool);
+    if (allocPreset === 'half') return Math.max(1, Math.floor(pool / 2));
+    if (allocPreset === 'quarter') return Math.max(1, Math.floor(pool / 4));
+    if (allocPreset === 'spareHalf'){
+      var need = tickNeed(evilNguCostOf(id), evilNguSecRate(isMagic)) - cur;
+      return Math.max(1, Math.ceil(need / 2));
+    }
+  }
+  return 1;
+}
+
+/**
+ * 分配 / 回收邪恶 NGU（dir > 0 投入，dir < 0 回收）。
+ * 与普通 NGU 同口径：只动 alloc，闲置由 refreshIdle()/refreshMagicIdle() 重算；
+ * 仅 isEvil() 时允许分配，否则 toast「邪恶 NGU 只能在邪恶难度下投入」。
+ */
+function evilNguAlloc(id, dir){
+  if (typeof isEvil !== 'function' || !isEvil()){
+    toast('邪恶 NGU 只能在邪恶难度下投入');
+    return;
+  }
+  if (!evilNguUnlocked()){
+    toast('击败邪恶第 ' + EVIL_NGU_UNLOCK_STAGE + ' 关后解锁邪恶 NGU');
+    return;
+  }
+  var def = evilNguDef(id);
+  if (!def) return;
+  var isMagic = evilNguIsMagicId(id);
+  var res = isMagic ? gameState.magic : gameState.energy;
+  if (!res) return;
+  var n = evilNguEnsure();
+  var cur = Math.max(0, numOr(n.alloc[id], 0));
+
+  if (dir > 0){
+    var idle = Math.floor(Math.max(0, numOr(res.idle, 0)));
+    if (idle < 1){ toast(isMagic ? '没有闲置魔力' : '没有闲置灵力可分配'); return; }
+    /* 与普通 NGU 一致：+ 只受输入数量与闲置限制，允许超额预投；只有「上限」做精准截断 */
+    var add = Math.min(evilNguAmountFor(id, 1), idle);
+    if (add < 1) add = Math.min(1, idle);
+    if (!(add > 0)) return;
+    n.alloc[id] = cur + add;
+  } else {
+    if (cur < 1) return;
+    var sub = Math.min(evilNguAmountFor(id, -1), cur);
+    n.alloc[id] = Math.max(0, cur - sub);
+  }
+  if (isMagic){ if (typeof refreshMagicIdle === 'function') refreshMagicIdle(); }
+  else { if (typeof refreshIdle === 'function') refreshIdle(); }
+}
+
+/** 「上限」按钮：把该条分配精准调到单 tick 满速所需（多退少补），与普通 NGU 的 nguCap 同口径 */
+function evilNguAllocCap(id){
+  if (typeof isEvil !== 'function' || !isEvil()){
+    toast('邪恶 NGU 只能在邪恶难度下投入');
+    return;
+  }
+  if (!evilNguUnlocked()){
+    toast('击败邪恶第 ' + EVIL_NGU_UNLOCK_STAGE + ' 关后解锁邪恶 NGU');
+    return;
+  }
+  var def = evilNguDef(id);
+  if (!def) return;
+  var isMagic = evilNguIsMagicId(id);
+  var res = isMagic ? gameState.magic : gameState.energy;
+  if (!res) return;
+  var n = evilNguEnsure();
+  var cur = Math.max(0, numOr(n.alloc[id], 0));
+  var need = tickNeed(evilNguCostOf(id), evilNguSecRate(isMagic));
+  var refresh = isMagic ? refreshMagicIdle : refreshIdle;
+
+  if (cur > need){
+    var back = cur - need;
+    n.alloc[id] = need;
+    if (typeof refresh === 'function') refresh();
+    toast('「' + def.name + '」已裁剪多余分配，回收 ' + fmt(back) + ' 点');
+    return;
+  }
+  if (cur === need){
+    toast('「' + def.name + '」已精准达到单 tick 满速');
+    return;
+  }
+  var diff = need - cur;
+  var idle = Math.floor(Math.max(0, numOr(res.idle, 0)));
+  if (idle < 1){
+    toast('闲置资源不足，无法补足 ' + fmt(diff) + ' 点');
+    return;
+  }
+  var give = Math.min(diff, idle);
+  n.alloc[id] = cur + give;
+  if (typeof refresh === 'function') refresh();
+  toast(n.alloc[id] >= need
+    ? ('「' + def.name + '」已精准达到单 tick 满速')
+    : ('「' + def.name + '」补入 ' + fmt(give) + ' 点（闲置不足）'));
+}
+
+/* ---------- 邪恶 NGU 效果接入点 ---------- */
+/*
+ * em_blood：红雾仪式产出 ×(1 + bloodPct/100)。
+ * bloodYieldRaw() 定义在 js/formulas.js（本文件后加载），bloodYieldMul() / bloodRate() / stepBlood()
+ * 以及 info_shop 的仪式浮窗、西行妖绯红之果、冒险红雾奖励都走它；这里在原函数出口包一层，
+ * 无等级时直接返回原值（普通难度逐位不变）。
+ */
+var __evilOrigBloodYieldRaw = (typeof bloodYieldRaw === 'function') ? bloodYieldRaw : null;
+if (__evilOrigBloodYieldRaw){
+  bloodYieldRaw = function(){
+    var base = __evilOrigBloodYieldRaw();
+    var pct = evilNguEffects().bloodPct;
+    if (!(pct > 0)) return base;
+    var m = base * (1 + pct / 100);
+    return (isFinite(m) && m > 0) ? m : base;
+  };
+}
+/*
+ * 其余接入点（均直接改在上面已有函数里）：
+ *   em_card  → cardGenSpeedMul()（另含邪恶挑战 cardSpeedPct）与 cardDustPerMin()（另含 evilMul('dust')）
+ *   em_beard → tsukuSpeedMult()（→ tsukuSpeedOf / 付丧生长）与 macGrowCur()（小神灵成长）
+ *   em_wish  → wishSpeedMul() 与 hackSpeedMul()
+ *   e_atk / e_train / e_adv / e_luck / e_qp / em_exp → 只从 evilNguEffects() 出口给 js/formulas.js 读取
+ */
+
+/* =========================================================
+   邪恶专属挑战（2 项）：状态出口 + 复用普通挑战框架
+   ========================================================= */
+
+function evilChallengeDef(id){
+  for (var i = 0; i < EVIL_CHALLENGES.length; i++){
+    if (EVIL_CHALLENGES[i].id === id) return EVIL_CHALLENGES[i];
+  }
+  return null;
+}
+
+/** 邪恶挑战解锁：当前为邪恶难度，且邪恶最高关 >= 10 */
+function evilChallengeUnlocked(){
+  if (typeof isEvil !== 'function' || !isEvil()) return false;
+  var ev = gameState.evil;
+  if (!ev) return false;
+  return intOf(ev.bestStage) >= EVIL_CHAL_UNLOCK_STAGE;
+}
+
+/**
+ * 邪恶挑战永久奖励出口（按已完成次数，0..3；不看当前难度，永久生效）：
+ *   evilNoGear 每次：邪恶 NGU 速度 +25%、主线与冒险全攻防 +50%
+ *   evilSpeed  每次：四季卡牌产速 +20%、全局 EXP +25%
+ */
+function evilChallengeStats(){
+  var g = challengeRuns('evilNoGear');
+  var s = challengeRuns('evilSpeed');
+  return {
+    nguSpeedPct: g * 25,
+    allStatsPct: g * 50,
+    cardSpeedPct: s * 20,
+    expPct: s * 25
+  };
+}
+
+/* =========================================================
+   邪恶 NGU / 邪恶挑战 界面（全部 JS 动态创建，不改 index.html）
+   ========================================================= */
+var EVIL_NGU_REFS = { built: false, clickBound: false, rows: {} };
+var evilNguSubTab = 'normal';   /* 'normal' | 'evil' */
+var EVIL_CHAL_REFS = { cards: {}, clickBound: false };
+
+function evilNguEffectText(def, lv){
+  if (!def) return '';
+  var pct = evilNguBonusOfDef(def, lv);
+  if (!isFinite(pct)) pct = 0;
+  return '+' + (Math.round(pct * 10) / 10).toFixed(1) + '% ' + (def.label || '');
+}
+
+function evilNguHelpHtml(){
+  var h = '';
+  h += '<b style="color:#0A6B2E">邪恶 NGU · 该怎么做？</b><br>';
+  h += '① <b>解锁与投入</b>：在邪恶难度击败第 ' + EVIL_NGU_UNLOCK_STAGE + ' 关解锁。只有<u>邪恶难度</u>下才能继续投入——' +
+       '闲置灵力喂前 6 条（邪恶灵力 NGU），闲置魔力喂后 5 条（邪恶魔力 NGU）；普通难度下点分配只会提示「邪恶 NGU 只能在邪恶难度下投入」。<br>';
+  h += '② <b>永久且双向生效</b>：等级与倍率一旦拿到就永久保留——回到普通难度照样全额加成，' +
+       '与普通 NGU 分属两套独立系统、各自升级（红雾 / 卡速 / 付丧与小神灵 / 奇迹与微调 / EXP 走独立乘区与原数值相乘；' +
+       '主线攻防 / 修行 / 冒险 / 掉率的百分点直接并入 NGU 百分比出口与普通 NGU 相加）。' +
+       '切换难度或重生会清空进度与已分配资源，但等级不清。<br>';
+  h += '③ <b>收益软上限（10 级以后不再是线性）</b>：设等级 L、每级百分点 r——<br>' +
+       '&nbsp;&nbsp;· L ≤ 100：pct = L × r<br>' +
+       '&nbsp;&nbsp;· 100 &lt; L ≤ 1000：pct = 100r + 2.2r × (L − 100)<sup>0.65</sup><br>' +
+       '&nbsp;&nbsp;· L &gt; 1000：pct = at1000 + 1.5r × (L − 1000)<sup>0.40</sup>，其中 at1000 = 100r + 2.2r × 900<sup>0.65</sup><br>' +
+       '&nbsp;&nbsp;· 单级成本 = floor(baseCost × (L + 1))，等级越高每级越贵。<br>';
+  h += '④ <b>进度速度</b>：每条每秒进度 = 对应资源效率 × (1 + 邪恶 NGU 速度% ÷ 100)。' +
+       '邪恶 NGU 速度 = 普通「琪露诺智商挑战」每次 +15% + 邪恶「邪恶无装挑战」每次 +25% + 装备 / 套装的邪恶 NGU 速度词条（含 evil_misc1 毕业 +100%）。<br>';
+  h += '⑤ <b>11 项各管什么</b>：<br>';
+  var i;
+  for (i = 0; i < EVIL_NGU_DEFS.length; i++){
+    var d = EVIL_NGU_DEFS[i];
+    h += '&nbsp;&nbsp;· <b>' + d.name + '</b>（' + d.id + '，基础成本 ' + fmt(d.baseCost) + '，r=' + d.r + '）：' + d.effect + '<br>';
+  }
+  for (i = 0; i < EVIL_NGU_MAGIC_DEFS.length; i++){
+    var m = EVIL_NGU_MAGIC_DEFS[i];
+    h += '&nbsp;&nbsp;· <b>' + m.name + '</b>（' + m.id + '，基础成本 ' + fmt(m.baseCost) + '，r=' + m.r + '）：' + m.effect + '<br>';
+  }
+  return h;
+}
+
+/**
+ * 首次构建邪恶 NGU 界面：
+ *   1) 在 #view-ngu 的 .ngu-tabs 之前 insertBefore 一条子标签栏（id="evil-ngu-tabs"，判重只插一次）；
+ *   2) 在 #ngu-magic-list 之后插入 #evil-ngu-panel（说明 + 折叠帮助 + 锁定横幅 + 11 行列表）；
+ *   3) 11 行只建一次，之后 updateEvilNguView() 每帧只改文字 / 进度 / disabled。
+ */
+function buildEvilNguUI(){
+  var view = E('view-ngu');
+  if (!view) return;
+
+  if (!E('evil-ngu-tabs')){
+    var bar = document.createElement('div');
+    bar.id = 'evil-ngu-tabs';
+    bar.className = 'ngu-tabs';
+    var bNormal = document.createElement('button');
+    bNormal.type = 'button';
+    bNormal.className = 'btn on';
+    bNormal.setAttribute('data-evil-ngu-tab', 'normal');
+    bNormal.textContent = '普通 NGU';
+    var bEvil = document.createElement('button');
+    bEvil.type = 'button';
+    bEvil.className = 'btn';
+    bEvil.setAttribute('data-evil-ngu-tab', 'evil');
+    bEvil.textContent = '邪恶 NGU';
+    bEvil.title = '邪恶难度专属：邪恶第 ' + EVIL_NGU_UNLOCK_STAGE + ' 关解锁';
+    bar.appendChild(bNormal);
+    bar.appendChild(bEvil);
+    var anchor = view.querySelector('.ngu-tabs');
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(bar, anchor);
+    else view.insertBefore(bar, view.firstChild);
+    bar.addEventListener('click', function(ev){
+      var btn = ev.target.closest('button[data-evil-ngu-tab]');
+      if (!btn) return;
+      evilNguSubTab = (btn.getAttribute('data-evil-ngu-tab') === 'evil') ? 'evil' : 'normal';
+      if (typeof updateUI === 'function') updateUI();
+    });
+  }
+
+  if (!E('evil-ngu-panel')){
+    var panel = document.createElement('div');
+    panel.id = 'evil-ngu-panel';
+    panel.hidden = true;
+    panel.innerHTML =
+      '<div class="evil-ngu-note" id="evil-ngu-status"></div>' +
+      '<div class="row-actions" style="margin:6px 0">' +
+        '<button class="btn btn-mini" id="evil-ngu-help-btn" type="button" style="color:#0A6B2E;font-weight:700;border-color:#2E8B45">[该怎么做?]</button>' +
+      '</div>' +
+      '<div class="evil-ngu-note" id="evil-ngu-help" hidden style="padding:8px;background:#EEF6EC;border:2px solid #2E8B45;margin-bottom:8px"></div>' +
+      '<p class="panel-sub" id="evil-ngu-hint"></p>' +
+      '<div class="evil-ngu-lock" id="evil-ngu-lock" hidden>击败邪恶第 ' + EVIL_NGU_UNLOCK_STAGE + ' 关解锁</div>' +
+      '<div id="evil-ngu-list"></div>';
+    var host = E('ngu-magic-list') || E('ngu-list');
+    if (host && host.parentNode) host.parentNode.insertBefore(panel, host.nextSibling);
+    else view.appendChild(panel);
+
+    var helpBox = E('evil-ngu-help');
+    if (helpBox) helpBox.innerHTML = evilNguHelpHtml();
+    var helpBtn = E('evil-ngu-help-btn');
+    if (helpBtn && helpBox){
+      helpBtn.setAttribute('aria-expanded', 'false');
+      helpBtn.addEventListener('click', function(){
+        helpBox.hidden = !helpBox.hidden;
+        helpBtn.setAttribute('aria-expanded', helpBox.hidden ? 'false' : 'true');
+      });
+    }
+  }
+
+  var listHost = E('evil-ngu-list');
+  if (listHost && !EVIL_NGU_REFS.built){
+    listHost.innerHTML = '';
+    EVIL_NGU_REFS.rows = {};
+    var buildOne = function(defs, isMagic){
+      var resName = isMagic ? '魔力' : '灵力';
+      for (var i = 0; i < defs.length; i++){
+        var def = defs[i];
+        var node = document.createElement('div');
+        node.className = 'trow ' + (isMagic ? 'nguMagic' : 'ngu');
+        node.setAttribute('data-id', def.id);
+        node.setAttribute('data-evil-ngu-mode', isMagic ? 'magic' : 'energy');
+        node.title = def.effect;
+        node.innerHTML =
+          '<div class="pbar">' +
+            '<i data-f="fill"></i>' +
+            '<span class="plabel"><span data-f="label"></span></span>' +
+          '</div>' +
+          '<div class="tcell"><b data-f="lv">Lv.0</b><i class="soft-tag" data-f="tag" hidden></i><br><span class="tiny" data-f="effect">+0%</span></div>' +
+          '<div class="tcell"><b data-f="alloc">0</b><br><span class="tiny">已分配</span></div>' +
+          '<button class="btn btn-sq" type="button" data-eact="add" title="分配' + resName + '">+</button>' +
+          '<button class="btn btn-sq" type="button" data-eact="sub" title="回收' + resName + '">−</button>' +
+          '<button class="btn btn-cap" type="button" data-eact="cap" title="补足到每 0.1 秒 1 次">上限</button>';
+        listHost.appendChild(node);
+        var refs = {
+          node: node,
+          fill: node.querySelector('[data-f="fill"]'),
+          label: node.querySelector('[data-f="label"]'),
+          lv: node.querySelector('[data-f="lv"]'),
+          tag: node.querySelector('[data-f="tag"]'),
+          effect: node.querySelector('[data-f="effect"]'),
+          alloc: node.querySelector('[data-f="alloc"]'),
+          add: node.querySelector('button[data-eact="add"]'),
+          sub: node.querySelector('button[data-eact="sub"]'),
+          cap: node.querySelector('button[data-eact="cap"]')
+        };
+        if (refs.label) refs.label.textContent = def.name + '　' + def.short + '　0.0%';
+        if (refs.effect) refs.effect.textContent = evilNguEffectText(def, 0);
+        EVIL_NGU_REFS.rows[def.id] = refs;
+      }
+    };
+    buildOne(EVIL_NGU_DEFS, false);
+    buildOne(EVIL_NGU_MAGIC_DEFS, true);
+
+    if (!EVIL_NGU_REFS.clickBound){
+      EVIL_NGU_REFS.clickBound = true;
+      listHost.addEventListener('click', function(ev){
+        var btn = ev.target.closest('button[data-eact]');
+        if (!btn) return;
+        var row = btn.closest('.trow');
+        if (!row) return;
+        var id = row.getAttribute('data-id');
+        var act = btn.getAttribute('data-eact');
+        if (act === 'add') evilNguAlloc(id, 1);
+        else if (act === 'sub') evilNguAlloc(id, -1);
+        else if (act === 'cap') evilNguAllocCap(id);
+        if (typeof updateUI === 'function') updateUI();
+      });
+    }
+    EVIL_NGU_REFS.built = true;
+  }
+}
+
+/** 每帧刷新邪恶 NGU 面板（仅当处于「邪恶 NGU」子标签时）：只改文字 / 进度 / disabled */
+function updateEvilNguView(){
+  var view = E('view-ngu');
+  if (!view) return;
+  if (!E('evil-ngu-tabs') || !E('evil-ngu-panel')) buildEvilNguUI();
+
+  var evilTab = (evilNguSubTab === 'evil');
+
+  var subBtns = view.querySelectorAll('#evil-ngu-tabs button[data-evil-ngu-tab]');
+  for (var b = 0; b < subBtns.length; b++){
+    var on = (subBtns[b].getAttribute('data-evil-ngu-tab') === evilNguSubTab);
+    if (subBtns[b].classList.contains('on') !== on) subBtns[b].classList.toggle('on', on);
+  }
+
+  /* 邪恶子标签下隐藏普通 NGU 的页签 / 工具条 / 两个列表；普通子标签下恢复由 nguTab 决定 */
+  var normalBar = view.querySelector('.ngu-tabs:not(#evil-ngu-tabs)');
+  if (normalBar) normalBar.hidden = evilTab;
+  var tools = view.querySelector('.ngu-tools');
+  if (tools) tools.hidden = evilTab;
+  var eList = E('ngu-list');
+  var mList = E('ngu-magic-list');
+  if (eList) eList.hidden = evilTab || (nguTab !== 'energy');
+  if (mList) mList.hidden = evilTab || (nguTab !== 'magic');
+  var panel = E('evil-ngu-panel');
+  if (panel) panel.hidden = !evilTab;
+  if (!evilTab) return;
+
+  var evilNow = (typeof isEvil === 'function') && isEvil();
+  var owned = evilNguOwned();
+  var ev = gameState.evil || null;
+  var best = ev ? intOf(ev.bestStage) : 0;
+  var spdPct = evilNguSpeedPct();
+
+  setText(E('ngu-speed'), '+' + fmtRate(spdPct) + '%');
+
+  var status = E('evil-ngu-status');
+  if (status){
+    var st;
+    if (!owned && !evilNow) st = '邪恶 NGU 只能在邪恶难度下投入：在邪恶难度击败第 ' + EVIL_NGU_UNLOCK_STAGE + ' 关后解锁（当前为普通难度）。';
+    else if (!owned) st = '尚未解锁：击败邪恶第 ' + EVIL_NGU_UNLOCK_STAGE + ' 关解锁（当前邪恶最高：第 ' + best + ' 关）。';
+    else if (!evilNow) st = '已解锁并永久生效：当前为普通难度，不能继续投入；已获得的等级与倍率仍然全额生效。';
+    else st = '邪恶难度生效中：闲置灵力投入前 6 项、闲置魔力投入后 5 项；邪恶 NGU 速度 +' + fmtRate(spdPct) + '%。';
+    setText(status, st);
+  }
+  var hint = E('evil-ngu-hint');
+  if (hint){
+    setText(hint, owned
+      ? ('当前邪恶最高关：第 ' + best + ' 关 · 邪恶 NGU 速度 +' + fmtRate(spdPct) + '%' + (evilNow ? '' : ' · 普通难度下仅显示，不可投入'))
+      : '');
+  }
+  var lock = E('evil-ngu-lock');
+  if (lock){
+    lock.hidden = owned;
+    if (!owned){
+      setText(lock, evilNow
+        ? ('击败邪恶第 ' + EVIL_NGU_UNLOCK_STAGE + ' 关解锁（当前邪恶最高：第 ' + best + ' 关）')
+        : ('击败邪恶第 ' + EVIL_NGU_UNLOCK_STAGE + ' 关解锁'));
+    }
+  }
+  var list = E('evil-ngu-list');
+  if (list) list.hidden = !owned;
+  if (!owned) return;
+
+  updateEvilNguList(evilNow);
+}
+
+function updateEvilNguList(evilNow){
+  var n = evilNguStateRO();
+  var groups = [
+    { defs: EVIL_NGU_DEFS, isMagic: false },
+    { defs: EVIL_NGU_MAGIC_DEFS, isMagic: true }
+  ];
+  for (var g = 0; g < groups.length; g++){
+    var defs = groups[g].defs;
+    var isMagic = groups[g].isMagic;
+    var res = isMagic ? gameState.magic : gameState.energy;
+    var idle = res ? Math.floor(Math.max(0, numOr(res.idle, 0))) : 0;
+    var baseRate = evilNguSecRate(isMagic);
+
+    for (var i = 0; i < defs.length; i++){
+      var def = defs[i];
+      var refs = EVIL_NGU_REFS.rows[def.id];
+      if (!refs) continue;
+
+      var lv = n && n.lv ? intOf(n.lv[def.id]) : 0;
+      var alloc = n && n.alloc ? Math.max(0, numOr(n.alloc[def.id], 0)) : 0;
+      var prog = n && n.prog ? Math.max(0, numOr(n.prog[def.id], 0)) : 0;
+      var cost = evilNguCost(def, lv);
+      var pct = cost > 0 ? Math.min(100, (prog / cost) * 100) : 0;
+
+      /* 与普通 NGU 行同一套三态显示：≥4 级/秒锁满条；到达分配硬上限写「单 tick 满速 · 10 级/秒」 */
+      var rate = baseRate * alloc;
+      var cap = allocCapFor(cost, baseRate);
+      var atCap = cap > 0 && alloc >= cap;
+      var state = speedStateOf(cost, baseRate, alloc);
+      var full = state !== 'pct';
+      if (full) pct = 100;
+
+      var stateTxt = atCap ? capSpeedLabel('级/秒')
+                    : state === 'fast' ? ('高速 · ' + fmtSpeedPerSec(cost > 0 ? Math.min(rate, cost / TICK_SEC) / cost : 0) + ' 级/秒')
+                    : pct.toFixed(1) + '%';
+
+      setText(refs.label, def.name + '　' + def.short + '　' + stateTxt);
+      refs.node.classList.toggle('fullspeed', full);
+      setText(refs.lv, 'Lv.' + lv);
+      setText(refs.effect, evilNguEffectText(def, lv));
+
+      var tier = nguSoftTier(lv);
+      if (refs.tag){
+        refs.tag.hidden = (tier === 0);
+        if (tier > 0){
+          setText(refs.tag, tier === 2 ? '二阶软上限' : '一阶软上限');
+          refs.tag.className = 'soft-tag' + (tier === 2 ? ' tier2' : '');
+        }
+      }
+      setText(refs.alloc, String(alloc));
+      setBar(refs.fill, pct, full);
+
+      /* 非邪恶难度下按钮保持可点：点击由 evilNguAlloc 提示「邪恶 NGU 只能在邪恶难度下投入」 */
+      refs.add.disabled = evilNow && idle < 1;
+      refs.sub.disabled = evilNow && alloc < 1;
+      refs.cap.disabled = evilNow && idle < 1;
+      refs.add.title = !evilNow ? '邪恶 NGU 只能在邪恶难度下投入' : (atCap ? '已满速，仍可预投（升级后自动用上）' : '分配' + (isMagic ? '魔力' : '灵力'));
+      refs.sub.title = !evilNow ? '邪恶 NGU 只能在邪恶难度下投入' : '回收' + (isMagic ? '魔力' : '灵力');
+      refs.cap.title = !evilNow ? '邪恶 NGU 只能在邪恶难度下投入' : '补足到每 0.1 秒 1 次';
+    }
+  }
+}
+
+/* ---------- 邪恶挑战卡片（挂在 #ch-list 后面，作为兄弟节点避免被 buildChallengeUI 重刷清掉） ---------- */
+
+function buildEvilChallengeUI(){
+  if (E('evil-chal-group')) return;
+  var host = E('ch-list');
+  if (!host || !host.parentNode) return;
+
+  var group = document.createElement('div');
+  group.id = 'evil-chal-group';
+  group.className = 'evil-chal-group';
+
+  var title = document.createElement('div');
+  title.className = 'block-title';
+  title.style.marginTop = '12px';
+  title.innerHTML = '<span>邪恶挑战</span><span class="block-sum">邪恶第 ' + EVIL_CHAL_UNLOCK_STAGE + ' 关解锁 · 仅邪恶难度</span>';
+  group.appendChild(title);
+
+  var note = document.createElement('div');
+  note.className = 'evil-ngu-note';
+  note.id = 'evil-chal-note';
+  group.appendChild(note);
+
+  var list = document.createElement('div');
+  list.className = 'ch-list';
+  list.style.marginTop = '6px';
+  group.appendChild(list);
+
+  EVIL_CHAL_REFS.cards = {};
+  for (var i = 0; i < EVIL_CHALLENGES.length; i++){
+    var d = EVIL_CHALLENGES[i];
+    var card = document.createElement('div');
+    card.className = 'ch-row chal-card';
+    card.setAttribute('data-ech', d.id);
+    card.innerHTML =
+      '<div class="ch-head">' +
+        '<b class="ch-name"></b>' +
+        '<span class="ch-progress" data-f="pips"></span>' +
+      '</div>' +
+      '<div class="ch-line" data-f="runs"></div>' +
+      '<div class="ch-line" data-f="limit"></div>' +
+      '<div class="ch-line" data-f="target"></div>' +
+      '<div class="ch-line ch-reward" data-f="reward"></div>' +
+      '<div class="ch-flavor" data-f="flavor"></div>' +
+      '<div class="evil-ngu-note" data-f="reason" style="color:#6A2A2A"></div>' +
+      '<div class="row-actions">' +
+        '<button class="btn btn-mini" type="button" data-ech-start="' + d.id + '"></button>' +
+      '</div>';
+    card.querySelector('.ch-name').textContent = d.name;
+    card.querySelector('[data-f="limit"]').textContent = '限制：' + d.limit;
+    card.querySelector('[data-f="reward"]').textContent = '奖励：' + d.reward;
+    card.querySelector('[data-f="flavor"]').textContent = '「' + d.flavor + '」';
+    var host2 = card.querySelector('[data-f="pips"]');
+    for (var s = 0; s < d.runMax; s++){
+      var pip = document.createElement('i');
+      pip.className = 'ch-pip';
+      host2.appendChild(pip);
+    }
+    list.appendChild(card);
+    EVIL_CHAL_REFS.cards[d.id] = {
+      node: card,
+      pips: host2.querySelectorAll('.ch-pip'),
+      runs: card.querySelector('[data-f="runs"]'),
+      target: card.querySelector('[data-f="target"]'),
+      reason: card.querySelector('[data-f="reason"]'),
+      btn: card.querySelector('[data-ech-start]')
+    };
+  }
+
+  host.parentNode.insertBefore(group, host.nextSibling);
+
+  if (!EVIL_CHAL_REFS.clickBound){
+    EVIL_CHAL_REFS.clickBound = true;
+    group.addEventListener('click', function(ev){
+      var btn = ev.target.closest('button[data-ech-start]');
+      if (!btn) return;
+      startChallenge(btn.getAttribute('data-ech-start'));
+    });
+  }
+}
+
+/** 每帧刷新邪恶挑战分组（由 updateChallengeUI 顶部调用）：只改文字 / class / disabled */
+function updateEvilChallengeUI(){
+  if (!E('evil-chal-group')) buildEvilChallengeUI();
+  var group = E('evil-chal-group');
+  if (!group) return;
+  group.hidden = false;
+
+  var evilNow = (typeof isEvil === 'function') && isEvil();
+  var unlocked = evilChallengeUnlocked();
+  var act = challengeActiveChallenge();
+  var ev = gameState.evil || null;
+  var best = ev ? intOf(ev.bestStage) : 0;
+
+  var note = E('evil-chal-note');
+  if (note){
+    if (!evilNow) setText(note, '邪恶挑战只在邪恶难度下开放；当前为普通难度，切到邪恶难度并击败第 ' + EVIL_CHAL_UNLOCK_STAGE + ' 关后可发起。');
+    else if (!unlocked) setText(note, '击败邪恶第 ' + EVIL_CHAL_UNLOCK_STAGE + ' 关解锁邪恶挑战（当前邪恶最高：第 ' + best + ' 关）。目标关为邪恶关卡（共 25 关）；挑战内可反复轮內重生，结束后恢复开战前的永久 Number。');
+    else setText(note, '邪恶挑战的目标关是邪恶难度关卡（共 25 关）。挑战会临时把 Number 压回 ×1.00 并重置本轮进度；结束（完成 / 失败 / 放弃）后恢复开战前的永久 Number，挑战里滚出来的不带出。');
+  }
+
+  for (var i = 0; i < EVIL_CHALLENGES.length; i++){
+    var d = EVIL_CHALLENGES[i];
+    var ref = EVIL_CHAL_REFS.cards[d.id];
+    if (!ref) continue;
+    var runs = challengeRuns(d.id);
+    var target = d.targets[Math.min(runs, d.targets.length - 1)];
+    var done = runs >= d.runMax;
+    var busy = !!(act && act.id === d.id);
+
+    for (var s = 0; s < ref.pips.length; s++){
+      var pipCls = 'ch-pip' + (s < runs ? ' on' : '');
+      if (ref.pips[s].className !== pipCls) ref.pips[s].className = pipCls;
+    }
+    setText(ref.runs, '完成次数：' + runs + ' / ' + d.runMax);
+    setText(ref.target, '目标：邪恶第 ' + target + ' 关' + (d.timeLimit ? ('（限时 ' + Math.round(d.timeLimit / 60) + ' 分钟）') : ''));
+    var rowCls = 'ch-row chal-card' + (done ? ' done' : '');
+    if (ref.node.className !== rowCls) ref.node.className = rowCls;
+
+    var reason = '';
+    if (!evilNow) reason = '仅在邪恶难度下可开启（当前为普通难度）';
+    else if (!unlocked) reason = '击败邪恶第 ' + EVIL_CHAL_UNLOCK_STAGE + ' 关解锁（当前邪恶最高：第 ' + best + ' 关）';
+    else if (act && !busy) reason = '已有挑战进行中，请先完成或放弃当前挑战';
+    else if (done) reason = '已完成全部 ' + d.runMax + ' 次';
+    setText(ref.reason, reason);
+
+    if (ref.btn){
+      if (act){
+        ref.btn.disabled = true;
+        ref.btn.textContent = busy ? '挑战进行中…' : '请先结束当前挑战';
+      } else if (!evilNow){
+        ref.btn.disabled = true;
+        ref.btn.textContent = '仅在邪恶难度可开启';
+      } else if (!unlocked){
+        ref.btn.disabled = true;
+        ref.btn.textContent = '击败邪恶第 ' + EVIL_CHAL_UNLOCK_STAGE + ' 关解锁';
+      } else if (done){
+        ref.btn.disabled = true;
+        ref.btn.textContent = '已完成 ' + d.runMax + ' 次';
+      } else {
+        ref.btn.disabled = false;
+        ref.btn.textContent = runs > 0 ? ('继续挑战（第 ' + (runs + 1) + ' 次）') : '发起挑战';
+      }
+    }
   }
 }

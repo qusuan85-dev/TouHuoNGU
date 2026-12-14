@@ -22,7 +22,9 @@
     { tier:9, base:10000, name:'Ⅸ级灵石', desc:'大祀庙地基里挖出来的十七条宪法碎石，每一块都刻着“以肝为贵”。灵梦拿它砸装备时，隐约听见有人在念条文。' },
     { tier:10, base:30000, name:'Ⅹ级灵石', desc:'雷鼓把和太鼓敲裂时崩出来的雷灵石，握在手里还在按 4/4 拍发抖。外世界电源供的电，确实比万宝槌稳当多了。' },
     { tier:11, base:100000, name:'Ⅺ级灵石', desc:'赫卡提亚把地球、月球与异界三颗星球摆成三角时压出来的界外灵石，握在手里能听见三种地狱同时回声。她说这是“欢迎光临”的伴手礼，你决定不追问价格。' },
-    { tier:12, base:300000, name:'Ⅻ级灵石', desc:'摩多罗隐岐奈打开后户之门时从四季夹缝里掉出来的秘神结晶，四种季节在石头里同时流转。她说这是通关普通难度的终极伴手礼——至于邪恶难度能拍出什么颜色，得你自己去问。' }
+    { tier:12, base:300000, name:'Ⅻ级灵石', desc:'摩多罗隐岐奈打开后户之门时从四季夹缝里掉出来的秘神结晶，四种季节在石头里同时流转。她说这是通关普通难度的终极伴手礼——至于邪恶难度能拍出什么颜色，得你自己去问。' },
+    { tier:13, base:1000000, name:'ⅩⅢ级灵石', desc:'灵长园地底压了几百年的万灵结晶，埴轮、偶像和野猪的执念在里面排队打转。造形神袿姬说这是“畜生界土特产”，你掂了掂，发现它比整座灵长园的陶土还沉。' },
+    { tier:14, base:3000000, name:'ⅩⅣ级灵石', desc:'劲牙组演武场的地脉被骊驹早鬼的无双脚力踩了千百遍，终于凝成这颗马鬃色的极灵石。握紧它，你能听见整座畜生界在蹄声里发抖——拍上去会怎样？早鬼说：试试就知道了。' }
   ];
 
 /* v0.20.14：所有定时泰坦的「自动退治」前置手动击杀次数统一为 2 杀（攻防门槛不变）
@@ -157,6 +159,19 @@ var TITANS = [
       expBase:900, expStep:45, expCap:850,
       dropRate:0.12, setKey:'okina', ap:50,
       awayText:'隐岐奈坐回黄金轮椅，回秘神之门后翻四季的下一页去了'
+    },
+    {
+      /* v0.23.0：11 号泰坦（邪恶难度篇 · 第 33 号泰坦图「劲牙组演武场」）
+         解锁按邪恶关卡判定：unlockEvilStage 与 ZONES[33].unlockEvilStage 同为 25，见 js/adventure.js → zoneUnlocked */
+      id:'saki', zone:33, name:'骊驹早鬼', title:'劲牙组组长 · 畜生界最强',
+      hp:2.5e46, power:6.5e45, toughness:5.2e45,
+      cooldown:105 * 60,
+      skillEvery:4, skillMult:2.4, skillHeal:0.04,
+      skillLog:'「蹴弹·无双脚力！」早鬼的马靴破空而来，整座演武场都跟着震了三震。',
+      autoKills:TITAN_AUTO_KILLS, autoPower:1.17e46, autoTough:9.36e45,
+      expBase:1200, expStep:60, expCap:1200,
+      dropRate:0.12, setKey:'saki', ap:55, unlockEvilStage:25,
+      awayText:'骊驹早鬼收起套索，回劲牙组演武场调教烈马去了'
     }
   ];
 
@@ -539,6 +554,45 @@ var TITANS = [
     }
   });
 
+  /* ---- 邪恶难度篇（第 31~33 号冒险图）：sanzu / primate / saki / evil_misc1 ----
+     不改动 misc ~ misc9 与任何既有套装；evil_misc1 是第 10 套独立收集套装（key 独立），
+     四件散件靠各自 zone 混进 31 / 32 两张图的掉落池（见 js/adventure.js → zoneDropPool）。
+     词条只用 equipBonus() 已有分支 + 新增 evilNguPct（邪恶 NGU 速度 +%，100 = ×2.0）。 */
+  Object.assign(EQUIP_SETS, {
+    sanzu: {
+      name:'赛之河原套', zone:31,
+      items:[
+        { id:'eika_stone', name:'戎璎花的叠石堆', short:'叠石堆', slot:'trinket', base:{ power: 4.2e40, toughness: 6.0e40 }, gb:{ evilNguPct:38.0, dropPct:42.0, expPct:36.0, hpMaxPct:30.0 }, desc:'戎璎花堆在水子地藏旁的那一堆小石头，每一颗都写着“别踹”。把它们摞成饰品挂在身上后，路过的亡灵都会自觉绕道——邪恶 NGU、掉率和经验也就这么被石头堆出来了。' },
+        { id:'urumi_stonebaby', name:'牛崎润美的石婴盾', short:'石婴盾', slot:'body', base:{ power: 4.0e40, toughness: 6.6e40 }, gb:{ mainDefPct:46.0, advToughPct:38.0, hpRegenPct:32.0, qpPct:30.0 }, desc:'牛崎润美平时抱在怀里的石婴……的同款复刻盾。沉得能把人压进三途川底，挡弹幕却意外地好使。据说抱着它去接委托，连委托板都会多吐几滴委托点数出来。' }
+      ]
+    },
+    primate: {
+      name:'灵长园套', zone:32,
+      items:[
+        { id:'mayumi_haniwa', name:'磨弓的埴轮长弓', short:'埴轮弓', slot:'weapon', base:{ power: 5.6e42, toughness: 3.6e42 }, gb:{ mainAtkPct:56.0, advPowerPct:42.0, dropPct:40.0, nguSpeedPct:36.0 }, desc:'埴轮兵长磨弓亲手捏的埴轮长弓，拉满时弓身会掉下一点陶土渣。别嫌它糙，从畜生界射出去的每一箭都自带“灵长园出品”的加持，连敌人的掉落物都能顺手勾回来。' },
+        { id:'keiki_chisel', name:'袿姬的偶像雕刻刀', short:'雕刻刀', slot:'trinket', base:{ power: 4.4e42, toughness: 5.4e42 }, gb:{ evilNguPct:52.0, tsukuSpeedPct:46.0, macGrowPct:44.0, qpPct:40.0 }, desc:'造形神袿姬雕偶像用的那套刻刀，刀尖永远带着刚削下来的陶粉。拿着它，你身边的付丧神和小神灵都像被重新修过一遍似的疯长——造形神的手艺，连邪恶 NGU 的速度都能雕出来。' }
+      ]
+    },
+    saki: {
+      name:'劲牙组套', zone:33,
+      items:[
+        { id:'saki_hat', name:'黑驹组长的牛仔帽', short:'牛仔帽', slot:'head', base:{ power: 5.2e45, toughness: 4.0e45 }, gb:{ evilNguPct:64.0, dropPct:56.0, expPct:52.0, wishPct:46.0 }, desc:'劲牙组组长骊驹早鬼那顶压得低低的牛仔帽，帽檐上还留着演武场扬起的土。戴上它你会不自觉地把帽子往下按——然后邪恶 NGU、掉落和经验就像受惊的马群一样狂奔。' },
+        { id:'saki_boots', name:'无双脚力马靴', short:'烈马靴', slot:'body', base:{ power: 4.6e45, toughness: 5.8e45 }, gb:{ mainDefPct:62.0, advToughPct:54.0, hpMaxPct:50.0, hackPct:46.0 }, desc:'骊驹早鬼“无双脚力”名号的同款马靴，靴底厚得能直接踩碎弹幕。穿上它你站着不动都像在冲锋，血条厚实得连自己都想踹自己一脚试试；顺手连隙间微调都跑得更快了。' },
+        { id:'saki_lasso', name:'劲牙组烈马套索', short:'烈马套索', slot:'weapon', base:{ power: 6.3e45, toughness: 4.2e45 }, gb:{ mainAtkPct:64.0, advPowerPct:56.0, cardSpeedPct:48.0, cardDustPct:46.0 }, desc:'劲牙组用来驯服烈马的套索，绳结上浸过畜生界最烈的汗与酒。甩出去既能套住敌人的脖子，也能把你身边慢吞吞的四季卡牌和魔尘抽得飞快。' },
+        { id:'saki_medal', name:'畜生界最强徽章', short:'最强徽章', slot:'trinket', base:{ power: 4.4e45, toughness: 5.0e45 }, gb:{ qpPct:60.0, tsukuSpeedPct:54.0, macGrowPct:54.0, allCapPct:56.0 }, desc:'刻着“畜生界最强”五个大字的徽章，是劲牙组组长身份的证明（自封，但没人敢反对）。别在胸口，付丧神与小神灵见了都得立正，连委托板都抢着多给你派活儿。' }
+      ]
+    },
+    evil_misc1: {
+      name:'畜生界收集套装', zone:0,
+      items:[
+        { id:'kutaka_feather', name:'久侘歌的关所羽衣', short:'关所羽衣', slot:'head', zone:31, base:{ power: 3.8e40, toughness: 5.8e40 }, gb:{ evilNguPct:44.0, cardSpeedPct:34.0, qpPct:30.0, tsukuSpeedPct:28.0 }, desc:'鸡神久侘歌披在肩上的那件关所羽衣，羽尖还沾着隔川传来的鸡鸣。披上之后你连打瞌睡都像在守关，邪恶难度的 NGU 转得比鸡打鸣还准时，连卡牌和付丧神都跟着早起。' },
+        { id:'yachie_shell', name:'八千慧的龟甲折扇', short:'龟甲扇', slot:'weapon', zone:31, base:{ power: 6.4e40, toughness: 4.4e40 }, gb:{ mainAtkPct:44.0, cardDustPct:36.0, dropPct:34.0, macGrowPct:28.0 }, desc:'吉吊八千慧用来“以和为贵”的龟甲折扇，扇骨上刻满了让人乖乖听话的畜生界条文。扇一下，敌人的骨头先软三分，你身边的四季魔尘和小神灵倒是精神了起来。' },
+        { id:'keiki_apron', name:'造形神的工作围裙', short:'工作围裙', slot:'body', zone:32, base:{ power: 4.2e42, toughness: 5.8e42 }, gb:{ mainDefPct:58.0, hpMaxPct:46.0, advToughPct:40.0, allCapPct:38.0 }, desc:'袿姬做偶像时系的那条工作围裙，口袋里塞满半成品埴轮和吃剩的午饭。系上它你就成了造形神的下手，挨打时围裙会先替你挡一下，顺便把血线和资源上限都撑得鼓鼓的。' },
+        { id:'idol_crown', name:'灵长园守护冠', short:'守护冠', slot:'head', zone:32, base:{ power: 4.8e42, toughness: 4.6e42 }, gb:{ cardSpeedPct:48.0, cardDustPct:48.0, expPct:44.0, wishPct:38.0 }, desc:'灵长园里供着的守护冠，冠沿一圈全是小动物形状的埴轮。戴上它就像被整座园子罩着：卡牌凝聚得飞快，四季魔尘自己往兜里掉，连守矢的奇迹都来凑热闹。' }
+      ]
+    }
+  });
+
   /* ---- ITEM_MAP ---- */
   var ITEM_MAP = {};
   (function(){
@@ -686,6 +740,24 @@ var TITANS = [
       hp:[3.2e40, 3.2e40], power:[8.5e39, 8.5e39], tough:[6.8e39, 6.8e39],
       monsters:['摩多罗隐岐奈'],
       setKey:'okina', dropRate:0.12, unlockStage:250, stoneTier:12 }
+  ]);
+
+  /* v0.23.0：第 31~33 号冒险图（邪恶难度篇 · 鬼形兽：赛之河原 / 灵长园 / 劲牙组演武场），接在 30 号泰坦图之后
+     解锁按「邪恶关卡」判定：unlockEvilStage = 7 / 16 / 25，读 gameState.evil.bestStage（见 js/adventure.js → zoneUnlocked）。
+     普通难度下这三张图一律不可进入；unlockStage:250 只作为旧代码（state.js 读档校验等）的兜底普通关号。 */
+  ZONES.push.apply(ZONES, [
+    { id:31, name:'赛之河原·三途川岸', sub:'亡者垒石过三途的河岸，石头堆到一半总会被踹翻', safe:false,
+      hp:[1.8e41, 3.6e42], power:[6.0e40, 1.2e42], tough:[6.0e40, 1.2e42],
+      monsters:['河原叠石童', '三途川渡守', '搬石亡魂', '戎璎花'],
+      setKey:'sanzu', dropRate:0.0010, unlockStage:250, unlockEvilStage:7, stoneTier:12 },
+    { id:32, name:'灵长园·畜生界', sub:'被畜生界生灵占满的灵长园旧址，埴轮比游客还多', safe:false,
+      hp:[1.5e43, 3.0e44], power:[5.0e42, 1.0e44], tough:[5.0e42, 1.0e44],
+      monsters:['埴轮巡逻兵', '灵长园记者', '畜生界守卫', '吉吊八千慧'],
+      setKey:'primate', dropRate:0.0009, unlockStage:250, unlockEvilStage:16, stoneTier:13 },
+    { id:33, name:'劲牙组演武场 · 泰坦', sub:'骊驹早鬼的劲牙组演武场，每 105 分钟开一场', safe:false, titan:true,
+      hp:[2.5e46, 2.5e46], power:[6.5e45, 6.5e45], tough:[5.2e45, 5.2e45],
+      monsters:['骊驹早鬼'],
+      setKey:'saki', dropRate:0.12, unlockStage:250, unlockEvilStage:25, stoneTier:14 }
   ]);
 
   /* ---- ADV_SKILLS ---- */

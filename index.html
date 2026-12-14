@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#121114" />
 <title>幻想乡 NGU · 灵力修行</title>
 <!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
-  <link rel="stylesheet" href="css/base.css?v=0.22.1">
-  <link rel="stylesheet" href="css/panels.css?v=0.22.1">
-  <link rel="stylesheet" href="css/mobile.css?v=0.22.1">
+  <link rel="stylesheet" href="css/base.css?v=0.23.0">
+  <link rel="stylesheet" href="css/panels.css?v=0.23.0">
+  <link rel="stylesheet" href="css/mobile.css?v=0.23.0">
 </head>
 <body>
 <div class="app">
@@ -123,7 +123,8 @@
         <button class="btn btn-info-gear" id="btn-open-info-gear" title="游戏信息 → 设置与存档">⚙</button>
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
-      <div class="ver">v0.22.1 · 幻想乡 NGU</div>
+      <span class="evil-badge" id="evil-badge" hidden>【邪恶难度】</span>
+      <div class="ver">v0.23.0 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -800,6 +801,14 @@
           <div class="ch-note" id="ch-note">历史击败第 42 关后解锁。挑战会临时把 Number 压回 ×1.00 并重置本轮进度；挑战内可以反复「轮內重生」把临时 Number 滚起来（专属加速曲线），结束后一律恢复开战前的永久 Number。</div>
           <div class="ch-list" id="ch-list"></div>
         </div>
+
+        <!-- v0.23.0：难度切换条（普通难度 / 邪恶难度二周目） -->
+        <div class="diff-bar" id="diff-bar">
+          <span class="diff-label">当前难度</span>
+          <button class="btn btn-diff on" id="btn-diff-normal" type="button" data-diff="normal">普通难度</button>
+          <button class="btn btn-diff" id="btn-diff-evil" type="button" data-diff="evil">邪恶难度</button>
+          <span class="diff-hint" id="diff-hint">击败普通第 250 关解锁邪恶难度</span>
+        </div>
       </section>
 
       <!-- ---------------- 经验商店 ---------------- -->
@@ -1065,7 +1074,7 @@
 
                 <div class="card">
                   <h2 class="card-title">游戏信息</h2>
-                  <div class="kv"><span>版本</span><b>v0.22.1 天空璋篇收官 · 卡槽扩容 / 灵石保底 / 五套预设 / 通关证书</b></div>
+                  <div class="kv"><span>版本</span><b>v0.23.0 邪恶难度二周目 · 鬼形兽篇 1~25 关 / 邪恶 NGU / 11 号泰坦</b></div>
                   <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
                   <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
                   <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
@@ -1411,18 +1420,18 @@
 </div>
 
 <!-- 静态配置数据（挂载到 window.GAME_DATA） -->
-  <script src="data/core.js?v=0.22.1"></script>
-  <script src="data/stages.js?v=0.22.1"></script>
-  <script src="data/adventure.js?v=0.22.1"></script>
-  <script src="data/systems.js?v=0.22.1"></script>
+  <script src="data/core.js?v=0.23.0"></script>
+  <script src="data/stages.js?v=0.23.0"></script>
+  <script src="data/adventure.js?v=0.23.0"></script>
+  <script src="data/systems.js?v=0.23.0"></script>
 
   <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
-  <script src="js/state.js?v=0.22.1"></script>
-  <script src="js/formulas.js?v=0.22.1"></script>
-  <script src="js/training.js?v=0.22.1"></script>
-  <script src="js/adventure.js?v=0.22.1"></script>
-  <script src="js/systems.js?v=0.22.1"></script>
-  <script src="js/info_shop.js?v=0.22.1"></script>
-  <script src="js/main.js?v=0.22.1"></script>
+  <script src="js/state.js?v=0.23.0"></script>
+  <script src="js/formulas.js?v=0.23.0"></script>
+  <script src="js/training.js?v=0.23.0"></script>
+  <script src="js/adventure.js?v=0.23.0"></script>
+  <script src="js/systems.js?v=0.23.0"></script>
+  <script src="js/info_shop.js?v=0.23.0"></script>
+  <script src="js/main.js?v=0.23.0"></script>
 </body>
 </html>

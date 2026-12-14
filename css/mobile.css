@@ -957,3 +957,11 @@
   .cert-row{ flex-direction:column; align-items:flex-start; gap:1px; }
   .cert-row b{ text-align:left; }
 }
+
+@media (max-width: 860px){
+  .diff-bar{ gap:4px; }
+  .btn-diff{ flex:1 1 44%; min-width:0; min-height:34px; }
+  .diff-hint{ font-size:10px; }
+  .evil-badge{ margin-left:0; margin-top:2px; }
+  .ngu-tabs .btn{ flex:1 1 auto; min-height:32px; }
+}
