@@ -2215,3 +2215,39 @@
 
 .tk-prog > span{ position:absolute; left:0; right:0; top:0; text-align:center; font-size:9px; line-height:10px;
   color:#F2F2F2; text-shadow:0 1px 0 #000; }
+
+/* =========================================================
+   v0.22.0：四季卡牌（Cards）
+   ========================================================= */
+.crd-prog{ height:16px; margin:6px 0 4px; }
+.crd-attrs{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; margin:8px 0 4px; }
+.crd-attr{
+  display:flex; flex-direction:column; gap:3px; min-width:0; padding:8px 9px;
+  background:var(--panel-sunk); border:2px solid var(--line); font-size:11px;
+}
+.crd-attr-head{ display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; min-width:0; }
+.crd-attr-head .crd-attr-name{ font-size:12px; }
+.crd-attr-mult{ margin-left:auto; color:#0A6B2E; font-weight:800; white-space:nowrap; }
+.crd-attr-pts{ color:#3D3A32; font-weight:700; }
+.crd-attr-desc{ color:#4A4A4A; line-height:1.45; overflow-wrap:anywhere; }
+.crd-list{ display:flex; flex-direction:column; gap:6px; margin:8px 0 4px; }
+.crd-row{
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; padding:8px 9px;
+  background:var(--panel-sunk); border:2px solid var(--line); border-left-width:6px; font-size:11px;
+}
+.crd-row[hidden]{ display:none; }
+.crd-row.crd-spring{ border-left-color:#E86FA8; }
+.crd-row.crd-summer{ border-left-color:#2E9E5B; }
+.crd-row.crd-autumn{ border-left-color:#D2691E; }
+.crd-row.crd-winter{ border-left-color:#C9A227; }
+.crd-row.locked{ opacity:.82; }
+.crd-face{ display:flex; flex-direction:column; min-width:86px; }
+.crd-face .crd-season{ font-size:12px; white-space:nowrap; }
+.crd-rar{ font-size:10px; color:#3C3C3C; }
+.crd-mid{ display:flex; flex-direction:column; flex:1 1 140px; min-width:0; }
+.crd-mid .crd-attr-name{ font-size:12px; overflow-wrap:anywhere; }
+.crd-base{ color:#1F6B3C; font-weight:700; }
+.crd-acts{ display:flex; gap:6px; flex-wrap:wrap; margin-left:auto; }
+.crd-acts .btn{ min-height:28px; }
+.crd-acts .btn:disabled{ opacity:.45; }
+

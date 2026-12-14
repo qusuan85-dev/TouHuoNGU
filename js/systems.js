@@ -2513,7 +2513,7 @@ function macGrowCur(id, n){
   var st = macState(id);
   if (!(n > 0)) return false;
   /* v0.21.0：付丧灵气 · 万宝槌余韵 + misc7 套装词条（小神灵成长速度） */
-  n *= tsukuMul('mallet') * (1 + (equipBonus().macGrowPct || 0) / 100) * misc8Mul(1.6);
+  n *= tsukuMul('mallet') * (1 + (equipBonus().macGrowPct || 0) / 100) * misc8Mul(1.6) * cardMul('grow');
   if (!(n > 0) || !isFinite(n)) return false;
   if (st.cur >= MACGUFFIN_MAX_LEVEL) return false;
   var next = st.cur + n;
@@ -2674,13 +2674,13 @@ function faithCapEff(){
   if (challengeBonus().cirnoLock) return 99;   // ⑨⑨！
   var mul = 1 + (equipBonus().faithCapPct || 0) / 100;
   if (selloutHas('moriya_badge')) mul *= 1.3;
-  return f.cap * mul * macMul('purple') * qpCapMul();
+  return f.cap * mul * macMul('purple') * qpCapMul() * cardMul('cap');
 }
 
 /** 信仰效率：基础 × (1 + 装备效率%) × 香火鼎盛 */
 function faithPowerEff(){
   var f = gameState.faith;
-  return f.power * (1 + (equipBonus().faithPowerPct || 0) / 100) * wishFaithMul();
+  return f.power * (1 + (equipBonus().faithPowerPct || 0) / 100) * wishFaithMul() * cardMul('eff');
 }
 
 /** 信仰恢复：基础 × (1 + 装备恢复%) × 香火鼎盛 × 徽章 ×1.3 */
@@ -2688,7 +2688,7 @@ function faithBarsEff(){
   var f = gameState.faith;
   var mul = (1 + (equipBonus().faithBarsPct || 0) / 100) * wishFaithMul();
   if (selloutHas('moriya_badge')) mul *= 1.3;
-  return f.bars * mul * macMul('purple');   // 小神灵：紫欲（信仰恢复）
+  return f.bars * mul * macMul('purple') * cardMul('eff');   // 小神灵：紫欲（信仰恢复）+ 四季卡牌效率
 }
 
 function wishFaithMul(){ return 1 + wishLv('wish_faith') * 0.25; }
@@ -2821,7 +2821,7 @@ function wishSpeedMul(){
   var misc4W = (cbW.gearDisabled || !gameState.setBonus.misc4) ? 1 : 1.5;
   /* v0.21.3：misc6 毕业文案里写的「奇迹与微调 ×1.5」以前从未生效，这里补上（无装挑战同样屏蔽） */
   var misc6W = (cbW.gearDisabled || !gameState.setBonus.misc6) ? 1 : 1.5;
-  return (1 + pct / 100) * misc4W * misc6W * diggerWishMul() * macW;
+  return (1 + pct / 100) * misc4W * misc6W * diggerWishMul() * macW * cardMul('wish');
 }
 
 /** 每秒分给每条激活奇迹的进度（先算总速率，再按激活数均分） */
@@ -3025,7 +3025,7 @@ function hackSpeedMul(){
   /* v0.21.3：misc6「奇迹与微调 ×1.5」补齐，与 wishSpeedMul 同口径 */
   var misc6W = (challengeBonus().gearDisabled || !gameState.setBonus.misc6) ? 1 : 1.5;
   var cb = challengeBonus();
-  return m * (gameState.setBonus.misc4 && !cb.gearDisabled ? 1.5 : 1) * misc6W * diggerWishMul() * (cb.cirnoLock ? 1 : macMul('orange'));
+  return m * (gameState.setBonus.misc4 && !cb.gearDisabled ? 1.5 : 1) * misc6W * diggerWishMul() * (cb.cirnoLock ? 1 : macMul('orange')) * cardMul('wish');
 }
 
 /** 隙间微调每秒单点进度：信仰效率 × 微调速度词条/套装 */
@@ -3289,7 +3289,7 @@ function tsukuSpeedOf(def){
   if (!def) return 0;
   var total = tsukuTotalOf(def.src);
   var scale = Math.max(1, total);
-  var gain = TSUKU_BASE_SPEED * Math.pow(scale, TSUKU_CAP_POW) * tsukuSpeedMult();
+  var gain = TSUKU_BASE_SPEED * Math.pow(scale, TSUKU_CAP_POW) * tsukuSpeedMult() * cardMul('grow');
   if (!isFinite(gain) || gain < 0) return 0;
   return gain;
 }
@@ -3942,4 +3942,418 @@ function updateChallengeBanner(){
   banner.hidden = false;
   var node = E('challenge-banner-text');
   if (node) setText(node, txt);
+}
+
+/* =========================================================
+   v0.22.0：四季卡牌（Cards）—— 第 228 关解锁
+   独立卡组暂存栏（不占背包），默认每 20 分钟凝聚 1 张随机季节卡牌；
+   冒险击杀怪物每次额外缩短 2 秒冷却；卡速受装备 / 经验商店 / misc9 加成。
+   献祭（Cast）消耗魔尘，把该季节 base 点基值永久加进卡牌对应属性；
+   分解（Yeet）返还魔尘；锁定保护防止误献祭 / 误分解。
+   所有属性倍率 = 1 + coef × pts^pow，跨重生、跨难度永久保留。
+   ========================================================= */
+
+function cardsUnlocked(){
+  return gameState.incursion.bestStageEver >= CARDS_CONFIG.unlockStage;
+}
+
+function cardSeasonDef(id){
+  for (var i = 0; i < CARD_SEASONS.length; i++) if (CARD_SEASONS[i].id === id) return CARD_SEASONS[i];
+  return null;
+}
+
+function cardAttrDef(id){
+  for (var i = 0; i < CARD_DEFS.length; i++) if (CARD_DEFS[i].id === id) return CARD_DEFS[i];
+  return null;
+}
+
+/** 当前卡牌属性累计基值 pts */
+function cardPts(attr){
+  var c = gameState.cards;
+  if (!c || !c.cast) return 0;
+  var v = c.cast[attr];
+  return (typeof v === 'number' && isFinite(v) && v > 0) ? v : 0;
+}
+
+/** 卡牌属性永久倍率：1 + coef × pts^pow（无线 / 无点数时为 1） */
+function cardMul(attr){
+  var pts = cardPts(attr);
+  if (!(pts > 0)) return 1;
+  var def = cardAttrDef(attr);
+  if (!def) return 1;
+  var m = 1 + def.coef * Math.pow(pts, def.pow);
+  return (isFinite(m) && m > 0) ? m : 1;
+}
+
+/** 经验商店「四季卡牌凝聚加速」：每级 +3% */
+function shopCardSpeedMul(){
+  var lv = (typeof shopLevel === 'function') ? shopLevel('cardSpeed') : 0;
+  var per = (CARDS_CONFIG && CARDS_CONFIG.shopSpeedPerLv) ? CARDS_CONFIG.shopSpeedPerLv : 0.03;
+  return 1 + per * lv;
+}
+
+/** 卡牌凝聚速度倍率：装备 / misc9 卡速词条 × 经验商店 */
+function cardGenSpeedMul(){
+  if (typeof cardsUnlocked === 'function' && !cardsUnlocked()) return 1;
+  var pct = 0;
+  if (typeof equipBonus === 'function'){
+    var eq = equipBonus();
+    if (eq && isFinite(eq.cardSpeedPct)) pct = Math.max(0, eq.cardSpeedPct);
+  }
+  var m = (1 + pct / 100) * shopCardSpeedMul();
+  return (isFinite(m) && m > 0) ? m : 1;
+}
+
+/** 四季魔尘获取倍率：装备 / misc9 魔尘词条 */
+function cardDustMul(){
+  var pct = 0;
+  if (typeof equipBonus === 'function'){
+    var eq = equipBonus();
+    if (eq && isFinite(eq.cardDustPct)) pct = Math.max(0, eq.cardDustPct);
+  }
+  var m = 1 + pct / 100;
+  return (isFinite(m) && m > 0) ? m : 1;
+}
+
+function cardDustPerMin(){
+  return CARDS_CONFIG.dustPerMin * cardDustMul();
+}
+
+function cardDustPerSec(){
+  return cardDustPerMin() / 60;
+}
+
+function cardById(id){
+  var list = (gameState.cards && Array.isArray(gameState.cards.cards)) ? gameState.cards.cards : [];
+  for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+  return null;
+}
+
+function cardIndexById(id){
+  var list = (gameState.cards && Array.isArray(gameState.cards.cards)) ? gameState.cards.cards : [];
+  for (var i = 0; i < list.length; i++) if (list[i].id === id) return i;
+  return -1;
+}
+
+/** 随机凝聚一张卡牌：先按权重抽季节，再均匀抽 8 种属性之一 */
+function cardGenerate(){
+  var c = gameState.cards;
+  if (!c || c.cards.length >= CARDS_CONFIG.capacity) return null;
+  var totalW = 0, i;
+  for (i = 0; i < CARD_SEASONS.length; i++) totalW += CARD_SEASONS[i].weight;
+  var roll = Math.random() * totalW;
+  var sd = CARD_SEASONS[0];
+  for (i = 0; i < CARD_SEASONS.length; i++){
+    roll -= CARD_SEASONS[i].weight;
+    if (roll < 0){ sd = CARD_SEASONS[i]; break; }
+  }
+  var attrIdx = Math.floor(Math.random() * CARD_DEFS.length);
+  if (!(attrIdx >= 0 && attrIdx < CARD_DEFS.length)) attrIdx = 0;
+  var nextId = Math.max(1, numOr(c.seq, 0) + 1);
+  if (nextId > Number.MAX_SAFE_INTEGER) nextId = 1;
+  c.seq = nextId;
+  var card = { id: nextId, season: sd.id, attr: CARD_DEFS[attrIdx].id, locked: false };
+  c.cards.push(card);
+  return card;
+}
+
+/** 冒险击杀：额外缩短 2 秒凝聚冷却（也走卡速倍率） */
+function cardAddProgress(sec){
+  if (!cardsUnlocked()) return;
+  var c = gameState.cards;
+  if (!c || !(sec > 0) || !isFinite(sec)) return;
+  if (c.cards.length >= CARDS_CONFIG.capacity){ c.genTimer = 0; return; }
+  c.genTimer = clampNum(c.genTimer + sec * cardGenSpeedMul(), CARDS_CONFIG.genSeconds * 2);
+  var guard = 0;
+  while (c.genTimer >= CARDS_CONFIG.genSeconds && c.cards.length < CARDS_CONFIG.capacity && guard++ < 100){
+    c.genTimer -= CARDS_CONFIG.genSeconds;
+    cardGenerate();
+  }
+  if (c.cards.length >= CARDS_CONFIG.capacity) c.genTimer = 0;
+}
+
+function cardOnKill(){
+  cardAddProgress(CARDS_CONFIG.killReduceSec || 2);
+}
+
+/** 每帧 / 离线步长推进：自动产魔尘 + 自动凝聚卡牌 */
+function stepCards(dt){
+  if (!(dt > 0) || !isFinite(dt)) return;
+  if (!cardsUnlocked()) return;
+  var c = gameState.cards;
+  if (!c) return;
+  c.dust = Math.min(CARDS_CONFIG.dustMax, Math.max(0, numOr(c.dust, 0) + cardDustPerSec() * dt));
+  if (c.cards.length >= CARDS_CONFIG.capacity){
+    c.genTimer = 0;
+    return;
+  }
+  c.genTimer = Math.max(0, numOr(c.genTimer, 0) + dt * cardGenSpeedMul());
+  var guard = 0;
+  while (c.genTimer >= CARDS_CONFIG.genSeconds && c.cards.length < CARDS_CONFIG.capacity && guard++ < 1000){
+    c.genTimer -= CARDS_CONFIG.genSeconds;
+    cardGenerate();
+  }
+  if (c.cards.length >= CARDS_CONFIG.capacity) c.genTimer = 0;
+}
+
+function cardToggleLock(id){
+  if (!cardsUnlocked()) return false;
+  var card = cardById(id);
+  if (!card) return false;
+  card.locked = !card.locked;
+  saveGame(true);
+  updateUI();
+  toast(card.locked ? '已锁定该卡牌' : '已解锁该卡牌');
+  return true;
+}
+
+/** 献祭：消耗四季魔尘，把季节 base 基值永久加到卡牌对应属性 */
+function cardCast(id){
+  if (!cardsUnlocked()){
+    toast('历史击败第 ' + CARDS_CONFIG.unlockStage + ' 关后解锁四季卡牌');
+    return false;
+  }
+  var idx = cardIndexById(id);
+  if (idx < 0) return false;
+  var c = gameState.cards;
+  var card = c.cards[idx];
+  if (card.locked){ toast('卡牌已锁定，先解锁再献祭'); return false; }
+  var sd = cardSeasonDef(card.season);
+  var ad = cardAttrDef(card.attr);
+  if (!sd || !ad) return false;
+  if (c.dust < sd.castCost){
+    toast('四季魔尘不足（需要 ' + sd.castCost + '，当前 ' + fmt(Math.floor(c.dust)) + '）');
+    return false;
+  }
+  c.dust -= sd.castCost;
+  var cur = numOr(c.cast[card.attr], 0);
+  c.cast[card.attr] = Math.min(CARDS_CONFIG.castMax, cur + sd.base);
+  c.cards.splice(idx, 1);
+  c.castCount = numOr(c.castCount, 0) + 1;
+  pushLog('四季卡牌：献祭「' + sd.name + ' · ' + ad.name + '」→ 永久基值 +' + sd.base, 'good');
+  toast('献祭成功：' + ad.name + ' 永久基值 +' + sd.base + '（当前倍率 ×' + fmtMultPrec(cardMul(card.attr)) + '）');
+  saveGame(true);
+  updateUI();
+  return true;
+}
+
+/** 分解：返还四季魔尘并移除该卡牌 */
+function cardYeet(id){
+  if (!cardsUnlocked()) return false;
+  var idx = cardIndexById(id);
+  if (idx < 0) return false;
+  var c = gameState.cards;
+  var card = c.cards[idx];
+  if (card.locked){ toast('卡牌已锁定，先解锁再分解'); return false; }
+  var sd = cardSeasonDef(card.season);
+  if (!sd) return false;
+  c.dust = Math.min(CARDS_CONFIG.dustMax, c.dust + sd.yeet);
+  c.dustTotal = Math.min(Number.MAX_SAFE_INTEGER, numOr(c.dustTotal, 0) + sd.yeet);
+  c.cards.splice(idx, 1);
+  c.yeetCount = numOr(c.yeetCount, 0) + 1;
+  toast('分解「' + sd.name + '」：四季魔尘 +' + sd.yeet);
+  saveGame(true);
+  updateUI();
+  return true;
+}
+
+/** 一键分解全部未锁定的春 / 夏低阶卡 */
+function cardYeetLow(){
+  if (!cardsUnlocked()) return 0;
+  var c = gameState.cards;
+  var kept = [], removed = 0, gain = 0;
+  for (var i = 0; i < c.cards.length; i++){
+    var card = c.cards[i];
+    var sd = cardSeasonDef(card.season);
+    if (!card.locked && sd && (sd.id === 'spring' || sd.id === 'summer')){
+      removed++;
+      gain += sd.yeet;
+    } else {
+      kept.push(card);
+    }
+  }
+  if (removed <= 0){ toast('没有可分解的未锁定春 / 夏卡牌'); return 0; }
+  c.cards = kept;
+  c.dust = Math.min(CARDS_CONFIG.dustMax, c.dust + gain);
+  c.dustTotal = Math.min(Number.MAX_SAFE_INTEGER, numOr(c.dustTotal, 0) + gain);
+  c.yeetCount = numOr(c.yeetCount, 0) + removed;
+  toast('一键分解 ' + removed + ' 张春 / 夏卡牌：四季魔尘 +' + gain);
+  saveGame(true);
+  updateUI();
+  return removed;
+}
+
+/** 距离下一张卡牌还要多少秒（自然凝聚，不含击杀缩短） */
+function cardSecondsToNext(){
+  if (!cardsUnlocked()) return 0;
+  var c = gameState.cards;
+  if (!c || c.cards.length >= CARDS_CONFIG.capacity) return 0;
+  var speed = cardGenSpeedMul();
+  return Math.max(0, (CARDS_CONFIG.genSeconds - numOr(c.genTimer, 0)) / (speed > 0 ? speed : 1));
+}
+
+function fmtCardPts(v){
+  v = numOr(v, 0);
+  if (v <= 0) return '0';
+  if (v >= 1000) return fmt(v);
+  return String(Math.round(v * 100) / 100);
+}
+
+/* ---------- 四季卡牌界面：固定 12 个槽位 + 8 条属性，逐帧只改文字 ---------- */
+var CRD_REFS = { built: false, helpBound: false, rows: [], attrs: {} };
+
+function buildCardsUI(){
+  if (CRD_REFS.built) return;
+  if (!E('crd-list')) return;
+
+  if (!CRD_REFS.helpBound){
+    var hb = E('crd-help-btn');
+    if (hb){
+      CRD_REFS.helpBound = true;
+      hb.addEventListener('click', function(){
+        var box = E('crd-help');
+        if (!box) return;
+        box.hidden = !box.hidden;
+        hb.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');
+      });
+    }
+  }
+
+  /* 8 条永久属性 */
+  var attrHost = E('crd-attrs');
+  if (attrHost){
+    attrHost.innerHTML = '';
+    CRD_REFS.attrs = {};
+    for (var a = 0; a < CARD_DEFS.length; a++){
+      var def = CARD_DEFS[a];
+      var box = document.createElement('div');
+      box.className = 'crd-attr';
+      box.innerHTML =
+        '<div class="crd-attr-head"><b class="crd-attr-name"></b>' +
+          '<span class="crd-attr-mult" data-f="mult"></span></div>' +
+        '<div class="crd-attr-pts" data-f="pts"></div>' +
+        '<div class="crd-attr-desc" data-f="desc"></div>';
+      box.querySelector('.crd-attr-name').textContent = def.name;
+      box.querySelector('[data-f="desc"]').textContent = def.desc;
+      attrHost.appendChild(box);
+      CRD_REFS.attrs[def.id] = {
+        node: box,
+        mult: box.querySelector('[data-f="mult"]'),
+        pts: box.querySelector('[data-f="pts"]')
+      };
+    }
+  }
+
+  /* 卡组暂存栏：固定 capacity 行，空位隐藏，不重建 DOM */
+  var listHost = E('crd-list');
+  if (listHost){
+    listHost.innerHTML = '';
+    CRD_REFS.rows = [];
+    for (var i = 0; i < CARDS_CONFIG.capacity; i++){
+      var row = document.createElement('div');
+      row.className = 'crd-row';
+      row.hidden = true;
+      row.innerHTML =
+        '<div class="crd-face">' +
+          '<b class="crd-season" data-f="season"></b>' +
+          '<span class="crd-rar" data-f="rar"></span>' +
+        '</div>' +
+        '<div class="crd-mid">' +
+          '<b class="crd-attr-name" data-f="attr"></b>' +
+          '<span class="crd-base" data-f="base"></span>' +
+        '</div>' +
+        '<div class="crd-acts">' +
+          '<button class="btn btn-mini" type="button" data-crd-act="lock"></button>' +
+          '<button class="btn btn-mini btn-gold" type="button" data-crd-act="cast"></button>' +
+          '<button class="btn btn-mini" type="button" data-crd-act="yeet"></button>' +
+        '</div>';
+      listHost.appendChild(row);
+      CRD_REFS.rows.push({
+        node: row,
+        season: row.querySelector('[data-f="season"]'),
+        rar: row.querySelector('[data-f="rar"]'),
+        attr: row.querySelector('[data-f="attr"]'),
+        base: row.querySelector('[data-f="base"]'),
+        lock: row.querySelector('[data-crd-act="lock"]'),
+        cast: row.querySelector('[data-crd-act="cast"]'),
+        yeet: row.querySelector('[data-crd-act="yeet"]')
+      });
+    }
+    listHost.addEventListener('click', function(ev){
+      var btn = ev.target.closest('button[data-crd-act]');
+      if (!btn) return;
+      var row = btn.closest('.crd-row');
+      if (!row) return;
+      var id = parseInt(row.dataset.cardId, 10);
+      if (!(id > 0)) return;
+      var act = btn.dataset.crdAct;
+      if (act === 'lock') cardToggleLock(id);
+      else if (act === 'cast') cardCast(id);
+      else if (act === 'yeet') cardYeet(id);
+    });
+  }
+
+  var lowBtn = E('btn-crd-yeet-low');
+  if (lowBtn){
+    lowBtn.addEventListener('click', function(){ cardYeetLow(); });
+  }
+
+  CRD_REFS.built = true;
+}
+
+function updateCardsView(){
+  buildCardsUI();
+  if (!CRD_REFS.built) return;
+  var c = gameState.cards;
+  var list = (c && Array.isArray(c.cards)) ? c.cards : [];
+  var cap = CARDS_CONFIG.capacity;
+  var dust = (c && isFinite(c.dust)) ? c.dust : 0;
+  var speed = cardGenSpeedMul();
+  var perMin = cardDustPerMin();
+
+  setText(E('crd-dust'), fmt(Math.floor(dust)));
+  setText(E('crd-hud-dust'), fmt(Math.floor(dust)));
+  setText(E('crd-hud-cards'), list.length + ' / ' + cap);
+  setText(E('crd-hud-speed'), '×' + speed.toFixed(2));
+  setText(E('crd-hud-dustrate'), '+' + (Math.round(perMin * 100) / 100) + ' / 分钟');
+  setText(E('crd-hud-next'), list.length >= cap ? '卡组已满' : mmss(cardSecondsToNext()));
+  setWidth(E('crd-fill'), list.length >= cap ? 100 : (Math.max(0, Math.min(1, ((c && c.genTimer) || 0) / CARDS_CONFIG.genSeconds)) * 100));
+  setText(E('crd-hud-cast'), String(numOr(c && c.castCount, 0)));
+  setText(E('crd-hud-yeet'), String(numOr(c && c.yeetCount, 0)));
+
+  for (var a = 0; a < CARD_DEFS.length; a++){
+    var def = CARD_DEFS[a];
+    var ref = CRD_REFS.attrs[def.id];
+    if (!ref) continue;
+    var pts = cardPts(def.id);
+    setText(ref.mult, '×' + fmtMultPrec(cardMul(def.id)));
+    setText(ref.pts, '永久基值 ' + fmtCardPts(pts));
+  }
+
+  for (var i = 0; i < CRD_REFS.rows.length; i++){
+    var r = CRD_REFS.rows[i];
+    var card = list[i];
+    if (!card){
+      if (!r.node.hidden){ r.node.hidden = true; r.node.dataset.cardId = ''; }
+      continue;
+    }
+    var sd = cardSeasonDef(card.season);
+    var ad = cardAttrDef(card.attr);
+    if (!sd || !ad){ r.node.hidden = true; r.node.dataset.cardId = ''; continue; }
+    r.node.hidden = false;
+    r.node.dataset.cardId = String(card.id);
+    var cls = 'crd-row crd-' + sd.id + (card.locked ? ' locked' : '');
+    if (r.node.className !== cls) r.node.className = cls;
+    setText(r.season, sd.name);
+    setText(r.rar, sd.rarity + ' · 权重 ' + sd.weight + '%');
+    setText(r.attr, ad.name);
+    setText(r.base, '基值 +' + sd.base);
+    setText(r.lock, card.locked ? '🔓 解锁' : '🔒 锁定');
+    setText(r.cast, '✨ 献祭 · ' + sd.castCost + ' 魔尘');
+    setText(r.yeet, '♻️ 分解 · +' + sd.yeet + ' 魔尘');
+    r.cast.disabled = card.locked || dust < sd.castCost;
+    r.yeet.disabled = card.locked;
+    r.lock.title = card.locked ? '解锁后可献祭 / 分解' : '锁定保护，防止误献祭 / 误分解';
+    r.node.title = sd.desc + ' 献祭后给「' + ad.name + '」永久 +' + sd.base + ' 基值。';
+  }
 }

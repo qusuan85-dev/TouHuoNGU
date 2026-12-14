@@ -215,7 +215,8 @@ function nguSpeedBonus(){
   b += wishNguPct();                     // 祈愿增幅 NGU
   b += (hackMul('h_ngu') - 1) * 100;     // 境界·数值加速
   /* v0.21.0：付丧灵气 · 茶杯之魂（乘在最终速度上，所以换算成「等效百分比」） */
-  return (1 + b / 100) * tsukuMul('teacup') - 1;
+  /* v0.22.0：四季卡牌 · 全部 NGU 速度（同样乘在最终速度上） */
+  return (1 + b / 100) * tsukuMul('teacup') * cardMul('ngu') - 1;
 }
 
 /**
@@ -391,6 +392,11 @@ function misc8Mul(multiplier){
   return gameState.setBonus.misc8 && !challengeBonus().gearDisabled ? multiplier : 1;
 }
 
+/** v0.22.0：misc9 毕业套「四季轮转的后户神权」的全攻防 ×5 乘区（无装挑战屏蔽） */
+function misc9Mul(multiplier){
+  return gameState.setBonus.misc9 && !challengeBonus().gearDisabled ? multiplier : 1;
+}
+
 function misc5Mul(multiplier){
   return gameState.setBonus.misc5 && !challengeBonus().gearDisabled ? multiplier : 1;
 }
@@ -456,7 +462,7 @@ function adventureDropModifiers(eq, ngu){
   /* v0.21.2：付丧灵气 · 万宝槌余韵直接并进真实掉率。
      以前它只乘在 dropTotalMul()（界面显示）和泰坦掉率上，普通地图的实际掉率并不吃，
      于是「数值明细 / 冒险页」显示的总倍率比真正结算的高一点点——加成只写在屏幕上。 */
-  var factor = (1 + ngu.luckPct / 100) * (1 + (eq.dropPct + set) / 100) * perk * mac * loot * tsukuMul('mallet');
+  var factor = (1 + ngu.luckPct / 100) * (1 + (eq.dropPct + set) / 100) * perk * mac * loot * tsukuMul('mallet') * cardMul('luck');
   var points = achievement + sakura + blood + digger;   // 这些来源按「百分点」折算成倍率
   /* 纯乘算：实际掉率 = 基础掉率 × factor × (1 + points/100)，最高 100% */
   var total = factor * (1 + points / 100);
@@ -638,7 +644,7 @@ function qpGainMul(){
     if (eq && isFinite(eq.qpPct) && eq.qpPct > 0) pct = eq.qpPct;
   }
   if (!isFinite(pct) || pct < 0) pct = 0;
-  return 1 + pct / 100;
+  return (1 + pct / 100) * cardMul('luck');
 }
 
 function stepMoney(dt){
@@ -1040,13 +1046,14 @@ function getTotals(){
   if (gameState.setBonus.misc6 && !cb.gearDisabled) coreMul *= 3.0;   // 十七条宪法的数值红利：全攻防 ×3.0
   if (gameState.setBonus.misc7 && !cb.gearDisabled) coreMul *= 3.5;   // 辉针城「下克上的数值逆转」：全攻防 ×3.5
   coreMul *= misc5Mul(2.5);   // 毗沙门天的财务庇佑：全攻防 ×2.5
-  coreMul *= misc8Mul(4) * qpStatsMul();          // v0.21.3 QP 商店：全攻防永久乘区 1 + 0.20 × qp_all_stats
+  coreMul *= misc8Mul(4) * misc9Mul(5) * qpStatsMul();          // v0.21.3 QP 商店全攻防乘区；v0.22.0 misc9 ×5
   coreMul *= diggerStatsMul();                    // 寻宝队：毗沙门攻防炉
   coreMul *= macMul('red');                       // 小神灵：赤欲（攻防）
+  var cardAtk = cardMul('atk');
   var atkMul = (1 + ngu.atkPct / 100) * (1 + (eq.mainAtkPct + cb.mainAtkPct) / 100) * wishA *
-               (1 + wealthAtkPct() / 100) * coreMul * tsukuMul('gohei');   // v0.21.0 付丧灵气：御币之魂
+               (1 + wealthAtkPct() / 100) * coreMul * tsukuMul('gohei') * cardAtk;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防
   var defMul = (1 + ngu.atkPct / 100) * (1 + (eq.mainDefPct + cb.mainDefPct) / 100) * wishA *
-               (1 + wealthDefPct() / 100) * coreMul * tsukuMul('gohei');   // v0.21.0 付丧灵气：御币之魂
+               (1 + wealthDefPct() / 100) * coreMul * tsukuMul('gohei') * cardAtk;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防
   return {
     rawAtk: rawAtk,
     rawDef: rawDef,
@@ -1097,7 +1104,7 @@ function multRows(totals){
   var atkSetMul = (sb.misc4 && !cb.gearDisabled ? 2.5 : 1) *
                   (sb.misc6 && !cb.gearDisabled ? 3.0 : 1) *
                   (sb.misc7 && !cb.gearDisabled ? 3.5 : 1) *
-                  misc5Mul(2.5);
+                  misc5Mul(2.5) * misc8Mul(4) * misc9Mul(5);
   var combatSet = pct(atkSetMul);
   var nguParts = cb.nguDisabled ? [] : [eq.nguSpeedPct, setNgu, 0, 0, 0, perkNgu, cb.nguSpeedPct, wNguPct, hNguPct];
 
@@ -1211,6 +1218,21 @@ function multRows(totals){
   for (var li = 0; li < LIST.length; li++){
     var tkv = tkByLabel[LIST[li].label];
     LIST[li].parts[12] = (typeof tkv === 'number' && isFinite(tkv)) ? tkv : 0;
+  }
+  /* v0.22.0：第 14 列「四季卡牌」 */
+  var cardByLabel = {
+    '主线攻击': pct(cardMul('atk')), '主线防御': pct(cardMul('atk')),
+    '冒险力量 / 韧性': pct(cardMul('adv')),
+    '灵力上限': pct(cardMul('cap')), '魔力上限': pct(cardMul('cap')),
+    '灵力 NGU 速度': cb.nguDisabled ? 0 : pct(cardMul('ngu')),
+    '魔力 NGU 速度': cb.nguDisabled ? 0 : pct(cardMul('ngu')),
+    '冒险掉率': pct(cardMul('luck')), 'EXP 获取': pct(cardMul('luck')),
+    '信仰效率': pct(cardMul('eff')),
+    '奇迹研发速度': pct(cardMul('wish')), '隙间微调速度': pct(cardMul('wish'))
+  };
+  for (var li2 = 0; li2 < LIST.length; li2++){
+    var cv = cardByLabel[LIST[li2].label];
+    LIST[li2].parts[13] = (typeof cv === 'number' && isFinite(cv)) ? cv : 0;
   }
   return LIST;
 }

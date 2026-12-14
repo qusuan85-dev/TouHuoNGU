@@ -1170,7 +1170,15 @@ var TIP_SET_BONUS = {
   graveyard:'全满激活：小神灵掉落 +12% · 冒险生命回复 +20% · 一次性 1,100 EXP',
   mausoleum:'全满激活：NGU 速度 +15% · 信仰恢复 +15% · 一次性 1,400 EXP',
   misc6:  '全满激活「十七条宪法的数值红利」：全攻防 ×3.0 · 固化比例 +10% · 奇迹与微调 ×1.5 · EXP +35% · 一次性 2,200 EXP',
-  tanuki: '全满激活：Boss 攻防 +50% · 隙间微调 +25% · EXP +20% · 一次性 2,400 EXP'
+  tanuki: '全满激活：Boss 攻防 +50% · 隙间微调 +25% · EXP +20% · 一次性 2,400 EXP',
+  dream:  '全满奖励：一次性 3,200 EXP',
+  lunar:  '全满奖励：一次性 3,600 EXP',
+  misc8:  '全满激活「纯粹无瑕的绀珠神力」：全攻防 ×4.0 · QP +35% · 灵气与小神灵成长 ×1.6 · 全资源上限 +50% · 一次性 4,000 EXP',
+  hecatia:'全满奖励：一次性 4,500 EXP',
+  shunka: '全满奖励：一次性 4,600 EXP',
+  houhu:  '全满奖励：一次性 5,000 EXP',
+  okina:  '全满奖励：一次性 6,000 EXP',
+  misc9:  '全满激活「四季轮转的后户神权」：全攻防 ×5.0 · 卡牌生成与魔尘 +40% · EXP 与 QP +40% · 全资源上限 +60% · 一次性 5,500 EXP'
 };
 
 function tipLine(label, value){
@@ -2753,7 +2761,7 @@ var INFO_PAGES = ['author', 'ach', 'stats', 'settings', 'guide', 'log', 'detail'
 
 var infoPage = 'author';
 
-var INFO_DETAIL_SRC = ['装备', '套装', 'NGU', '成就', '西行妖', '红雾', '挑战', '奇迹', '微调', '特殊', '寻宝队', '小神灵', '付丧灵气'];
+var INFO_DETAIL_SRC = ['装备', '套装', 'NGU', '成就', '西行妖', '红雾', '挑战', '奇迹', '微调', '特殊', '寻宝队', '小神灵', '付丧灵气', '四季卡牌'];
 
 var infoRefs = { detailRefs:[], quip:'' };
 

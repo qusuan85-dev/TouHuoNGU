@@ -27,11 +27,17 @@ function buildBossTables(){
       if ((s > 101 && s <= 105) || (s > 126 && s <= 130) || (s > 151 && s <= 155)){ hp *= spread; atk *= spread; }
       /* 77~100 由 2.02 / 1.95 放缓到 1.96 / 1.90，压缩风神录段约一半血量增幅 */
       /* v0.21.0：176~200《辉针城篇》的步进比神灵庙段再抬一档（2.28 / 2.18 → 2.32 / 2.22） */
-      /* 201~225《绀珠传篇》换一套步进：2.36 / 2.26，不与辉针城的 2.32 / 2.22 混用 */
-      var hpStep  = s <= 50 ? 1.85 : s <= 75 ? 1.92 : s <= 100 ? 1.96 : s <= 125 ? 2.15 : s <= 150 ? 2.25 : s <= 175 ? 2.28 : s <= 200 ? 2.32 : 2.36;
-      var atkStep = s <= 50 ? 1.80 : s <= 75 ? 1.86 : s <= 100 ? 1.90 : s <= 125 ? 2.08 : s <= 150 ? 2.16 : s <= 175 ? 2.18 : s <= 200 ? 2.22 : 2.26;
+      /* 201~225《绀珠传篇》2.36 / 2.26；226~250《天空璋篇》2.40 / 2.30 */
+      var hpStep  = s <= 50 ? 1.85 : s <= 75 ? 1.92 : s <= 100 ? 1.96 : s <= 125 ? 2.15 : s <= 150 ? 2.25 : s <= 175 ? 2.28 : s <= 200 ? 2.32 : s <= 225 ? 2.36 : 2.40;
+      var atkStep = s <= 50 ? 1.80 : s <= 75 ? 1.86 : s <= 100 ? 1.90 : s <= 125 ? 2.08 : s <= 150 ? 2.16 : s <= 175 ? 2.18 : s <= 200 ? 2.22 : s <= 225 ? 2.26 : 2.30;
       hp  *= hpStep;
       atk *= atkStep;
+
+      /* 天空璋跨章墙：226 关相对 225 关直接 ×25（血）/ ×15（攻）；
+         227~230 把跨章多出来的 ×2.5 / ×2.0 拆成 ×1.257 / ×1.189 平摊上去；
+         231 起恢复常规步进 2.40 / 2.30。 */
+      if (s === 226){ hp *= 25 / hpStep; atk *= 15 / atkStep; }
+      if (s > 226 && s <= 230){ hp *= 1.257; atk *= 1.189; }
 
       /* 绀珠传跨章墙：201 关不吃常规步进，相对 200 关直接 ×25（血）/ ×15（攻）；
          202~205 再把跨章多出来的 ×2.5 / ×2.0 拆成 ×1.257 / ×1.189 平摊上去。
@@ -165,17 +171,19 @@ function combatExchange(){
   if (c.playerHp <= 0){ onPlayerDefeated(); }
 }
 
-/** 历史首杀奖励：1~3 关 1 EXP；4~10 关 n-2；辉针城 176~200 关按设计稿 620 → 1,200 EXP 线性递增；绀珠传 201~225 关 1,250 → 2,400 EXP */
+/** 历史首杀奖励：1~3 关 1 EXP；4~10 关 n-2；辉针城 176~200 关 620 → 1,200 EXP；绀珠传 201~225 关 1,250 → 2,400 EXP；天空璋 226~250 关 2,500 → 4,800 EXP */
 function bossExpFirst(stage){
   var n = Math.max(1, stage | 0);
+  if (n >= 226) return Math.round(2500 + (Math.min(n, 250) - 226) * 2300 / 24);
   if (n >= 201) return Math.round(1250 + (Math.min(n, 225) - 201) * 1150 / 24);
   if (n >= 176) return Math.round(620 + (Math.min(n, 200) - 176) * (1200 - 620) / 24);
   return n <= 4 ? 1 : Math.max(1, Math.floor(n * 0.6));
 }
 
-/** 本轮重打奖励：1~3 关 0 EXP；4~10 关 max(1, floor((n-3)/2))；辉针城按首杀的 15%（90~180 EXP）；绀珠传按首杀的 15%（188~360 EXP，不再套 90~180 的 clamp） */
+/** 本轮重打奖励：1~3 关 0 EXP；4~10 关 max(1, floor((n-3)/2))；辉针城按首杀的 15%（90~180 EXP）；绀珠传 15%（188~360）；天空璋 15%（375~720） */
 function bossExpRebirth(stage){
   var n = Math.max(1, stage | 0);
+  if (n >= 226) return Math.round(bossExpFirst(n) * 0.15);
   if (n >= 201) return Math.round(bossExpFirst(n) * 0.15);
   if (n >= 176) return Math.max(90, Math.min(180, Math.round(bossExpFirst(n) * 0.15)));
   return n <= 4 ? 0 : Math.max(1, Math.floor((n - 4) / 4));
@@ -251,6 +259,27 @@ function awardBossKill(stage){
       toast('挑战模式已解锁');
     }
     /* v0.21.3：绀珠传篇四个解锁节点（只做广播；页签与地图的实际开放各自读 bestStageEver / zone.unlockStage） */
+    /* v0.22.0：天空璋篇四个解锁节点（226 开篇 / 228 四季卡牌 / 232 Zone 28 / 241 Zone 29 / 250 10 号泰坦 + Zone 30） */
+    if (inc.bestStageEver >= 226 && prevBest < 226){
+      pushLog('——第 226 关《天空璋篇》正式开启：四季错乱与后户秘神的终局拉开了帷幕', 'good');
+      toast('《天空璋篇》开启');
+    }
+    if (inc.bestStageEver >= 228 && prevBest < 228){
+      pushLog('——【四季卡牌（Cards）】正式解锁！（左侧导航新增页签：凝聚四季卡牌，献祭入库换永久乘区）', 'good');
+      toast('四季卡牌已解锁');
+    }
+    if (inc.bestStageEver >= 232 && prevBest < 232){
+      pushLog('——【28 号冒险地图：四季狂乱之森】正式解锁！', 'good');
+      toast('新地图：四季狂乱之森');
+    }
+    if (inc.bestStageEver >= 241 && prevBest < 241){
+      pushLog('——【29 号冒险地图：后户之国】正式解锁！', 'good');
+      toast('新地图：后户之国');
+    }
+    if (inc.bestStageEver >= 250 && prevBest < 250){
+      pushLog('——【10 号泰坦：摩多罗隐岐奈】与【30 号冒险地图：秘神之门】正式解锁！（普通难度主线圆满收官，「邪恶难度 Evil Difficulty」入场券已到手）', 'good');
+      toast('新泰坦：摩多罗隐岐奈 · 新地图：秘神之门');
+    }
     if (inc.bestStageEver >= 203 && prevBest < 203){
       pushLog('——【幻想乡委托板（Quests & QP 商店）】正式解锁！（左侧导航新增页签）', 'good');
       toast('幻想乡委托板已解锁');
@@ -264,7 +293,7 @@ function awardBossKill(stage){
       toast('新地图：静海·月球都市');
     }
     if (inc.bestStageEver >= 225 && prevBest < 225){
-      pushLog('——【9 号泰坦：赫卡提亚·拉碧斯拉祖利】与【27 号冒险地图：地狱三界月】正式解锁！（第 226 关《天空璋篇》敬请期待！）', 'good');
+      pushLog('——【9 号泰坦：赫卡提亚·拉碧斯拉祖利】与【27 号冒险地图：地狱三界月】正式解锁！（第 226 关《天空璋篇》正式开启！）', 'good');
       toast('新泰坦：赫卡提亚 · 新地图：地狱三界月');
     }
     /* v0.21.1：辉针城篇四个解锁节点 */
@@ -381,8 +410,8 @@ function awardBossKill(stage){
       toast('辉针城篇通关');
     }
     if (inc.bestStageEver >= BOSS_COUNT && prevBest < BOSS_COUNT){
-      pushLog('《绀珠传篇》通关：全 ' + BOSS_COUNT + ' 关贯通——三界地狱的大门在静海尽头为你敞开', 'good');
-      toast('绀珠传篇通关');
+      pushLog('《天空璋篇》通关：全 ' + BOSS_COUNT + ' 关贯通——普通难度圆满收官，后户之门后的邪恶难度正等着你', 'good');
+      toast('《天空璋篇》通关！');
     }
 
     /* —— 资源解锁提示（跨关卡通用，按 bestStageEver 首次越过时触发一次） —— */

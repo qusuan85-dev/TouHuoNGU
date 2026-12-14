@@ -940,3 +940,13 @@
   .adv-controls .chk{ font-size:10.5px; }
   .adv-controls .chk input{ width:14px; height:14px; }
 }
+
+/* v0.22.0：四季卡牌移动端适配 */
+@media (max-width: 860px){
+  .crd-attrs{ grid-template-columns:1fr; }
+  .crd-row{ gap:6px; }
+  .crd-acts{ margin-left:0; width:100%; }
+  .crd-acts .btn{ flex:1 1 auto; min-height:32px; }
+  #btn-crd-yeet-low{ white-space:normal; min-height:30px; }
+}
+

@@ -211,6 +211,7 @@ function stepGame(dt){
   stepTsuku(dt);   // v0.21.0：付丧灵气按资源规模自己长
   stepHacks(dt);
   stepQuests(dt);  // v0.21.3：委托板计时（重要委托补发 / 佛系自动推进），纯 dt 驱动
+  stepCards(dt);   // v0.22.0：四季卡牌凝聚 + 魔尘自然产出
   if (wishAutoMergeOn() && (gameState.stats.totalPlaySeconds % 3) < dt) mergeAllItemsSilent();
 
   /* 本轮计时 + 战斗推进 + 冒险推进 */
@@ -265,6 +266,7 @@ function isNavLocked(id){
   if (id === 'macguffins') return !macguffinsUnlocked();
   if (id === 'tsuku') return !tsukuUnlocked();
   if (id === 'quests') return !questUnlocked();
+  if (id === 'cards') return !cardsUnlocked();
   if (id === 'rebirth') return !rebirthUnlocked();
   return false;
 }
@@ -585,6 +587,7 @@ function updateUI(){
   else if (view === 'macguffins') updateMacguffinView();
   else if (view === 'tsuku') updateTsukuView();
   else if (view === 'quests') updateQuestView();
+  else if (view === 'cards') updateCardsView();
   else if (view === 'wish') updateWishView();
   else if (view === 'info') updateInfoView();
 
@@ -884,6 +887,8 @@ function showView(name){
   if (name === 'diggers') updateDiggerView();
   if (name === 'macguffins') updateMacguffinView();
 if (name === 'tsuku') updateTsukuView();
+  if (name === 'quests') updateQuestView();
+  if (name === 'cards') updateCardsView();
   if (name === 'wish') updateWishView();
   if (name === 'rebirth'){ buildChallengeUI(); updateRebirthView(); updateChallengeUI(); }
   updateNavDots();
@@ -2261,6 +2266,7 @@ var M_MORE_ITEMS = [
   { id:'macguffins', label:'小神灵' },
   { id:'tsuku',     label:'付丧灵气' },
   { id:'quests',    label:'委托板' },
+  { id:'cards',     label:'四季卡牌' },
   { id:'wish',      label:'信仰与奇迹' },
   { id:'expShop',   label:'经验商店' },
   { id:'sellout',   label:'AP 商店' },

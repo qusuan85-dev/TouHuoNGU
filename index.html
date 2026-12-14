@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#121114" />
 <title>幻想乡 NGU · 灵力修行</title>
 <!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
-  <link rel="stylesheet" href="css/base.css?v=0.21.4">
-  <link rel="stylesheet" href="css/panels.css?v=0.21.4">
-  <link rel="stylesheet" href="css/mobile.css?v=0.21.4">
+  <link rel="stylesheet" href="css/base.css?v=0.22.0">
+  <link rel="stylesheet" href="css/panels.css?v=0.22.0">
+  <link rel="stylesheet" href="css/mobile.css?v=0.22.0">
 </head>
 <body>
 <div class="app">
@@ -97,6 +97,7 @@
         <div class="titan-status" id="titan-status-7">7号·猯藏 · 未解锁</div>
         <div class="titan-status" id="titan-status-8">8号·雷鼓 · 未解锁</div>
         <div class="titan-status" id="titan-status-9">9号·赫卡提亚 · 未解锁</div>
+        <div class="titan-status" id="titan-status-10">10号·隐岐奈 · 未解锁</div>
     </div>
 
     <!-- 西行妖 -->
@@ -122,7 +123,7 @@
         <button class="btn btn-info-gear" id="btn-open-info-gear" title="游戏信息 → 设置与存档">⚙</button>
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
-      <div class="ver">v0.21.4 · 幻想乡 NGU</div>
+      <div class="ver">v0.22.0 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -214,7 +215,7 @@
       <section class="view" id="view-incursion" hidden>
         <div class="block-title">
           <span>异变推图</span>
-          <span class="block-sum" id="inc-stage">第 1 / 175 关</span>
+          <span class="block-sum" id="inc-stage">第 1 / 250 关</span>
         </div>
         <p class="panel-sub">双方每 0.5 秒互攻。Boss 无论是否在交战，每秒恢复 2% 最大生命。打不过时，可先修行、换装备，或等轮回预览收益增加后再重生。（击败第 25 关解锁魔力、红雾仪式与红魔馆地图。）</p>
 
@@ -435,6 +436,7 @@
         <label class="chk" id="auto-kill-wrap7" hidden><input type="checkbox" id="adv-autokill7"> 自动退治猯藏</label>
         <label class="chk" id="auto-kill-wrap8" hidden><input type="checkbox" id="adv-autokill8"> 自动退治雷鼓</label>
         <label class="chk" id="auto-kill-wrap9" hidden><input type="checkbox" id="adv-autokill9"> 自动退治赫卡提亚</label>
+        <label class="chk" id="auto-kill-wrap10" hidden><input type="checkbox" id="adv-autokill10"> 自动退治摩多罗隐岐奈</label>
             </div>
 
             <div class="skill-grid" id="skill-grid"></div>
@@ -603,6 +605,58 @@
         <div class="ngu-note">
           重要委托的奖励随历史最佳关卡线性增长；QP 商店六项都是永久乘区：全资源上限、全攻防、付丧入库比例、小神灵固化比例、佛系收益、额外饰品槽。
           价格是 <b>基础价 × 成长^已买等级</b>，越往后越贵，先想清楚要哪个乘区再砸 QP。
+        </div>
+      </section>
+
+
+      <!-- ---------------- 四季卡牌（第 228 关解锁） ---------------- -->
+      <section class="view" id="view-cards" hidden>
+        <div class="block-title">
+          <span>四季卡牌</span>
+          <span class="block-sum">四季魔尘 <b id="crd-dust">0</b></span>
+          <button class="btn btn-mini tk-help-btn" id="crd-help-btn" type="button" aria-expanded="false" aria-controls="crd-help">该怎么做?</button>
+        </div>
+        <p class="panel-sub">四季卡牌是独立于背包的卡组暂存栏（初始 <b>12</b> 格）：默认每 <b>20 分钟</b>自动凝聚 1 张随机季节卡牌，冒险每次击杀怪物额外缩短 <b>2 秒</b>冷却。把卡牌<b>献祭（Cast）</b>成魔尘消耗，就能把季节基值永久灌进 8 种全局属性，<b>跨重生、跨难度永久保留</b>。</p>
+
+        <div class="tk-help" id="crd-help" hidden>
+          <div class="tk-help-h">四季卡牌速查</div>
+          <ul>
+            <li><b>自动凝聚</b>：初始每 20 分钟凝聚 1 张，卡速受装备（<code>四季卡牌产速</code>词条）、经验商店「四季卡牌凝聚加速」与 <code>misc9</code> 毕业套（+40%）乘算；冒险击杀怪物每次额外缩短 2 秒。</li>
+            <li><b>四季稀有度</b>：春·樱粉（55% · 基值 ×1.0 · 献祭 10 尘 · 分解 +6 尘）、夏·翠绿（28% · ×2.2 · 22 尘 · +14 尘）、秋·枫橙（13% · ×5.0 · 48 尘 · +32 尘）、冬·冰金（4% · ×12.0 · 100 尘 · +70 尘）。</li>
+            <li><b>四季魔尘（Mayo）</b>：基础每分钟自然产出 1 点，分解低阶卡牌可大量补充；受装备上的「四季魔尘产速」词条与 <code>misc9</code>（+40%）加成。</li>
+            <li><b>献祭 vs 分解</b>：献祭消耗魔尘，把该卡牌季节基值永久加到它对应的属性；分解直接换成魔尘。低阶春 / 夏卡可点「一键分解全部未锁定的春 / 夏卡」快速清尘。</li>
+            <li><b>8 种永久属性</b>：主线攻防 / 冒险力量与韧性 / 全资源上限 / 全资源效率与恢复 / 全部 NGU 速度 / 奇迹与微调速度 / 付丧灵气与小神灵成长 / EXP·QP·掉率综合，倍率公式 <code>1 + coef × 基值^pow</code>，越高收益越平缓。</li>
+            <li><b>锁定保护</b>：每张卡都可以点「🔒 锁定」，锁住的卡不会被一键分解，也不能手动献祭 / 分解；点「🔓 解锁」即可恢复。</li>
+            <li><b>离线也走</b>：关掉页面再回来，离线步长照样推进魔尘产出与卡牌凝聚（卡组满 12 张后会暂停凝聚，先把卡献祭 / 分解掉再继续）。</li>
+          </ul>
+        </div>
+
+        <div class="mg-top qs-hud">
+          <div class="mg-stat"><span>四季魔尘</span><b id="crd-hud-dust">0</b></div>
+          <div class="mg-stat"><span>卡组暂存</span><b id="crd-hud-cards">0 / 12</b></div>
+          <div class="mg-stat"><span>下一张</span><b id="crd-hud-next">20:00</b></div>
+          <div class="mg-stat"><span>凝聚速度</span><b id="crd-hud-speed">×1.00</b></div>
+          <div class="mg-stat"><span>魔尘产出</span><b id="crd-hud-dustrate">+1 / 分钟</b></div>
+          <div class="mg-stat"><span>已献祭 / 已分解</span><b><span id="crd-hud-cast">0</span> / <span id="crd-hud-yeet">0</span></b></div>
+        </div>
+        <div class="qs-bar crd-prog"><i id="crd-fill"></i></div>
+
+        <div class="block-title">
+          <span>8 种永久卡牌属性</span>
+          <span class="block-sum">跨重生 · 跨难度永久保留</span>
+        </div>
+        <div class="crd-attrs" id="crd-attrs"></div>
+
+        <div class="block-title">
+          <span>四季卡组暂存栏</span>
+          <span class="block-sum"><button class="btn btn-mini" id="btn-crd-yeet-low" type="button">♻️ 一键分解全部未锁定的春 / 夏卡</button></span>
+        </div>
+        <div class="crd-list" id="crd-list"></div>
+
+        <div class="ngu-note" id="crd-note" hidden>历史击败第 228 关「拉尔瓦·蝶符「盛夏的鳞粉风暴」」后解锁四季卡牌。</div>
+        <div class="ngu-note">
+          四季卡牌不占背包格，也不会因异变轮回或挑战而清空。每张卡牌带一个季节（决定基值与献祭 / 分解价格）和一个随机属性类型；献祭前先看清它对应哪条属性。
+          卡组满 12 张后自动停止凝聚，记得及时献祭高阶秋 / 冬卡或分解低阶春 / 夏卡。
         </div>
       </section>
 
@@ -1346,18 +1400,18 @@
 </div>
 
 <!-- 静态配置数据（挂载到 window.GAME_DATA） -->
-  <script src="data/core.js?v=0.21.4"></script>
-  <script src="data/stages.js?v=0.21.4"></script>
-  <script src="data/adventure.js?v=0.21.4"></script>
-  <script src="data/systems.js?v=0.21.4"></script>
+  <script src="data/core.js?v=0.22.0"></script>
+  <script src="data/stages.js?v=0.22.0"></script>
+  <script src="data/adventure.js?v=0.22.0"></script>
+  <script src="data/systems.js?v=0.22.0"></script>
 
   <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
-  <script src="js/state.js?v=0.21.4"></script>
-  <script src="js/formulas.js?v=0.21.4"></script>
-  <script src="js/training.js?v=0.21.4"></script>
-  <script src="js/adventure.js?v=0.21.4"></script>
-  <script src="js/systems.js?v=0.21.4"></script>
-  <script src="js/info_shop.js?v=0.21.4"></script>
-  <script src="js/main.js?v=0.21.4"></script>
+  <script src="js/state.js?v=0.22.0"></script>
+  <script src="js/formulas.js?v=0.22.0"></script>
+  <script src="js/training.js?v=0.22.0"></script>
+  <script src="js/adventure.js?v=0.22.0"></script>
+  <script src="js/systems.js?v=0.22.0"></script>
+  <script src="js/info_shop.js?v=0.22.0"></script>
+  <script src="js/main.js?v=0.22.0"></script>
 </body>
 </html>

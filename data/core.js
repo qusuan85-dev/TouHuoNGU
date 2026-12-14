@@ -399,6 +399,17 @@
       fmt:function(v){ return String(Math.max(0, v | 0)); },
       get:function(){ return shopLevel('diggerEfficiency'); },
       apply:function(){}
+    },
+    {
+      /* 四季卡牌凝聚加速（第 228 关解锁）：floor(400 × 2.0^L)，10 级合计 409,200 EXP
+         配合装备 / misc9 的卡速词条，缩短四季卡牌凝聚间隔 */
+      id:'cardSpeed', group:'sys', name:'四季卡牌凝聚加速',
+      unit:1, unitLabel:'级', unlockStage:228, maxBought:10,
+      desc:'每级：四季卡牌凝聚速度 +3%（满级 ×1.30，与装备 / misc9 卡速乘算）',
+      costOf:function(bought){ return Math.floor(400 * Math.pow(2.0, bought)); },
+      fmt:function(v){ return String(Math.max(0, v | 0)); },
+      get:function(){ return shopLevel('cardSpeed'); },
+      apply:function(){}
     }
   ];
 

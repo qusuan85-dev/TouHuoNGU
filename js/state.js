@@ -121,6 +121,9 @@ var VOLUMES       = GAME_DATA.VOLUMES;
 
 var QUEST_CONFIG = GAME_DATA.QUEST_CONFIG;
 var QP_SHOP = GAME_DATA.QP_SHOP;
+var CARD_SEASONS = GAME_DATA.CARD_SEASONS;
+var CARD_DEFS = GAME_DATA.CARD_DEFS;
+var CARDS_CONFIG = GAME_DATA.CARDS_CONFIG;
 
 var VERSION = 4;
 
@@ -373,6 +376,7 @@ var NAV_ITEMS = [
   { id:'macguffins', label:'小神灵', hint:'历史击败第 153 关「响子·山谷回声」后解锁' },
   { id:'tsuku', label:'付丧灵气', hint:'历史击败第 178 关「若鹭姬·水符」后解锁' },
   { id:'quests', label:'幻想乡委托板', hint:'历史击败第 203 关「铃瑚」后解锁' },
+  { id:'cards', label:'四季卡牌', hint:'历史击败第 228 关「拉尔瓦·蝶符」后解锁' },
   { id:'wish', label:'信仰与奇迹', hint:'通关第 100 关 · 进入《地灵殿篇》第 102 关后解锁信仰' },
   { id:'adventure', label:'幻想乡冒险', hint:'历史击败第 10 关「琪露诺·完美冻结」后解锁' },
   { id:'inventory', label:'物品栏',     hint:'历史击败第 10 关「琪露诺·完美冻结」后解锁' }
@@ -380,7 +384,7 @@ var NAV_ITEMS = [
 ];
 
 /* 视图仍然保留，轮回 / 商店从左侧按钮进入，冒险与物品栏在导航栏 */
-var VIEW_IDS = ['training', 'incursion', 'ngu', 'blood', 'adventure', 'sakura', 'money', 'wish', 'diggers', 'macguffins', 'tsuku', 'quests', 'inventory', 'rebirth', 'expShop', 'sellout', 'info'];
+var VIEW_IDS = ['training', 'incursion', 'ngu', 'blood', 'adventure', 'sakura', 'money', 'wish', 'diggers', 'macguffins', 'tsuku', 'quests', 'cards', 'inventory', 'rebirth', 'expShop', 'sellout', 'info'];
 
 /* 左上角快捷分配：预设值 */
 var PRESETS = ['max', 'half', 'quarter', 'spareHalf'];
@@ -630,6 +634,17 @@ function defaultState(){
     qp: { current:0, total:0 },
     qpShop: {},
 
+    /* —— 四季卡牌（第 228 关解锁）：独立卡组暂存栏，跨重生永久保留 —— */
+    cards: {
+      dust: 0,            // 四季魔尘
+      genTimer: 0,        // 下一张卡牌的凝聚进度（秒，达到 genSeconds 出 1 张）
+      seq: 0,             // 卡牌自增 id
+      target: 'atk',      // 当前选中的献祭属性
+      cards: [],          // { id, season, attr, locked }
+      cast: {},           // attr -> 永久基值 pts
+      castCount: 0, yeetCount: 0, dustTotal: 0
+    },
+
     /* —— 自动推进：解锁下一阶时自动分流 —— */
     trainingAuto: false,
 
@@ -693,7 +708,8 @@ function defaultState(){
       myouren:false, senjin:false, misc5:false, nue:false,
       graveyard:false, mausoleum:false, misc6:false, tanuki:false,
       wakai:false, keijou:false, misc7:false, raiko:false,
-      dream:false, lunar:false, misc8:false, hecatia:false
+      dream:false, lunar:false, misc8:false, hecatia:false,
+      shunka:false, houhu:false, okina:false, misc9:false
     },
 
     /* —— 界面状态（一并存入存档） —— */
@@ -1164,6 +1180,37 @@ function sanitize(raw){
     : (legacy && legacy.kind === 'minor' ? legacy : null);
   s.quests.minor = sanitizeQuestEntry(minorSrc, QUEST_CONFIG.minorNeedMin, QUEST_CONFIG.minorNeedMax);
   if (s.quests.minor) delete s.quests.minor.id;
+
+  /* —— 四季卡牌：老档没有 cards 时安全初始化；卡牌只认合法季节 / 属性，超额截到容量 —— */
+  var crdSrc = (raw.cards && typeof raw.cards === 'object') ? raw.cards : {};
+  var seasonMap = {}, attrMap = {};
+  for (var csi = 0; csi < CARD_SEASONS.length; csi++) seasonMap[CARD_SEASONS[csi].id] = true;
+  for (var cdi = 0; cdi < CARD_DEFS.length; cdi++) attrMap[CARD_DEFS[cdi].id] = true;
+  s.cards.dust = clampNum(numOr(crdSrc.dust, 0), CARDS_CONFIG.dustMax);
+  s.cards.genTimer = Math.max(0, Math.min(CARDS_CONFIG.genSeconds, numOr(crdSrc.genTimer, 0)));
+  s.cards.seq = clampInt(numOr(crdSrc.seq, 0), 0, Number.MAX_SAFE_INTEGER);
+  s.cards.target = attrMap[crdSrc.target] ? crdSrc.target : 'atk';
+  s.cards.castCount = clampInt(numOr(crdSrc.castCount, 0), 0, Number.MAX_SAFE_INTEGER);
+  s.cards.yeetCount = clampInt(numOr(crdSrc.yeetCount, 0), 0, Number.MAX_SAFE_INTEGER);
+  s.cards.dustTotal = clampNum(numOr(crdSrc.dustTotal, 0), Number.MAX_SAFE_INTEGER);
+  s.cards.cards = [];
+  if (Array.isArray(crdSrc.cards)){
+    for (var cci = 0; cci < crdSrc.cards.length && s.cards.cards.length < CARDS_CONFIG.capacity; cci++){
+      var cOne = crdSrc.cards[cci];
+      if (!cOne || typeof cOne !== 'object') continue;
+      if (!seasonMap[cOne.season] || !attrMap[cOne.attr]) continue;
+      var cid = clampInt(numOr(cOne.id, 0), 0, Number.MAX_SAFE_INTEGER);
+      if (cid <= 0) cid = ++s.cards.seq;
+      else if (cid > s.cards.seq) s.cards.seq = cid;
+      s.cards.cards.push({ id: cid, season: cOne.season, attr: cOne.attr, locked: cOne.locked === true });
+    }
+  }
+  s.cards.cast = {};
+  var castSrc = (crdSrc.cast && typeof crdSrc.cast === 'object') ? crdSrc.cast : {};
+  for (var cdi2 = 0; cdi2 < CARD_DEFS.length; cdi2++){
+    var caid = CARD_DEFS[cdi2].id;
+    s.cards.cast[caid] = clampNum(numOr(castSrc[caid], 0), CARDS_CONFIG.castMax);
+  }
 
   /* —— 第二轮：战斗运行态（读档后一律不处于战斗中） —— */
   if (raw.combat && typeof raw.combat === 'object'){
@@ -1749,7 +1796,8 @@ function sanitize(raw){
     myouren:false, senjin:false, misc5:false, nue:false,
     graveyard:false, mausoleum:false, misc6:false, tanuki:false,
     wakai:false, keijou:false, misc7:false, raiko:false,
-    dream:false, lunar:false, misc8:false, hecatia:false
+    dream:false, lunar:false, misc8:false, hecatia:false,
+    shunka:false, houhu:false, okina:false, misc9:false
   };
   if (raw.setBonus && typeof raw.setBonus === 'object'){
     for (var sk in s.setBonus){
@@ -1793,6 +1841,7 @@ function sanitize(raw){
 
   /* 未解锁的页面不允许作为初始视图 */
   if (s.ui.view === 'quests' && s.incursion.bestStageEver < QUEST_CONFIG.unlockStage) s.ui.view = 'training';
+  if (s.ui.view === 'cards' && s.incursion.bestStageEver < CARDS_CONFIG.unlockStage) s.ui.view = 'training';
   if (s.ui.view === 'diggers' && s.incursion.bestStageEver < DIGGER_UNLOCK_STAGE) s.ui.view = 'training';
   if (s.ui.view === 'rebirth' && !s.incursion.rebirthUnlocked) s.ui.view = 'training';
   if (s.ui.view === 'wish' && s.incursion.bestStageEver < FAITH_UNLOCK_STAGE) s.ui.view = 'training';
@@ -1951,6 +2000,14 @@ function clampUsageFields(s){
     capNumField(s.money, 'multProg', PROGRESS_MAX);
   }
   /* v0.21.2：付丧灵气的进度池单独用 TSUKU_PROG_MAX 收口（等级仍是 TSUKU_MAX_LV） */
+  if (s.cards){
+    capNumField(s.cards, 'dust', CARDS_CONFIG.dustMax);
+    capNumField(s.cards, 'genTimer', CARDS_CONFIG.genSeconds);
+    capNumField(s.cards, 'dustTotal', Number.MAX_SAFE_INTEGER);
+    if (s.cards.cast){
+      for (k in s.cards.cast) capNumField(s.cards.cast, k, CARDS_CONFIG.castMax);
+    }
+  }
   if (s.tsuku && s.tsuku.lv){
     for (k in s.tsuku.lv){
       var tkRow = s.tsuku.lv[k];
@@ -2123,6 +2180,8 @@ function simulateOffline(seconds){
   var moneyLvBefore = moneyState().speedLv + '/' + moneyState().multLv;
 
   var bloodBefore = gameState.blood.total;
+  var cardsLenBefore = (gameState.cards && Array.isArray(gameState.cards.cards)) ? gameState.cards.cards.length : 0;
+  var cardsDustBefore = (gameState.cards && isFinite(gameState.cards.dust)) ? gameState.cards.dust : 0;
   var titanCdBefore = {};
   for (var tb = 0; tb < TITANS.length; tb++) titanCdBefore[TITANS[tb].id] = titanState(TITANS[tb]).cooldown;
 
@@ -2162,6 +2221,8 @@ function simulateOffline(seconds){
     if (typeof stepTsuku === 'function') stepTsuku(dt);
     /* v0.21.3：委托板也随离线步长推进（90 分钟补发 + 佛系 5 秒 1 点） */
     if (typeof stepQuests === 'function') stepQuests(dt);
+    /* v0.22.0：四季卡牌离线也照常凝聚 + 产魔尘 */
+    if (typeof stepCards === 'function') stepCards(dt);
     stepFaith(dt);
     stepWishes(dt);
     stepHacks(dt);
@@ -2232,6 +2293,8 @@ function simulateOffline(seconds){
   if (report.nguMagic){
     for (i = 0; i < report.nguMagic.length; i++) report.nguTotal += report.nguMagic[i].gain;
   }
+  report.cardsNew = Math.max(0, (gameState.cards && gameState.cards.cards ? gameState.cards.cards.length : 0) - cardsLenBefore);
+  report.cardsDust = Math.max(0, (gameState.cards ? gameState.cards.dust : 0) - cardsDustBefore);
   report.moneyLv = moneyLvBefore + ' → ' + moneyState().speedLv + '/' + moneyState().multLv;
   report.diggerStopped = diggerCountBefore > 0 && diggerActiveCount() === 0;
 
@@ -2284,6 +2347,12 @@ function showOfflineReport(report){
     if (report.faith > 0) html += '<div class="off-row"><span>信仰</span><b>+' + fmt(report.faith) + '</b></div>';
     if (report.wishGain > 0) html += '<div class="off-row"><span>守矢奇迹</span><b>+' + report.wishGain + ' 级</b></div>';
     if (report.hackGain > 0) html += '<div class="off-row"><span>隙间微调</span><b>+' + report.hackGain + ' 级</b></div>';
+  }
+  if (typeof cardsUnlocked === 'function' && cardsUnlocked() && ((report.cardsNew || 0) > 0 || (report.cardsDust || 0) > 0)){
+    html += '<div class="off-row"><span>四季卡牌</span><b>' +
+      ((report.cardsNew || 0) > 0 ? ('凝聚 ' + report.cardsNew + ' 张') : '') +
+      ((report.cardsNew || 0) > 0 && (report.cardsDust || 0) > 0 ? ' · ' : '') +
+      ((report.cardsDust || 0) > 0 ? ('四季魔尘 +' + fmt(report.cardsDust)) : '') + '</b></div>';
   }
   if (sakuraUnlocked() && (report.sakuraMature > 0 || report.sakuraRipe > 0)){
     html += '<div class="off-row"><span>西行妖</span><b>' +

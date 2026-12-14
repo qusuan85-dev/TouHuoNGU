@@ -306,6 +306,54 @@
 
 
 
+  /* ---- 四季卡牌（Cards，第 228 关解锁）----
+     独立卡组暂存栏（不占背包），默认每 20 分钟凝聚 1 张随机季节卡牌，
+     冒险击杀怪物每次额外缩短 2 秒冷却；卡速受装备 / 经验商店 / misc9 加成。
+     卡牌带一个季节（稀有度 + 基值）与一个永久属性类型：
+       献祭（Cast）消耗四季魔尘，把该季节 base 点基值永久加进对应属性；
+       分解（Yeet）返还魔尘；每张卡可锁定保护。
+     属性倍率 = 1 + coef × pts^pow（平滑递减，跨重生 / 跨难度永久保留）。 */
+  var CARD_SEASONS = [
+    { id:'spring', name:'春·樱粉', rarity:'普通', weight:55, base:1.0,  castCost:10,  yeet:6,  color:'#E86FA8',
+      desc:'樱花魔力凝成的普通卡，拆尘或献祭都顺手。' },
+    { id:'summer', name:'夏·翠绿', rarity:'精良', weight:28, base:2.2,  castCost:22,  yeet:14, color:'#2E9E5B',
+      desc:'盛夏魔力凝成的精良卡，基值 ×2.2。' },
+    { id:'autumn', name:'秋·枫橙', rarity:'史诗', weight:13, base:5.0,  castCost:48,  yeet:32, color:'#D2691E',
+      desc:'漫山红叶烧出的史诗卡，基值 ×5.0。' },
+    { id:'winter', name:'冬·冰金', rarity:'传说', weight:4,  base:12.0, castCost:100, yeet:70, color:'#C9A227',
+      desc:'严冬暴雪压出的传说金卡，基值 ×12.0。' }
+  ];
+
+  var CARD_DEFS = [
+    { id:'atk',  name:'主线攻防', short:'攻防', coef:0.030, pow:0.82,
+      desc:'主线总攻击与总防御永久提升：1 + 0.03 × 基值^0.82。' },
+    { id:'adv',  name:'冒险力量与韧性', short:'冒险', coef:0.025, pow:0.82,
+      desc:'冒险力量与韧性永久提升：1 + 0.025 × 基值^0.82。' },
+    { id:'cap',  name:'全资源上限', short:'上限', coef:0.030, pow:0.82,
+      desc:'灵力 / 魔力 / 信仰上限永久提升：1 + 0.03 × 基值^0.82。' },
+    { id:'eff',  name:'全资源效率与恢复', short:'效率', coef:0.025, pow:0.82,
+      desc:'灵力 / 魔力 / 信仰的效率与恢复速度永久提升：1 + 0.025 × 基值^0.82。' },
+    { id:'ngu',  name:'全部 NGU 速度', short:'NGU', coef:0.030, pow:0.82,
+      desc:'灵力 NGU 与魔力 NGU 进度速度永久提升：1 + 0.03 × 基值^0.82。' },
+    { id:'wish', name:'奇迹与微调速度', short:'奇迹', coef:0.030, pow:0.82,
+      desc:'守矢奇迹与隙间微调速度永久提升：1 + 0.03 × 基值^0.82。' },
+    { id:'grow', name:'付丧灵气与小神灵成长', short:'成长', coef:0.025, pow:0.82,
+      desc:'付丧灵气生长与小神灵成长速度永久提升：1 + 0.025 × 基值^0.82。' },
+    { id:'luck', name:'EXP / QP / 掉率综合', short:'综合', coef:0.015, pow:0.78,
+      desc:'EXP 获取、QP 获取与冒险掉率永久提升：1 + 0.015 × 基值^0.78。' }
+  ];
+
+  var CARDS_CONFIG = {
+    unlockStage: 228,
+    capacity: 12,          // 四季卡组暂存栏容量（不占背包）
+    genSeconds: 20 * 60,   // 基础凝聚间隔 20 分钟
+    killReduceSec: 2,      // 每次冒险击杀额外缩短 2 秒
+    dustPerMin: 1,         // 基础四季魔尘自动产出 1 / 分钟
+    dustMax: 1e15,
+    castMax: 1e15,         // 单属性基值上限（防溢出）
+    shopSpeedPerLv: 0.03   // 经验商店「四季卡牌凝聚加速」每级 +3%
+  };
+
   /* —— 导出 —— */
   window.GAME_DATA.NGU_DEFS = NGU_DEFS;
   /* —— 幻想乡委托板（第 203 关解锁）——
@@ -428,4 +476,7 @@
   window.GAME_DATA.DIGGER_SLOT_MAX = DIGGER_SLOT_MAX;
   window.GAME_DATA.WISH_DEFS = WISH_DEFS;
   window.GAME_DATA.HACK_DEFS = HACK_DEFS;
+  window.GAME_DATA.CARD_SEASONS = CARD_SEASONS;
+  window.GAME_DATA.CARD_DEFS = CARD_DEFS;
+  window.GAME_DATA.CARDS_CONFIG = CARDS_CONFIG;
 })();

@@ -21,7 +21,8 @@
     { tier:8, base:3000, name:'Ⅷ级灵石', desc:'从魔界法界裂缝里捡回来的星尘结晶，摸上去像一块冻住的星空。法界的物理常数在这里不太管事，反正拍上去就是能加属性。' },
     { tier:9, base:10000, name:'Ⅸ级灵石', desc:'大祀庙地基里挖出来的十七条宪法碎石，每一块都刻着“以肝为贵”。灵梦拿它砸装备时，隐约听见有人在念条文。' },
     { tier:10, base:30000, name:'Ⅹ级灵石', desc:'雷鼓把和太鼓敲裂时崩出来的雷灵石，握在手里还在按 4/4 拍发抖。外世界电源供的电，确实比万宝槌稳当多了。' },
-    { tier:11, base:100000, name:'Ⅺ级灵石', desc:'赫卡提亚把地球、月球与异界三颗星球摆成三角时压出来的界外灵石，握在手里能听见三种地狱同时回声。她说这是“欢迎光临”的伴手礼，你决定不追问价格。' }
+    { tier:11, base:100000, name:'Ⅺ级灵石', desc:'赫卡提亚把地球、月球与异界三颗星球摆成三角时压出来的界外灵石，握在手里能听见三种地狱同时回声。她说这是“欢迎光临”的伴手礼，你决定不追问价格。' },
+    { tier:12, base:300000, name:'Ⅻ级灵石', desc:'摩多罗隐岐奈打开后户之门时从四季夹缝里掉出来的秘神结晶，四种季节在石头里同时流转。她说这是通关普通难度的终极伴手礼——至于邪恶难度能拍出什么颜色，得你自己去问。' }
   ];
 
 /* v0.20.14：所有定时泰坦的「自动退治」前置手动击杀次数统一为 2 杀（攻防门槛不变）
@@ -145,6 +146,17 @@ var TITANS = [
       expBase:720, expStep:35, expCap:660,
       dropRate:0.12, setKey:'hecatia', ap:45,
       awayText:'赫卡提亚回三界地狱换演出服去了'
+    },
+    {
+      id:'okina', zone:30, name:'摩多罗隐岐奈', title:'绝对秘神 · 后户之国的支配者',
+      hp:3.2e40, power:8.5e39, toughness:6.8e39,
+      cooldown:100 * 60,
+      skillEvery:4, skillMult:2.35, skillHeal:0.04,
+      skillLog:'「后符·秘神的绝对领域！」四季星辰与无数后门同时压了下来。',
+      autoKills:TITAN_AUTO_KILLS, autoPower:1.53e40, autoTough:1.22e40,
+      expBase:820, expStep:40, expCap:760,
+      dropRate:0.12, setKey:'okina', ap:50,
+      awayText:'隐岐奈坐回黄金轮椅，回秘神之门后翻四季的下一页去了'
     }
   ];
 
@@ -490,6 +502,43 @@ var TITANS = [
     }
   });
 
+  /* ---- 天空璋（第 28~30 号冒险图）：shunka / houhu / okina / misc9 ----
+     不改动 misc ~ misc8；misc9 是第 9 套独立收集套装，四件散件靠各自 zone 混进 28 / 29 两张图的掉落池。 */
+  Object.assign(EQUIP_SETS, {
+    shunka: {
+      name:'四季狂乱之森套', zone:28,
+      items:[
+        { id:'larva_wing', name:'拉尔瓦的凤蝶之翼', short:'凤蝶之翼', slot:'trinket', base:{ power: 8.0e34, toughness: 1.1e35 }, gb:{ capPct:30.0, cardSpeedPct:40.0, hpRegenPct:30.0 }, desc:'拉尔瓦暴走后抖落的那对蓝色凤蝶翅膀，翅脉里还残着盛夏魔力。别在背后能自动把周围的季节魔力吸过来凝成卡牌，顺便让你挨打时回血回得飞快。' },
+        { id:'nemuno_cleaver', name:'山姥磨亮的菜刀', short:'山姥菜刀', slot:'weapon', base:{ power: 1.6e35, toughness: 8.5e34 }, gb:{ mainAtkPct:48.0, advPowerPct:32.0, qpPct:25.0 }, desc:'坂田合欢扛在肩上那把雪亮大菜刀，刀刃上全是“再靠近一步就切片”的物理劝退。拿去砍怪时，连委托板上的委托物都会自己掉出来。' }
+      ]
+    },
+    houhu: {
+      name:'后户之国套', zone:29,
+      items:[
+        { id:'mai_bamboo', name:'舞的疯狂竹枝', short:'狂舞竹枝', slot:'weapon', base:{ power: 1.3e37, toughness: 6.5e36 }, gb:{ mainAtkPct:55.0, nguSpeedPct:40.0, cardDustPct:35.0 }, desc:'丁礼田舞转圈跳舞时挥的那两根绿色竹枝，敲在敌人身上会留下“生命力暴走”的节奏。拿在手里，四季魔尘也跟着你的舞步往外冒。' },
+        { id:'satono_fan', name:'里乃的秘仪折扇', short:'秘仪折扇', slot:'trinket', base:{ power: 7.5e36, toughness: 9.5e36 }, gb:{ faithCapPct:35.0, wishPct:30.0, hackPct:30.0, dropPct:35.0 }, desc:'尔子田里乃用来抽取精神力的红白折扇，扇面上画着看不懂的秘仪纹路。扇一下，信仰、奇迹与微调的研究进度都跟着轻飘飘地涨。' }
+      ]
+    },
+    okina: {
+      name:'秘神之门套', zone:30,
+      items:[
+        { id:'okina_wheelchair', name:'秘神的黄金轮椅', short:'黄金轮椅', slot:'body', base:{ power: 4.2e39, toughness: 8.5e39 }, gb:{ mainDefPct:70.0, advToughPct:55.0, hpMaxPct:50.0 }, desc:'摩多罗隐岐奈端坐的那把华丽黄金轮椅，椅背上刻着四扇季节之门。把它当防具穿在身上之后，你挨打时的气场像极了一位坐着不动就能压场的大贤者。' },
+        { id:'okina_hat', name:'摩多罗的星辰乌帽', short:'星辰乌帽', slot:'head', base:{ power: 4.5e39, toughness: 5.0e39 }, gb:{ allCapPct:55.0, wishPct:40.0, hackPct:40.0, expPct:40.0 }, desc:'那顶缀满星辰的乌帽，帽檐下装着整个后户之国的星空。戴上它，灵魔信上限一起变宽，连看别人研究奇迹都像在看慢动作。' },
+        { id:'okina_fan', name:'绝对秘神之扇', short:'秘神之扇', slot:'weapon', base:{ power: 8.5e39, toughness: 4.2e39 }, gb:{ mainAtkPct:70.0, advPowerPct:45.0, tsukuSpeedPct:35.0, macGrowPct:30.0 }, desc:'隐岐奈轻轻一挥就能调动四季魔力的折扇，扇骨是后户之门的门轴做的。挥出去时，围在你身边的付丧神和小神灵都像被按了加速键。' },
+        { id:'okina_key', name:'后户万能钥匙', short:'后户钥匙', slot:'trinket', base:{ power: 4.8e39, toughness: 5.6e39 }, gb:{ cardSpeedPct:45.0, cardDustPct:45.0, qpPct:40.0, dropPct:40.0 }, desc:'能打开后户之国任意一扇门的万能钥匙，钥匙齿上缠着春夏秋冬四色细线。挂在身上，四季卡牌凝聚得又快又密，连委托点数都像被后门偷偷送来。' }
+      ]
+    },
+    misc9: {
+      name:'天空璋收集套装', zone:0,
+      items:[
+        { id:'aunn_stone', name:'阿吽的狛犬护符', short:'狛犬护符', slot:'head', zone:28, base:{ power: 8.5e34, toughness: 1.2e35 }, gb:{ mainDefPct:40.0, tsukuSpeedPct:30.0, macGrowPct:25.0 }, desc:'高丽野阿吽脖子上那枚狛犬护符的复刻品，挂着它连石头都愿意多看你两眼。付丧灵气和小神灵尤其喜欢凑到护符边上蹭灵气。' },
+        { id:'narumi_hat', name:'成美的地藏斗笠', short:'地藏斗笠', slot:'body', zone:28, base:{ power: 8.0e34, toughness: 1.6e35 }, gb:{ mainDefPct:48.0, hpMaxPct:35.0, magicCapPct:25.0 }, desc:'矢田寺成美那顶宽大的地藏斗笠，边缘还沾着魔法森林的雪。披在肩上像背了一座会移动的雪地地藏，连魔力上限都被冻得更厚实了。' },
+        { id:'backdoor_cloak', name:'后户之门披风', short:'后门披风', slot:'body', zone:29, base:{ power: 6.5e36, toughness: 1.3e37 }, gb:{ mainDefPct:50.0, allCapPct:40.0, diggerPct:38.0 }, desc:'用后户之国里那些一直没关上的木门帘缝成的披风。披上之后，灵力魔力信仰都像背后多开了一扇门一样涨得更宽，连寻宝队都学会走后门了。' },
+        { id:'four_seasons_crown', name:'四季错乱之冠', short:'四季之冠', slot:'head', zone:29, base:{ power: 8.0e36, toughness: 1.1e37 }, gb:{ mainAtkPct:30.0, mainDefPct:30.0, expPct:40.0, cardSpeedPct:30.0 }, desc:'把春樱、夏阳、秋枫、冬雪四顶小王冠错位叠在一起的奇怪头饰。戴上之后季节彻底乱套，但卡牌凝聚速度与 EXP 却因此意外地顺畅。' }
+      ]
+    }
+  });
+
   /* ---- ITEM_MAP ---- */
   var ITEM_MAP = {};
   (function(){
@@ -621,6 +670,22 @@ var TITANS = [
       hp:[5.5e34, 5.5e34], power:[1.4e34, 1.4e34], tough:[1.1e34, 1.1e34],
       monsters:['赫卡提亚·拉碧斯拉祖利'],
       setKey:'hecatia', dropRate:0.12, unlockStage:225, stoneTier:11 }
+  ]);
+
+  /* v0.22.0：第 28~30 号冒险图（天空璋 / 四季狂乱之森 / 后户之国 / 秘神之门），接在 27 号泰坦图之后 */
+  ZONES.push.apply(ZONES, [
+    { id:28, name:'四季狂乱之森', sub:'春樱与夏阳、秋枫与冬雪挤在同一片林子里', safe:false,
+      hp:[4.5e35, 9.0e36], power:[1.5e35, 3.0e36], tough:[1.5e35, 3.0e36],
+      monsters:['暴走樱妖', '盛夏蝶群', '红叶山姥', '雪地地藏'],
+      setKey:'shunka', dropRate:0.0010, unlockStage:232, stoneTier:11, stoneTiers:[10, 11] },
+    { id:29, name:'后户之国', sub:'漂着无数扇神秘木门的四季异空间', safe:false,
+      hp:[3.5e37, 7.5e38], power:[1.2e37, 2.5e38], tough:[1.2e37, 2.5e38],
+      monsters:['绿衣舞童', '粉扇童子', '后门守卫', '四季魔力团'],
+      setKey:'houhu', dropRate:0.0009, unlockStage:241, stoneTier:11 },
+    { id:30, name:'秘神之门 · 泰坦', sub:'摩多罗隐岐奈的后户至深之门，每 100 分钟开启', safe:false, titan:true,
+      hp:[3.2e40, 3.2e40], power:[8.5e39, 8.5e39], tough:[6.8e39, 6.8e39],
+      monsters:['摩多罗隐岐奈'],
+      setKey:'okina', dropRate:0.12, unlockStage:250, stoneTier:12 }
   ]);
 
   /* ---- ADV_SKILLS ---- */

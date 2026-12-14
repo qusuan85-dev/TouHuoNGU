@@ -99,7 +99,8 @@ function equipBonus(){
       nguSpeedPct:0, expPct:0, bloodPct:0,
       hpRegenPct:0, sakuraSeedPct:0, moneyPct:0, watchPct:0,
       faithCapPct:0, faithPowerPct:0, faithBarsPct:0, wishPct:0, hackPct:0,
-      tsukuSpeedPct:0, tsukuBankPct:0, macGrowPct:0, allCapPct:0, qpPct:0, questDropPct:0, advPowerPct:0, advToughPct:0, hpMaxPct:0
+      tsukuSpeedPct:0, tsukuBankPct:0, macGrowPct:0, allCapPct:0, qpPct:0, questDropPct:0, advPowerPct:0, advToughPct:0, hpMaxPct:0,
+      cardSpeedPct:0, cardDustPct:0
     };
   }
   var out = {
@@ -107,6 +108,7 @@ function equipBonus(){
     mainAtkPct:0, mainDefPct:0,
     tsukuSpeedPct:0, tsukuBankPct:0, macGrowPct:0, allCapPct:0,
     qpPct:0, questDropPct:0, advPowerPct:0, advToughPct:0, hpMaxPct:0,
+    cardSpeedPct:0, cardDustPct:0,
     capPct:0, powerPct:0, barsPct:0,
     magicCapPct:0, magicPowerPct:0,
     bossAtkPct:0, bossDefPct:0, dropPct:0, diggerPct:0, macPct:0,
@@ -150,6 +152,8 @@ function equipBonus(){
     out.tsukuBankPct  += (g.tsukuBankPct || 0) * k;    // v0.21.0：付丧灵气入库比例（百分点）
     out.macGrowPct    += (g.macGrowPct || 0) * k;      // v0.21.0：小神灵成长速度
     out.allCapPct     += (g.allCapPct || 0) * k;       // v0.21.0：全资源上限
+    out.cardSpeedPct  += (g.cardSpeedPct || 0) * k;    // v0.22.0：四季卡牌产速
+    out.cardDustPct   += (g.cardDustPct || 0) * k;     // v0.22.0：四季魔尘产速
     out.expPct        += (g.expPct || 0) * k;
     out.bloodPct      += (g.bloodPct || 0) * k;
     out.hpRegenPct    += (g.hpRegenPct || 0) * k;
@@ -244,6 +248,15 @@ function equipBonus(){
     out.allCapPct += 40;
   }
 
+  if (gameState.setBonus.misc9){                         // 天空璋收集套装：四季轮转的后户神权
+    /* 全攻防 ×5.0 → getTotals 的 coreMul / adventureStats()（misc9Mul(5)，无装挑战屏蔽） */
+    out.cardSpeedPct += 40;   // 四季卡牌生成速度 +40%
+    out.cardDustPct += 40;    // 四季魔尘获取 +40%
+    out.expPct += 40;         // EXP 获取 +40%
+    out.qpPct += 40;          // QP 获取 +40%（qpGainMul 只读 equipBonus().qpPct）
+    out.allCapPct += 60;      // 全资源上限 +60%（末尾折进 capPct / magicCapPct / faithCapPct）
+  }
+
   if (gameState.setBonus.misc8){                         // 绀珠传收集套装：纯粹无瑕的绀珠神力
     /* 分工（避免和别的乘区叠成平方）：
        全攻防 ×4.0   → getTotals 的 coreMul（misc8Mul(4)，含无装挑战屏蔽）+ adventureStats()；
@@ -276,7 +289,8 @@ function expGainMul(){
   var mul = (1 + (((equipBonus().expPct || 0) + nguMagicEffects().expPct + achBonus().expPct +
     challengeBonus().expPct + bloodPerkEffects().expPct) / 100)) * selloutExpMul() * hackMul('h_exp')
     * diggerExpMul()      // 寻宝队：鼠鼠经验探测器
-    * macMul('rainbow');  // 小神灵：虹欲（EXP）
+    * macMul('rainbow')    // 小神灵：虹欲（EXP）
+    * cardMul('luck');    // v0.22.0：四季卡牌 · EXP / QP / 掉率综合
   /* 微调 / 寻宝的指数项可能顶到 double 上限：收口到 NUM_MAX，避免奖励算出 Infinity */
   if (!isFinite(mul) || mul > NUM_MAX) return NUM_MAX;
   return mul > 0 ? mul : 1;
@@ -292,8 +306,9 @@ function adventureStats(){
   var dgMul = diggerAdvMul() * macMul('white');   // 寻宝队冒险锚 × 小神灵白欲
   /* v0.21.0：付丧灵气 · 扫帚之魂（冒险力量 / 韧性） */
   var tkAdv = (typeof tsukuMul === 'function') ? tsukuMul('broom') : 1;
-  var power = Math.floor((b.power + eq.power) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * (1 + eq.advPowerPct / 100));
-  var tough = Math.floor((b.toughness + eq.toughness) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * (1 + eq.advToughPct / 100));
+  var cardAdv = cardMul('adv') * misc9Mul(5);   // v0.22.0：四季卡牌 · 冒险 + misc9 全攻防 ×5
+  var power = Math.floor((b.power + eq.power) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * cardAdv * (1 + eq.advPowerPct / 100));
+  var tough = Math.floor((b.toughness + eq.toughness) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * cardAdv * (1 + eq.advToughPct / 100));
 
   return {
     power: power,
@@ -309,27 +324,27 @@ function adventureStats(){
 function energyCapEff(){
   var cb = challengeBonus();
   if (cb.cirnoLock) return 99;   // ⑨⑨！挑战锁死优先于一切加成
-  return gameState.energy.cap * (1 + (equipBonus().capPct + cb.capPct) / 100) * macMul('blue') * qpCapMul();
+  return gameState.energy.cap * (1 + (equipBonus().capPct + cb.capPct) / 100) * macMul('blue') * qpCapMul() * cardMul('cap');
 }
 
 function energyPowerEff(){
-  return gameState.energy.power * (1 + equipBonus().powerPct / 100);
+  return gameState.energy.power * (1 + equipBonus().powerPct / 100) * cardMul('eff');
 }
 
 /** 灵力恢复（含 ⑨号勋章 等恢复词条） */
 function energyBarsEff(){
-  return gameState.energy.bars * (1 + equipBonus().barsPct / 100) * macMul('blue');
+  return gameState.energy.bars * (1 + equipBonus().barsPct / 100) * macMul('blue') * cardMul('eff');
 }
 
 /** 魔力上限 / 效率（含红魔套词条） */
 function magicCapEff(){
   var cb = challengeBonus();
   if (cb.cirnoLock) return 99;   // ⑨⑨！
-  return gameState.magic.cap * (1 + (equipBonus().magicCapPct + cb.magicCapPct) / 100) * macMul('green') * qpCapMul();
+  return gameState.magic.cap * (1 + (equipBonus().magicCapPct + cb.magicCapPct) / 100) * macMul('green') * qpCapMul() * cardMul('cap');
 }
 
 function magicPowerEff(){
-  return gameState.magic.power * (1 + equipBonus().magicPowerPct / 100) * macMul('green');
+  return gameState.magic.power * (1 + equipBonus().magicPowerPct / 100) * macMul('green') * cardMul('eff');
 }
 
 /* ---------- 冒险：地图 ---------- */
@@ -416,7 +431,8 @@ function switchZone(dir){
    ========================================================= */
 var TITAN_SHORT = {
   marisa:'1号·魔理沙', yuyuko:'2号·幽幽子', eternity:'3号·辉夜/妹红',
-  suwako:'4号·诹访子', koishi:'5号·恋恋', nue:'6号·鵺', mamizou:'7号·猯藏', raiko:'8号·雷鼓', hecatia:'9号·赫卡提亚'
+  suwako:'4号·诹访子', koishi:'5号·恋恋', nue:'6号·鵺', mamizou:'7号·猯藏', raiko:'8号·雷鼓', hecatia:'9号·赫卡提亚',
+  okina:'10号·隐岐奈'
 };
 
 var advZoneOpen = false;   // 抽屉展开态（只在内存里，不进存档）
@@ -830,7 +846,7 @@ function zoneDropPool(z){
   }
 
   /* 散件池：misc ~ misc7 都按 zone 混入 */
-  var miscSets = ['misc', 'misc2', 'misc3', 'misc4', 'misc5', 'misc6', 'misc7', 'misc8'];
+  var miscSets = ['misc', 'misc2', 'misc3', 'misc4', 'misc5', 'misc6', 'misc7', 'misc8', 'misc9'];
   for (var s = 0; s < miscSets.length; s++){
     var miscSet = EQUIP_SETS[miscSets[s]];
     if (!miscSet) continue;
@@ -861,6 +877,7 @@ function onMonsterKilled(){
   }
 
   questMonsterKilled(z.id);
+  if (typeof cardOnKill === 'function') cardOnKill();   // v0.22.0：击杀缩短四季卡牌凝聚冷却 2 秒
 
   /* 区域头目（每图最后一只）判定：装备掉落享受 1.5 倍基础掉率 */
   var isBossMob = z.monsters.length > 0 && z.monsters[z.monsters.length - 1] === m.name;
@@ -887,7 +904,8 @@ function onMonsterKilled(){
       } else {
         var dest = addItemStatus(dropped);
         var luckyKind = (def.setKey === 'misc' || def.setKey === 'misc2' || def.setKey === 'misc3' ||
-                         def.setKey === 'misc4' || def.setKey === 'misc5') ? 'lucky' : 'good';
+                         def.setKey === 'misc4' || def.setKey === 'misc5' || def.setKey === 'misc6' ||
+                         def.setKey === 'misc7' || def.setKey === 'misc8' || def.setKey === 'misc9') ? 'lucky' : 'good';
         if (dest === 'overflow'){
           pushAdvLog('背包已满，「' + def.name + '」Lv.0 已移入溢出暂存区（' + overflowList().length + '/' + OVERFLOW_MAX + '）', 'warn');
         } else if (dest !== 'salvaged'){
@@ -903,10 +921,10 @@ function onMonsterKilled(){
   var expTable = isBossMob
     ? { 1:1, 2:3, 3:6, 5:15, 7:30, 8:50, 10:90, 11:160, 13:260, 14:420,
         15:670, 16:1050, 17:1700, 18:2700, 19:4300, 20:6900, 21:11000,
-        22:17500, 23:28000, 24:45000, 25:72000, 26:115000, 27:185000 }
+        22:17500, 23:28000, 24:45000, 25:72000, 26:115000, 27:185000, 28:296000, 29:470000, 30:3000000 }
     : { 1:1, 2:2, 3:4, 5:8, 7:16, 8:28, 10:50, 11:90, 13:150, 14:240,
         15:380, 16:600, 17:950, 18:1500, 19:2400, 20:3800, 21:6000,
-        22:9500, 23:15000, 24:24000, 25:38000, 26:60000, 27:95000 };
+        22:9500, 23:15000, 24:24000, 25:38000, 26:60000, 27:95000, 28:152000, 29:240000, 30:1500000 };
   var baseExp = expTable[z.id] || 0;
 
   if (baseExp > 0 && Math.random() < (isBossMob ? 0.15 : 0.03)){
@@ -917,7 +935,11 @@ function onMonsterKilled(){
 
   /* 强化石：普通 22% / 区域头目 50%（独立掉率，不挤占装备） */
   if (Math.random() < (isBossMob ? STONE_DROP_BOSS : STONE_DROP_NORMAL)){
-    dropStone(z.stoneTier || 1);
+    var dropTier = z.stoneTier || 1;
+    if (Array.isArray(z.stoneTiers) && z.stoneTiers.length){
+      dropTier = z.stoneTiers[Math.floor(Math.random() * z.stoneTiers.length)];
+    }
+    dropStone(dropTier);
   }
 
   a.monster = null;
@@ -945,6 +967,7 @@ function titanAutoUnlocked(def){
 function onTitanKilled(def, isAuto){
   if (!def) return;
   var t = titanState(def);
+  if (typeof cardOnKill === 'function') cardOnKill();   // v0.22.0：泰坦击杀也缩短卡牌凝聚冷却 2 秒
 
   /* 先按击杀前的计数判定形态，再累加 */
   var form = titanForm(def);
@@ -964,7 +987,7 @@ function onTitanKilled(def, isAuto){
   pushAdvLog('泰坦掉落了 ' + apGain + ' AP', 'lucky');
 
   var set = EQUIP_SETS[def.setKey];
-  var titanDrop = Math.min(1, (def.dropRate || 0) * selloutDropMul() * tsukuMul('mallet'));   // v0.21.0 万宝槌余韵也吃泰坦掉落
+  var titanDrop = Math.min(1, (def.dropRate || 0) * selloutDropMul() * tsukuMul('mallet') * cardMul('luck'));   // v0.21.0 万宝槌余韵；v0.22.0 四季卡牌综合
   if (set && Math.random() < titanDrop){
     var dropId = null;
     if (form && form.dropIds && form.dropIds.length){
@@ -1186,6 +1209,10 @@ function checkSetBonus(){
                  key === 'lunar' ? 3600 :
                  key === 'misc8' ? 4000 :
                  key === 'hecatia' ? 4500 :
+                 key === 'shunka' ? 4600 :
+                 key === 'houhu' ? 5000 :
+                 key === 'okina' ? 6000 :
+                 key === 'misc9' ? 5500 :
                  key === 'tanuki' ? 2400 :
                  key === 'myouren' ? 1100 :
                  key === 'senjin' ? 1300 :
@@ -1207,6 +1234,11 @@ function checkSetBonus(){
     if (key === 'misc8'){
       pushAdvLog('图鉴完成：纯粹无瑕的绀珠神力（全攻防 ×4 · QP +35% · 灵气与小神灵成长 ×1.6 · 全资源上限 +50% · +' + reward + ' EXP）', 'good');
       toast('纯粹无瑕的绀珠神力已激活');
+      continue;
+    }
+    if (key === 'misc9'){
+      pushAdvLog('图鉴完成：四季轮转的后户神权（全攻防 ×5.0 · 卡牌生成与魔尘 +40% · EXP 与 QP +40% · 全资源上限 +60% · +' + reward + ' EXP）', 'good');
+      toast('四季轮转的后户神权已激活');
       continue;
     }
     if (key === 'misc6'){
@@ -2025,8 +2057,8 @@ function stoneValue(st){
 
 function stoneLabel(st){
   if (!st) return '';
-  /* v0.21.3：阶位表补到 Ⅺ（之前只到 Ⅶ，Ⅷ～Ⅹ 一律显示成 `?`） */
-  var roman = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ', 'Ⅷ', 'Ⅸ', 'Ⅹ', 'Ⅺ'][stoneTierDef(st.tier).tier] || '?';
+  /* v0.21.3：阶位表补到 Ⅺ；v0.22.0：补到 Ⅻ */
+  var roman = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ', 'Ⅷ', 'Ⅸ', 'Ⅹ', 'Ⅺ', 'Ⅻ'][stoneTierDef(st.tier).tier] || '?';
   return (st.type === 'tough' ? '韧' : '力') + roman;
 }
 
@@ -2422,7 +2454,8 @@ function updateTitanStatus(){
     nue: '鵺：正体不明，先打为敬！',
     mamizou: '猯藏：变个身再打！',
     raiko: '雷鼓：四拍开场，跟不跟得上是你的事！',
-    hecatia: '赫卡提亚：Welcome Hell，来都来了！'
+    hecatia: '赫卡提亚：Welcome Hell，来都来了！',
+    okina: '隐岐奈：后户之门已开，来试试四季的终极舞台吧！'
   };
 
   for (var i = 0; i < TITANS.length; i++){
@@ -2522,7 +2555,7 @@ function buildAdventureUI(){
     （index.html 已有 auto-kill-wrap8 / wrap9，js/main.js 只绑到 7 号；
      门槛判定走各泰坦自身的 autoKills / autoPower / autoTough，见 titanAutoUnlocked） */
 function bindTitanAutoExtra(){
-  for (var n = 8; n <= 9; n++){
+  for (var n = 8; n <= 10; n++){
     var box = E('adv-autokill' + n);
     if (!box || box.dataset.titanBound) continue;
     box.dataset.titanBound = '1';
@@ -2737,6 +2770,15 @@ function updateAdventureView(){
     wrap9.hidden = !(zoneUnlocked(t9.zone) && titanAutoUnlocked(t9));
     var box9 = E('adv-autokill9');
     if (box9 && box9.checked !== !!titanState(t9).autoKill) box9.checked = !!titanState(t9).autoKill;
+  }
+
+  /* 10 号泰坦（摩多罗隐岐奈） */
+  var wrap10 = E('auto-kill-wrap10');
+  if (wrap10 && TITANS[9]){
+    var t10 = TITANS[9];
+    wrap10.hidden = !(zoneUnlocked(t10.zone) && titanAutoUnlocked(t10));
+    var box10 = E('adv-autokill10');
+    if (box10 && box10.checked !== !!titanState(t10).autoKill) box10.checked = !!titanState(t10).autoKill;
   }
 
   /* 技能冷却条 */
