@@ -87,8 +87,14 @@ function buildBossTables(){
   }
 }
 
-function bossMaxHp(stage){
-  if (isEvil()){
+/**
+ * 指定关卡 Boss 满血。difficulty 缺省时按当前全局难度（isEvil()）；
+ * v0.24.1（审计 P1-02）：读档清洗时必须显式传入「目标存档难度」，
+ * 不能拿当前全局难度去查表——跨难度导入会补错关卡的满血。
+ */
+function bossMaxHp(stage, difficulty){
+  var evilMode = (difficulty != null) ? (difficulty === 'evil') : isEvil();
+  if (evilMode){
     if (!EVIL_HP_CACHE.length) buildEvilBossTables();
     var en = Math.max(1, Math.min(EVIL_BOSS_COUNT, stage | 0));
     return EVIL_HP_CACHE[en];
@@ -98,8 +104,10 @@ function bossMaxHp(stage){
   return BOSS_HP_CACHE[n];
 }
 
-function bossAtk(stage){
-  if (isEvil()){
+/** 指定关卡 Boss 攻击（difficulty 口径同 bossMaxHp） */
+function bossAtk(stage, difficulty){
+  var evilMode = (difficulty != null) ? (difficulty === 'evil') : isEvil();
+  if (evilMode){
     if (!EVIL_ATK_CACHE.length) buildEvilBossTables();
     var en = Math.max(1, Math.min(EVIL_BOSS_COUNT, stage | 0));
     return EVIL_ATK_CACHE[en];

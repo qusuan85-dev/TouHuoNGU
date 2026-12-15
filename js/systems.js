@@ -3948,11 +3948,54 @@ function challengeStep(dt){
   if (typeof dt === 'number' && isFinite(dt) && dt > 0) act.elapsed += dt;
 
   var def = challengeById(act.id);
-  if (def && def.timeLimit && act.elapsed >= def.timeLimit){
+  if (def && def.timeLimit && act.elapsed >= def.timeLimit - 1e-9){
     toast('超时！「' + def.name + '」挑战失败，Number 已恢复');
     pushLog('【挑战】' + def.name + ' 超时失败', 'bad');
     finishChallenge(false);
   }
+}
+
+/**
+ * v0.24.1（审计 P1-01）：限时挑战在后台 / 离线长时补算中的切分。
+ *   · 返回 { act, def, timed, limit, remaining, segSec }；
+ *   · segSec = 本次补算中「应处于挑战内」的秒数（≤ 剩余时间；非限时挑战为整段）；
+ *   · 调用方据此把长时补算切成「挑战内」与「超时后」两段，保证挑战时钟与养成同一时间基准。
+ */
+function challengeAwaySplit(seconds){
+  var act = challengeActiveChallenge();
+  if (!act) return null;
+  var def = challengeById(act.id);
+  var limit = (def && def.timeLimit > 0) ? def.timeLimit : 0;
+  var elapsed = Math.max(0, numOr(act.elapsed, 0));
+  var remaining = limit > 0 ? Math.max(0, limit - elapsed) : Infinity;
+  var sec = Math.max(0, numOr(seconds, 0));
+  return {
+    act: act,
+    def: def,
+    timed: limit > 0,
+    limit: limit,
+    remaining: remaining,
+    segSec: limit > 0 ? Math.min(sec, remaining) : sec
+  };
+}
+
+/**
+ * v0.24.1（审计 P1-01）：离线补算中限时挑战到点判负。
+ * 只做状态收尾（恢复永久 Number、清空挑战、写日志），不调 updateUI / saveGame / toast，
+ * 避免在离线结算中途刷界面或写盘；离线汇总弹窗由调用方在结算结束后统一展示。
+ * 返回 { id, name, limit, keep } 供离线报告补一行；没有进行中的限时挑战返回 null。
+ */
+function timeoutChallengeOffline(act, def){
+  if (!act || !def || !(def.timeLimit > 0)) return null;
+  var keep = Math.max(1, numOr(gameState.challenge && gameState.challenge.savedNumber, 1));
+  if (gameState.rebirth) gameState.rebirth.number = keep;
+  if (gameState.challenge){
+    gameState.challenge.active = null;
+    gameState.challenge.savedNumber = 1;
+  }
+  if (typeof achCheckAt !== 'undefined') achCheckAt = 0;
+  pushLog('【挑战】' + def.name + ' 后台超时失败（限时 ' + Math.round(def.timeLimit / 60) + ' 分钟），永久 Number 已恢复 ×' + fmtMult(keep), 'bad');
+  return { id: def.id, name: def.name, limit: def.timeLimit, keep: keep };
 }
 
 /* ---------- 界面 ---------- */

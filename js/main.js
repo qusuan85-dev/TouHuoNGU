@@ -20,7 +20,40 @@ function reconcileAway(seconds){
   sec = Math.min(sec, 86400);
   if (sec < 0.05) return 0;
 
-  /* 长时间离开：安全衔接离线引擎，避免单次循环太大 */
+  /* v0.24.1（审计 P1-01）：限时挑战期间的长时后台补算必须消耗挑战时钟。
+     先按挑战剩余时间用在线同款快进（战斗 / 挑战时钟 / 养成同一时间基准，到点由 challengeStep 判负，
+     提前通关也会正常结算），剩余时间再按原有规则处理：≤30 分钟继续前台快进，>30 分钟交给离线引擎。 */
+  var split = (typeof challengeAwaySplit === 'function') ? challengeAwaySplit(sec) : null;
+  if (split && split.timed){
+    var appliedSplit = 0;
+    if (split.segSec > 0.001) appliedSplit += runStepCatchUp(split.segSec);
+    /* 恰好卡在超时边界 / 浮点误差：补一次挑战时钟判定，确保到点必判负 */
+    var stillAct = (typeof challengeActiveChallenge === 'function') ? challengeActiveChallenge() : null;
+    if (stillAct && stillAct === split.act && split.limit > 0 &&
+        Math.max(0, numOr(stillAct.elapsed, 0)) >= split.limit - 1e-9){
+      challengeStep(0);
+    }
+    var rest = Math.max(0, sec - appliedSplit);
+    if (rest > 0.001){
+      if (rest > CATCHUP_MAX_SEC){
+        var repSplit = null;
+        try { repSplit = simulateOffline(rest); } catch (e){ repSplit = null; }
+        if (repSplit){
+          pushLog('后台离开 ' + durStr(repSplit.seconds) + '，已按离线结算补齐', 'good');
+          try { showOfflineReport(repSplit); } catch (e2){ /* 弹窗失败不影响已结算的状态 */ }
+          appliedSplit += repSplit.seconds;
+        } else {
+          appliedSplit += runStepCatchUp(rest);
+        }
+      } else {
+        appliedSplit += runStepCatchUp(rest);
+      }
+    }
+    gameState.meta.playTime += appliedSplit;
+    return appliedSplit;
+  }
+
+  /* 长时间离开：安全衔接离线引擎，避免单次循环太大（限时挑战已在 simulateOffline 内按剩余时间切分） */
   if (sec > CATCHUP_MAX_SEC){
     var report = null;
     try { report = simulateOffline(sec); } catch (e){ report = null; }
@@ -31,9 +64,20 @@ function reconcileAway(seconds){
     return report.seconds;
   }
 
-  /* 短～中时离开：批量快进，步长 1s → 2s → 5s，超过预算就换粗步长收尾 */
+  /* 短～中时离开：批量快进（步长 1s → 2s → 5s，带预算兜底） */
+  var applied = runStepCatchUp(sec);
+  gameState.meta.playTime += applied;
+  return applied;
+}
+
+/**
+ * 短～中时后台快进：步长 1s → 2s → 5s，超过预算就换粗步长收尾。
+ * 只推进游戏状态（stepGame 内部记 totalPlaySeconds / rebirth.elapsed），
+ * 不碰 meta.playTime——由调用方按实际补算的总秒数统一入账，避免拆分场景重复或漏记。
+ */
+function runStepCatchUp(sec){
   var t0 = Date.now();
-  var remain = sec;
+  var remain = Math.max(0, sec);
   var applied = 0;
   var guard = 0;
 
@@ -54,7 +98,6 @@ function reconcileAway(seconds){
     remain -= d2;
   }
 
-  gameState.meta.playTime += applied;
   return applied;
 }
 

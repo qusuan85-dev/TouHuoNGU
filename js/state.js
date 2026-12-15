@@ -1421,19 +1421,30 @@ function sanitize(raw){
   s.quests.minor = sanitizeQuestEntry(minorSrc, QUEST_CONFIG.minorNeedMin, QUEST_CONFIG.minorNeedMax);
   if (s.quests.minor) delete s.quests.minor.id;
 
-  /* —— 第二轮：战斗运行态（读档后一律不处于战斗中） —— */
+  /* —— 第二轮：战斗运行态（读档后一律不处于战斗中） ——
+     v0.24.1（审计 P1-02）：Boss 满血必须按「目标存档难度」查表（s.difficulty），
+     不能读全局 gameState.difficulty——跨难度导入时全局还停在旧难度，
+     缺血量 / 越界血量会被补成另一张表的数值（偏低秒杀、偏高永不回落）。 */
+  var targetBossMaxHp = bossMaxHp(s.incursion.stage, s.difficulty);
   if (raw.combat && typeof raw.combat === 'object'){
     var cb = raw.combat;
+    var savedBossStage = clampInt(numOr(cb.bossStage, s.incursion.stage), 1, curBossCap);
+    var savedBossHp = numOr(cb.bossHp, NaN);
     s.combat.auto = (cb.auto === true);
     s.combat.playerHp = Math.max(0, numOr(cb.playerHp, 100));
-    s.combat.bossStage = clampInt(numOr(cb.bossStage, s.incursion.stage), 1, curBossCap);
-    s.combat.bossHp = Math.max(0, numOr(cb.bossHp, bossMaxHp(s.combat.bossStage)));
     s.combat.taunt = clampInt(numOr(cb.taunt, 0), 0, 1);
+    /* 只保留「确实属于目标关卡、且落在 (0, 满血] 内」的存档血量；其余一律按目标难度满血重算 */
+    var keepBossHp = (savedBossStage === s.incursion.stage) &&
+                     isFinite(savedBossHp) && savedBossHp > 0 && savedBossHp <= targetBossMaxHp;
+    s.combat.bossHp = keepBossHp ? savedBossHp : targetBossMaxHp;
+  } else {
+    s.combat.bossHp = targetBossMaxHp;
   }
   s.combat.fighting = false;
   s.combat.atkAcc = 0;
   s.combat.bossStage = s.incursion.stage;
-  if (!(s.combat.bossHp > 0)) s.combat.bossHp = bossMaxHp(s.incursion.stage);
+  /* 兜底：无 combat 段 / 血量为 0 / 越界时也保证落在目标难度的满血上 */
+  if (!(s.combat.bossHp > 0) || s.combat.bossHp > targetBossMaxHp) s.combat.bossHp = targetBossMaxHp;
 
   /* —— 第二轮：异变轮回 —— */
   if (raw.rebirth && typeof raw.rebirth === 'object'){
@@ -2500,6 +2511,9 @@ function simulateOffline(seconds){
   var stepSize = sec > 7200 ? 5 : 1;
 
   var report = { seconds: sec, train: [], ngu: [], nguMagic: [], blood: 0, titanWoke: false };
+  /* v0.24.1（审计 P1-01）：离线期间若有进行中的限时挑战，按剩余时间切分——到点判超时并恢复永久 Number，
+     剩余时间按正常规则结算；非限时挑战的计时也随离线步长推进（与养成同一时间基准）。 */
+  var chalTimeout = null;
   var i;
 
   var beforeTrain = {}, beforeNgu = {}, beforeMgu = {};
@@ -2527,6 +2541,23 @@ function simulateOffline(seconds){
 
   for (var elapsed = 0; elapsed < sec;){
     var dt = Math.min(stepSize, sec - elapsed);
+
+    /* 限时挑战：先看剩余时间。已到点 → 先判超时并解除挑战限制，再用同一时刻继续结算；
+       未到点 → 本步不跨过超时点（到点那一步仍按挑战内规则结算，下一步起恢复正常规则）。 */
+    var cAct = (typeof challengeActiveChallenge === 'function') ? challengeActiveChallenge() : null;
+    var cDef = cAct ? challengeById(cAct.id) : null;
+    var cLimit = (cDef && cDef.timeLimit > 0) ? cDef.timeLimit : 0;
+    if (cAct && cLimit > 0){
+      var cLeft = Math.max(0, cLimit - Math.max(0, numOr(cAct.elapsed, 0)));
+      if (cLeft <= 0){
+        var failNow = timeoutChallengeOffline(cAct, cDef);
+        if (failNow) chalTimeout = failNow;
+        else if (gameState.challenge) gameState.challenge.active = null;   // 兜底：绝不让同一步无限循环
+        continue;
+      }
+      if (dt > cLeft) dt = cLeft;
+    }
+
     var drain = diggerDrainTotal();
     if (drain > 0 && moneyState().current < (drain - moneyPerSec()) * dt){
       // 接近断供时按在线的时间步结算剩余可支付时段。
@@ -2573,7 +2604,18 @@ function simulateOffline(seconds){
     stepFaith(dt);
     stepWishes(dt);
     stepHacks(dt);
+
+    /* 挑战时钟与离线步进同基准推进：所有进行中的挑战都累计已用时；限时挑战到点判超时。
+       （超时后 challenge.active 已清空，下一步起 challengeBonus() 自动恢复常态） */
+    if (cAct && cAct === challengeActiveChallenge()){
+      cAct.elapsed = Math.max(0, numOr(cAct.elapsed, 0)) + dt;
+      if (cLimit > 0 && cAct.elapsed >= cLimit - 1e-9){
+        var failEnd = timeoutChallengeOffline(cAct, cDef);
+        if (failEnd) chalTimeout = failEnd;
+      }
+    }
   }
+  if (chalTimeout) report.challengeTimeout = chalTimeout;
 
   /* 泰坦冷却推进 */
   for (var td = 0; td < TITANS.length; td++){
@@ -2724,6 +2766,10 @@ function showOfflineReport(report){
   }
   if (report.cooking && report.cooking.meals > 0){
     html += '<div class="off-row"><span>夜雀食堂</span><b>离线自动上菜 ' + fmt(report.cooking.meals) + ' 锅，获得 ' + fmt(report.cooking.cp) + ' CP！</b></div>';
+  }
+  if (report.challengeTimeout){
+    var cto = report.challengeTimeout;
+    html += '<div class="off-row"><span>挑战</span><b>「' + cto.name + '」后台超时失败（限时 ' + Math.round(cto.limit / 60) + ' 分钟），永久 Number 已恢复 ×' + fmtMult(cto.keep) + '</b></div>';
   }
 
   html += '<div class="off-note">离线期间不战斗、不冒险，只结算挂机产出。</div>';

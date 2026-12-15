@@ -1475,10 +1475,20 @@ function pushOverflow(item){
     return 'stored';
   }
 
-  /* 溢出区也满了：只有当新东西比现有最不值钱的更值钱、且那件没锁定时才换入 */
-  var worst = 0;
-  for (var i = 1; i < list.length; i++) if (overflowScore(list[i]) < overflowScore(list[worst])) worst = i;
-  if (overflowScore(item) > overflowScore(list[worst]) && !list[worst].locked){
+  /* 溢出区也满了：在「未锁定」的物品里挑最不值钱的，只有新东西评分严格更高才换入。
+     v0.24.1（审计 P2-03）：原先先选全区最低分再判锁定，一把锁定的最低分装备会把整个溢出区堵死；
+     现在锁定的物品永远不动，可替换候选只看未锁定项；全部锁定则直接折算 EXP。 */
+  var worst = -1;
+  var worstScore = Infinity;
+  for (var i = 0; i < list.length; i++){
+    if (!list[i] || list[i].locked) continue;
+    var sc = overflowScore(list[i]);
+    if (sc < worstScore){
+      worstScore = sc;
+      worst = i;
+    }
+  }
+  if (worst >= 0 && overflowScore(item) > worstScore){
     var victim = list[worst];
     list[worst] = item;
     var exp = addExp(itemSalvageExp(victim));
