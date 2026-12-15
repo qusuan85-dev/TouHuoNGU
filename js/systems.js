@@ -11,6 +11,13 @@ var EVIL_CHALLENGES      = (window.GAME_DATA && window.GAME_DATA.EVIL_CHALLENGES
 var EVIL_NGU_UNLOCK_STAGE = (window.GAME_DATA && typeof window.GAME_DATA.EVIL_NGU_UNLOCK_STAGE === 'number') ? window.GAME_DATA.EVIL_NGU_UNLOCK_STAGE : 3;
 var EVIL_CHAL_UNLOCK_STAGE = (window.GAME_DATA && typeof window.GAME_DATA.EVIL_CHAL_UNLOCK_STAGE === 'number') ? window.GAME_DATA.EVIL_CHAL_UNLOCK_STAGE : 10;
 
+/* ---------- v0.24.0 夜雀食堂（Cooking）数据别名（data/systems.js 已先加载，全部带兜底） ---------- */
+var COOKING_CONFIG = (window.GAME_DATA && window.GAME_DATA.COOKING_CONFIG) ? window.GAME_DATA.COOKING_CONFIG
+  : { unlockEvilStage:12, baseDurationSec:7200, maxOfflineMeals:1000, eatMinProgress:0.10, recipeMin:0, recipeMax:10, recipeDefault:5 };
+var COOKING_MEALS = (window.GAME_DATA && window.GAME_DATA.COOKING_MEALS) ? window.GAME_DATA.COOKING_MEALS : [];
+var COOKING_INGREDIENTS = (window.GAME_DATA && window.GAME_DATA.COOKING_INGREDIENTS) ? window.GAME_DATA.COOKING_INGREDIENTS : [];
+var COOKING_UPGRADES = (window.GAME_DATA && window.GAME_DATA.COOKING_UPGRADES) ? window.GAME_DATA.COOKING_UPGRADES : [];
+
 function reclaimAll(){
   var refund = 0;
   for (var i = 0; i < ALL_IDS.length; i++){
@@ -46,6 +53,19 @@ function reclaimAll(){
   else toast('当前没有已分配的灵力');
 }
 
+/* ---------- v0.24.0：邪恶禁魔试炼 —— 魔力分配封印统一守卫 ---------- */
+function magicSealedNow(){
+  if (typeof challengeBonus !== 'function') return false;
+  var cb = challengeBonus();
+  return !!(cb && cb.magicSealed);
+}
+/** 封印中返回 true 并弹提示；调用方直接 return 即可 */
+function magicSealBlock(){
+  if (!magicSealedNow()) return false;
+  toast('【邪恶禁魔试炼中】魔力分配暂时封印，达成目标关卡后自动解封');
+  return true;
+}
+
 /* ---------- 幻想乡 NGU 界面 ---------- */
 var NGU_REFS = {};
 
@@ -69,7 +89,9 @@ function nguMagicCost(id){
 
 function nguMagicEffects(){
   var out = { bloodPct:0, expPct:0, cdPct:0, sakuraPct:0, boostPct:0 };
-  if (challengeBonus().nguDisabled) return out;   // 琪露诺智商挑战：NGU 全线停摆
+  var cbM = challengeBonus();
+  /* 琪露诺智商挑战：NGU 全线停摆；v0.24.0 邪恶断网修行 / 邪恶禁魔试炼：魔力 NGU 倍率锁 1 */
+  if (cbM.nguDisabled || cbM.nguSealed || cbM.magicSealed) return out;
   if (!nguMagicUnlocked()) return out;            // 第 50 关之前魔力 NGU 未开通
   var g = gameState.nguMagic;
   if (!g) return out;
@@ -83,6 +105,9 @@ function nguMagicEffects(){
 
 function nguMagicProgressStep(dt){
   if (!nguMagicUnlocked()) return;
+  /* v0.24.0：邪恶断网修行 / 邪恶禁魔试炼期间魔力 NGU 进度暂停 */
+  var cbP = challengeBonus();
+  if (cbP.nguSealed || cbP.magicSealed) return;
   var rate = magicNguSecRate();
 
   for (var i = 0; i < NGU_MAGIC_DEFS.length; i++){
@@ -137,15 +162,19 @@ function setNguTarget(id, mode, v){
 /** 每 tick：达标的 NGU 把分配顺流给下一条没达标的 */
 function stepNguTargets(){
   if (!qolNguTarget()) return;
+  /* v0.24.0：邪恶断网修行时全部 NGU 暂停；邪恶禁魔试炼时魔力 NGU 链暂停 */
+  var cbT = (typeof challengeBonus === 'function') ? challengeBonus() : null;
+  if (cbT && cbT.nguSealed) return;
   var leftOver = 0;
   var chains = [
     { defs: NGU_DEFS, store: gameState.ngu, refresh: refreshIdle,
       capOf: function(id){ return allocCapFor(nguCost(id), nguSecRate()); } },
-    { defs: NGU_MAGIC_DEFS, store: gameState.nguMagic, refresh: refreshMagicIdle,
+    (cbT && cbT.magicSealed) ? null : { defs: NGU_MAGIC_DEFS, store: gameState.nguMagic, refresh: refreshMagicIdle,
       capOf: function(id){ return allocCapFor(nguMagicCost(id), magicNguSecRate()); } }
   ];
 
   for (var c = 0; c < chains.length; c++){
+    if (!chains[c]) continue;
     var defs = chains[c].defs;
     var store = chains[c].store;
     var moved = false;
@@ -283,6 +312,7 @@ function nguMagicAmountFor(id, dir){
 
 function nguMagicAlloc(id, dir){
   if (!nguMagicUnlocked()) return;
+  if (magicSealBlock()) return;
   var t = gameState.nguMagic[id];
   if (!t) return;
 
@@ -302,6 +332,7 @@ function nguMagicAlloc(id, dir){
 
 function nguMagicCap(id){
   if (!nguMagicUnlocked()) return;
+  if (magicSealBlock()) return;
   var t = gameState.nguMagic[id];
   if (!t) return;
 
@@ -1128,6 +1159,7 @@ function ritualAmountFor(id, dir){
 
 function ritualAlloc(id, dir){
   if (!magicUnlocked()) return;
+  if (magicSealBlock()) return;
   var t = gameState.blood.rituals[id];
   if (!ritualUnlocked(id)) return;
 
@@ -1149,6 +1181,7 @@ function ritualAlloc(id, dir){
 
 function ritualCap(id){
   if (!magicUnlocked()) return;
+  if (magicSealBlock()) return;
   var t = gameState.blood.rituals[id];
   var need = tickNeed(ritualCost(id), ritualSecRate());
   var diff = need - t.alloc;
@@ -1518,6 +1551,7 @@ function wishPoolSet(key, v){
 
 function wishPoolAct(key, act){
   if (!wishUnlocked()){ toast(wishLockHint()); return; }
+  if (key === 'm' && magicSealBlock()) return;
   var cur = wishPoolValue(key);
   var idle = Math.floor(key === 'e' ? gameState.energy.idle : key === 'm' ? gameState.magic.idle : gameState.faith.idle);
   if (act === 'add'){
@@ -3663,7 +3697,11 @@ function challengeBonus(){
     gearDisabled: false,
     cirnoLock: false,
     nguDisabled: false,
-    bloodDisabled: false
+    bloodDisabled: false,
+    /* v0.24.0：3 项新邪恶挑战的封印标记（见 design 邪恶挑战 5 项矩阵） */
+    evilBasicLock: false,   // 邪恶极简修行：红雾科技 / 守矢奇迹 / 付丧灵气对主线攻防的倍率锁 1
+    magicSealed: false,     // 邪恶禁魔试炼：禁魔力分配，血魔法与魔力 NGU 暂停且倍率锁 1
+    nguSealed: false        // 邪恶断网修行：普通 NGU 与邪恶 NGU 全部倍率锁 1，进度暂停
   };
   if (!gameState.challenge) return out;
 
@@ -3686,6 +3724,9 @@ function challengeBonus(){
     if (act.id === 'noGear' || act.id === 'evilNoGear') out.gearDisabled = true;
     if (act.id === 'cirno'){ out.cirnoLock = true; out.nguDisabled = true; }
     if (act.id === 'noBlood') out.bloodDisabled = true;
+    if (act.id === 'evil_basic') out.evilBasicLock = true;
+    if (act.id === 'evil_no_magic') out.magicSealed = true;
+    if (act.id === 'evil_no_ngu') out.nguSealed = true;
   }
   return out;
 }
@@ -3797,11 +3838,14 @@ function resetRunForChallenge(){
 
 function startChallenge(id){
   var isEvilChal = isEvilChallengeId(id);
+  var def = challengeById(id);
+  if (!def) return;
   if (isEvilChal){
-    /* 邪恶挑战：只在邪恶难度下可开启，且邪恶最高关 >= 10 */
+    /* 邪恶挑战：只在邪恶难度下可开启；每项有各自解锁门槛（缺省为邪恶第 10 关） */
     if (typeof isEvil !== 'function' || !isEvil()){ toast('邪恶挑战只能在邪恶难度下开启'); return; }
-    if (!evilChallengeUnlocked()){
-      toast('击败邪恶第 ' + EVIL_CHAL_UNLOCK_STAGE + ' 关后解锁邪恶挑战');
+    if (!evilChallengeUnlocked(id)){
+      var needStage = (def.unlockEvilStage != null) ? def.unlockEvilStage : EVIL_CHAL_UNLOCK_STAGE;
+      toast('击败邪恶第 ' + needStage + ' 关后解锁「' + def.name + '」');
       return;
     }
   } else if (!challengeUnlocked()){
@@ -3809,9 +3853,6 @@ function startChallenge(id){
     return;
   }
   if (challengeActiveChallenge()){ toast('已在挑战中，先完成或放弃当前挑战'); return; }
-
-  var def = challengeById(id);
-  if (!def) return;
 
   var runs = challengeRuns(id);
   if (runs >= def.runMax){
@@ -3856,7 +3897,7 @@ function finishChallenge(win){
       /* 邪恶挑战：奖励次数写 gameState.evil.challenges = { evilNoGear: n, evilSpeed: n } */
       var ec = (gameState.evil && typeof gameState.evil === 'object') ? gameState.evil : null;
       if (ec){
-        if (!ec.challenges || typeof ec.challenges !== 'object') ec.challenges = { evilNoGear: 0, evilSpeed: 0 };
+        if (!ec.challenges || typeof ec.challenges !== 'object') ec.challenges = defaultEvilChallenges();
         ec.challenges[act.id] = runsBefore + 1;
       }
     } else {
@@ -3924,6 +3965,9 @@ function showChallengeWin(def, runsAfter){
   html += '<div class="off-row"><span>挑战</span><b>' + def.name + '</b></div>';
   html += '<div class="off-row"><span>完成次数</span><b>' + runsAfter + ' / ' + def.runMax + '</b></div>';
   html += '<div class="off-row"><span>永久奖励</span><b>' + def.reward + '</b></div>';
+  if (isEvilChallengeId(def.id) && typeof evilKingCertOn === 'function' && evilKingCertOn()){
+    html += '<div class="off-row"><span>★ 地狱卷王认证</span><b>5 项邪恶挑战全部 3/3 达成：全局 EXP ×1.5 · 夜雀食堂美味度保底 +10%</b></div>';
+  }
   html += '<div class="off-row"><span>Number</span><b>已恢复 ×' + fmtMult(gameState.rebirth.number) + '</b></div>';
   html += '<div class="off-note">「' + def.flavor + '」</div>';
 
@@ -4014,6 +4058,8 @@ function updateChallengeUI(){
 }
 
 function updateChallengeBanner(){
+  /* v0.24.0：被封印系统面板顶部的暗红提示条随当前挑战同步 */
+  syncChallengeSealBanners();
   var banner = E('challenge-banner');
   if (!banner) return;
 
@@ -4028,8 +4074,9 @@ function updateChallengeBanner(){
   var used = Math.floor(elapsed);
   var timeTxt = mmss(used);
 
+  var targetTxt = isEvilChallengeId(act.id) ? ('邪恶第 ' + act.target + ' 关') : ('第 ' + act.target + ' 关');
   var txt = '【挑战中】' + (def ? def.name : act.id) +
-            ' — 目标：击败第 ' + act.target + ' 关' +
+            ' — 目标：击败' + targetTxt +
             '（已用时 ' + timeTxt + ' · 临时 Number ×' + fmtMult(gameState.rebirth.number) + '）';
   if (def && def.timeLimit){
     var left = Math.max(0, def.timeLimit - used);
@@ -4039,6 +4086,65 @@ function updateChallengeBanner(){
   banner.hidden = false;
   var node = E('challenge-banner-text');
   if (node) setText(node, txt);
+}
+
+/**
+ * v0.24.0：邪恶挑战封印提示条（暗红）
+ *   在会被封印的系统面板顶部插入一条 `.evil-seal-banner`（只建一次，之后只改文案 / hidden）：
+ *   · 邪恶极简修行：红雾仪式 / 信仰与奇迹 / 付丧灵气 —— 对主线攻防的倍率锁 1
+ *   · 邪恶禁魔试炼：红雾仪式 / NGU / 怀表与赛钱 / 信仰与奇迹 —— 魔力分配与魔力 NGU 封印
+ *   · 邪恶断网修行：NGU —— 普通与邪恶 NGU 全部倍率锁 1、进度暂停
+ */
+var CHAL_SEAL_VIEWS = [
+  { view:'blood',    id:'seal-blood' },
+  { view:'ngu',      id:'seal-ngu' },
+  { view:'money',    id:'seal-money' },
+  { view:'wish',     id:'seal-wish' },
+  { view:'tsuku',    id:'seal-tsuku' }
+];
+
+function challengeSealText(viewName, act, def){
+  if (!act) return '';
+  var target = isEvilChallengeId(act.id) ? ('邪恶第 ' + act.target + ' 关') : ('第 ' + act.target + ' 关');
+  if (act.id === 'evil_basic'){
+    if (viewName === 'blood' || viewName === 'wish' || viewName === 'tsuku'){
+      return '【邪恶极简修行中】红雾科技 / 守矢奇迹 / 付丧灵气对主线攻防的加成暂时封印，达成' + target + '后自动解封';
+    }
+  }
+  if (act.id === 'evil_no_magic'){
+    if (viewName === 'ngu') return '【邪恶禁魔试炼中】魔力分配与魔力 NGU 暂时封印，达成' + target + '后自动解封';
+    if (viewName === 'blood') return '【邪恶禁魔试炼中】血魔法与魔力分配暂时封印，达成' + target + '后自动解封';
+    if (viewName === 'money' || viewName === 'wish') return '【邪恶禁魔试炼中】魔力分配暂时封印，达成' + target + '后自动解封';
+  }
+  if (act.id === 'evil_no_ngu'){
+    if (viewName === 'ngu') return '【邪恶断网修行中】普通 NGU 与邪恶 NGU 全部倍率锁定为 ×1、进度暂停，达成' + target + '后自动解封';
+  }
+  return '';
+}
+
+function syncChallengeSealBanners(){
+  var act = challengeActiveChallenge();
+  var def = act ? challengeById(act.id) : null;
+  for (var i = 0; i < CHAL_SEAL_VIEWS.length; i++){
+    var cfg = CHAL_SEAL_VIEWS[i];
+    var view = E('view-' + cfg.view);
+    if (!view) continue;
+    var txt = challengeSealText(cfg.view, act, def);
+    var el = E(cfg.id);
+    if (!txt){
+      if (el) el.hidden = true;
+      continue;
+    }
+    if (!el){
+      el = document.createElement('div');
+      el.id = cfg.id;
+      el.className = 'evil-seal-banner';
+      el.setAttribute('role', 'status');
+      view.insertBefore(el, view.firstChild);
+    }
+    if (el.textContent !== txt) el.textContent = txt;
+    el.hidden = false;
+  }
 }
 
 /* =========================================================
@@ -4149,7 +4255,9 @@ function cardDustPerMin(){
   var emCard = 1 + evilNguEffects().cardPct / 100;
   var emDust = (typeof evilMul === 'function') ? evilMul('dust') : 1;
   if (!(emDust > 0) || !isFinite(emDust)) emDust = 1;
-  return flat * qpMul * cardDustMul() * emCard * emDust;
+  /* v0.24.0：夜雀食堂「四季鲜花拼盘」每级 +10% 四季魔尘产速（双向永久） */
+  var cookMayo = (typeof cookingCardMayoMul === 'function') ? cookingCardMayoMul() : 1;
+  return flat * qpMul * cardDustMul() * emCard * emDust * cookMayo;
 }
 
 function cardDustPerSec(){
@@ -4650,20 +4758,31 @@ function evilNguEffects(){
     atkPct:0, trainPct:0, advPct:0, luckPct:0, qpPct:0, resonatePct:0,   /* 灵力 6 项 */
     bloodPct:0, cardPct:0, beardPct:0, wishPct:0, expPct:0              /* 魔力 5 项 */
   };
-  if (!evilNguOwned()) return out;
+  var cbE = (typeof challengeBonus === 'function') ? challengeBonus() : null;
+  var chalExp = (typeof evilChallengeStats === 'function') ? (evilChallengeStats().expPct || 0) : 0;
+  if (!isFinite(chalExp) || chalExp < 0) chalExp = 0;
+  /* v0.24.0：邪恶断网修行 —— 邪恶 NGU 全部倍率锁 1（但邪恶挑战的全局 EXP 奖励不算 NGU 倍率，照常生效） */
+  if ((cbE && cbE.nguSealed) || !evilNguOwned()){
+    out.expPct = chalExp;
+    return out;
+  }
+  /* 邪恶禁魔试炼：邪恶魔力 NGU 的 5 项倍率锁 1（邪恶灵力 NGU 照常） */
+  var magicSealed = !!(cbE && cbE.magicSealed);
   out.atkPct      = evilNguPctOf('e_atk');
   out.trainPct    = evilNguPctOf('e_train');
   out.advPct      = evilNguPctOf('e_adv');
   out.luckPct     = evilNguPctOf('e_luck');
   out.qpPct       = evilNguPctOf('e_qp');
   out.resonatePct = evilNguPctOf('e_resonate');
-  out.bloodPct    = evilNguPctOf('em_blood');
-  out.cardPct     = evilNguPctOf('em_card');
-  out.beardPct    = evilNguPctOf('em_beard');
-  out.wishPct     = evilNguPctOf('em_wish');
-  out.expPct      = evilNguPctOf('em_exp');
+  if (!magicSealed){
+    out.bloodPct    = evilNguPctOf('em_blood');
+    out.cardPct     = evilNguPctOf('em_card');
+    out.beardPct    = evilNguPctOf('em_beard');
+    out.wishPct     = evilNguPctOf('em_wish');
+    out.expPct      = evilNguPctOf('em_exp');
+  }
   /* 邪恶挑战：全局 EXP +25% / 次（与 em_exp 相加后从同一个 expPct 出口给出去） */
-  if (typeof evilChallengeStats === 'function') out.expPct += evilChallengeStats().expPct;
+  out.expPct += chalExp;
   return out;
 }
 
@@ -4674,7 +4793,10 @@ function evilNguEffects(){
  *                        + 邪恶挑战「邪恶无装挑战」累计（+25%/次）
  *                        + 装备 / 套装的 evilNguPct 词条（含 evil_misc1 毕业 +100 = ×2.0）。
  */
-function evilNguSpeedPct(){
+function evilNguSpeedPct(isMagic){
+  /* v0.24.0：邪恶断网修行：邪恶 NGU 速度倍率锁 1 */
+  var cbS = (typeof challengeBonus === 'function') ? challengeBonus() : null;
+  if (cbS && cbS.nguSealed) return 0;
   var base = 0;
   if (typeof challengeBonus === 'function'){
     var cb = challengeBonus();
@@ -4687,12 +4809,23 @@ function evilNguSpeedPct(){
   }
   var stats = (typeof evilChallengeStats === 'function') ? evilChallengeStats() : null;
   var add = (stats && typeof stats.nguSpeedPct === 'number' && isFinite(stats.nguSpeedPct)) ? stats.nguSpeedPct : 0;
+  /* v0.24.0：邪恶禁魔试炼奖励「邪恶魔力 NGU 速度 +30%/次」（加算，只作用于魔力 NGU） */
+  if (isMagic && stats && typeof stats.evilMagicNguSpeedPct === 'number' && isFinite(stats.evilMagicNguSpeedPct)){
+    add += stats.evilMagicNguSpeedPct;
+  }
   return base + add;
 }
 
-function evilNguSpeedMul(){
-  var m = 1 + evilNguSpeedPct() / 100;
-  return (isFinite(m) && m > 0) ? m : 1;
+function evilNguSpeedMul(isMagic){
+  var cbS = (typeof challengeBonus === 'function') ? challengeBonus() : null;
+  if (cbS && cbS.nguSealed) return 1;   // 邪恶断网修行：锁 ×1
+  /* 邪恶魔力 NGU 单独吃「禁魔试炼」+30%/次：evilNguSpeedPct(true) 已把它加算进百分比 */
+  var m = 1 + evilNguSpeedPct(!!isMagic) / 100;
+  if (!(isFinite(m) && m > 0)) m = 1;
+  /* v0.24.0：夜雀食堂「累计美味值 × 灵力提神鳗鱼饭」邪恶 NGU 速度光环（独立乘区，双向永久） */
+  var cookM = (typeof cookingEvilNguSpeedMul === 'function') ? cookingEvilNguSpeedMul() : 1;
+  var out = m * cookM;
+  return (isFinite(out) && out > 0) ? out : 1;
 }
 
 /**
@@ -4707,7 +4840,7 @@ function evilNguSecRate(isMagic){
     if (typeof energyPowerEff === 'function') base = energyPowerEff();
   }
   if (!isFinite(base) || base < 0) base = 0;
-  var rate = base * evilNguSpeedMul();
+  var rate = base * evilNguSpeedMul(!!isMagic);
   return (isFinite(rate) && rate > 0.0001) ? rate : 0.0001;
 }
 
@@ -4718,13 +4851,16 @@ function evilNguSecRate(isMagic){
 function stepEvilNgu(dt){
   if (!(dt > 0) || !isFinite(dt)) return;
   if (!evilNguUnlocked()) return;
+  /* v0.24.0：邪恶断网修行：邪恶 NGU 进度暂停；邪恶禁魔试炼：魔力 NGU 进度暂停 */
+  var cbStep = (typeof challengeBonus === 'function') ? challengeBonus() : null;
+  if (cbStep && cbStep.nguSealed) return;
   var n = evilNguEnsure();
   var rateE = evilNguSecRate(false);
   var rateM = evilNguSecRate(true);
 
   var groups = [
     { defs: EVIL_NGU_DEFS, rate: rateE },
-    { defs: EVIL_NGU_MAGIC_DEFS, rate: rateM }
+    { defs: (cbStep && cbStep.magicSealed) ? [] : EVIL_NGU_MAGIC_DEFS, rate: rateM }
   ];
   for (var g = 0; g < groups.length; g++){
     var defs = groups[g].defs;
@@ -4784,6 +4920,7 @@ function evilNguAlloc(id, dir){
   var def = evilNguDef(id);
   if (!def) return;
   var isMagic = evilNguIsMagicId(id);
+  if (isMagic && magicSealBlock()) return;
   var res = isMagic ? gameState.magic : gameState.energy;
   if (!res) return;
   var n = evilNguEnsure();
@@ -4819,6 +4956,7 @@ function evilNguAllocCap(id){
   var def = evilNguDef(id);
   if (!def) return;
   var isMagic = evilNguIsMagicId(id);
+  if (isMagic && magicSealBlock()) return;
   var res = isMagic ? gameState.magic : gameState.energy;
   if (!res) return;
   var n = evilNguEnsure();
@@ -4861,6 +4999,8 @@ function evilNguAllocCap(id){
 var __evilOrigBloodYieldRaw = (typeof bloodYieldRaw === 'function') ? bloodYieldRaw : null;
 if (__evilOrigBloodYieldRaw){
   bloodYieldRaw = function(){
+    /* v0.24.0：邪恶禁魔试炼：血魔法产出倍率锁 1（进度也暂停） */
+    if (typeof challengeBonus === 'function' && challengeBonus().magicSealed) return 1;
     var base = __evilOrigBloodYieldRaw();
     var pct = evilNguEffects().bloodPct;
     if (!(pct > 0)) return base;
@@ -4887,27 +5027,52 @@ function evilChallengeDef(id){
   return null;
 }
 
-/** 邪恶挑战解锁：当前为邪恶难度，且邪恶最高关 >= 10 */
-function evilChallengeUnlocked(){
+/**
+ * 邪恶挑战解锁（v0.24.0 起按项判定）：
+ *   · 传 id：当前为邪恶难度，且邪恶最高关 >= 该项 unlockEvilStage（缺省 10）；
+ *   · 不传 id：兼容旧调用，按全局门槛 EVIL_CHAL_UNLOCK_STAGE（10）判定。
+ */
+function evilChallengeUnlocked(id){
   if (typeof isEvil !== 'function' || !isEvil()) return false;
   var ev = gameState.evil;
   if (!ev) return false;
-  return intOf(ev.bestStage) >= EVIL_CHAL_UNLOCK_STAGE;
+  var need = EVIL_CHAL_UNLOCK_STAGE;
+  if (id){
+    var d = evilChallengeDef(id);
+    if (d && d.unlockEvilStage != null) need = d.unlockEvilStage;
+  }
+  return intOf(ev.bestStage) >= need;
 }
 
 /**
  * 邪恶挑战永久奖励出口（按已完成次数，0..3；不看当前难度，永久生效）：
- *   evilNoGear 每次：邪恶 NGU 速度 +25%、主线与冒险全攻防 +50%
- *   evilSpeed  每次：四季卡牌产速 +20%、全局 EXP +25%
+ *   evilNoGear      每次：邪恶 NGU 速度 +25%、主线与冒险全攻防 +50%
+ *   evilSpeed       每次：四季卡牌产速 +20%、全局 EXP +25%
+ *   evil_basic      每次：夜雀食堂 CP 获取 +25%（加算）、邪恶基础修行收益 ×1.5（叠乘）
+ *   evil_no_magic   每次：魔力上限与恢复 +35%（加算）、邪恶魔力 NGU 速度 +30%（加算）
+ *   evil_no_ngu     每次：普通与邪恶 NGU 全局速度 +25%（加算）、冒险全攻防 +40%（加算）
+ * 旧 4 个字段（nguSpeedPct / allStatsPct / cardSpeedPct / expPct）名称与口径保持兼容。
  */
 function evilChallengeStats(){
   var g = challengeRuns('evilNoGear');
   var s = challengeRuns('evilSpeed');
+  var b = challengeRuns('evil_basic');
+  var nm = challengeRuns('evil_no_magic');
+  var nn = challengeRuns('evil_no_ngu');
   return {
-    nguSpeedPct: g * 25,
+    nguSpeedPct: g * 25 + nn * 25,          // 邪恶 NGU 速度：无装 +25/次、断网修行 +25/次
     allStatsPct: g * 50,
     cardSpeedPct: s * 20,
-    expPct: s * 25
+    expPct: s * 25,
+    /* —— v0.24.0 新增 3 项 —— */
+    evilBasicRuns: b,
+    cookCPPct: b * 25,                      // 食堂 CP 获取 +25%/次（加算，见 formulas.js getCookingCPMult）
+    evilBasicTrainMul: Math.pow(1.5, b),    // 邪恶基础修行收益 ×1.5^次（叠乘，见 formulas.js getTotals）
+    magicCapPct: nm * 35,                   // 魔力上限与恢复 +35%/次（加算）
+    evilMagicNguSpeedPct: nm * 30,          // 邪恶魔力 NGU 速度 +30%/次（加算）
+    allNguSpeedPct: nn * 25,                // 普通 NGU 全局速度 +25%/次（加算，进 nguSpeedBonus）
+    advAllStatsPct: nn * 40,                // 冒险全攻防 +40%/次（加算，进 adventureStats）
+    kingCert: (typeof evilKingCertOn === 'function') ? evilKingCertOn() : false
   };
 }
 
@@ -5227,7 +5392,7 @@ function buildEvilChallengeUI(){
   var title = document.createElement('div');
   title.className = 'block-title';
   title.style.marginTop = '12px';
-  title.innerHTML = '<span>邪恶挑战</span><span class="block-sum">邪恶第 ' + EVIL_CHAL_UNLOCK_STAGE + ' 关解锁 · 仅邪恶难度</span>';
+  title.innerHTML = '<span>邪恶挑战</span><span class="block-sum">共 ' + EVIL_CHALLENGES.length + ' 项 · 仅邪恶难度 · 逐项解锁</span>';
   group.appendChild(title);
 
   var note = document.createElement('div');
@@ -5301,16 +5466,24 @@ function updateEvilChallengeUI(){
   group.hidden = false;
 
   var evilNow = (typeof isEvil === 'function') && isEvil();
-  var unlocked = evilChallengeUnlocked();
   var act = challengeActiveChallenge();
   var ev = gameState.evil || null;
   var best = ev ? intOf(ev.bestStage) : 0;
+  var allDone = (typeof evilKingCertOn === 'function') && evilKingCertOn();
+  var totalRuns = 0, totalMax = 0;
+  for (var ti = 0; ti < EVIL_CHALLENGES.length; ti++){
+    totalRuns += challengeRuns(EVIL_CHALLENGES[ti].id);
+    totalMax += (EVIL_CHALLENGES[ti].runMax || 3);
+  }
 
   var note = E('evil-chal-note');
   if (note){
-    if (!evilNow) setText(note, '邪恶挑战只在邪恶难度下开放；当前为普通难度，切到邪恶难度并击败第 ' + EVIL_CHAL_UNLOCK_STAGE + ' 关后可发起。');
-    else if (!unlocked) setText(note, '击败邪恶第 ' + EVIL_CHAL_UNLOCK_STAGE + ' 关解锁邪恶挑战（当前邪恶最高：第 ' + best + ' 关）。目标关为邪恶关卡（共 25 关）；挑战内可反复轮內重生，结束后恢复开战前的永久 Number。');
-    else setText(note, '邪恶挑战的目标关是邪恶难度关卡（共 25 关）。挑战会临时把 Number 压回 ×1.00 并重置本轮进度；结束（完成 / 失败 / 放弃）后恢复开战前的永久 Number，挑战里滚出来的不带出。');
+    var certTxt = allDone
+      ? ' ★ 地狱卷王认证已激活：5 项全部 ' + totalMax + '/' + totalMax + ' → 全局 EXP ×1.5 · 夜雀食堂美味度保底 +10%。'
+      : ' 全 5 项完成度 ' + totalRuns + '/' + totalMax + '（全 3/3 → 解锁「地狱卷王认证」：全局 EXP ×1.5 · 夜雀食堂美味度保底 +10%）。';
+    if (!evilNow) setText(note, '邪恶挑战只在邪恶难度下开放；当前为普通难度。切到邪恶难度后按各卡门槛解锁（邪恶第 10 / 12 / 14 / 16 关）。' + certTxt);
+    else if (best < EVIL_CHAL_UNLOCK_STAGE) setText(note, '击败邪恶第 ' + EVIL_CHAL_UNLOCK_STAGE + ' 关后可见并解锁前 2 项；第 12 / 14 / 16 关再依次解锁极简修行 / 禁魔试炼 / 断网修行（当前邪恶最高：第 ' + best + ' 关）。' + certTxt);
+    else setText(note, '邪恶挑战共 ' + EVIL_CHALLENGES.length + ' 项，目标关为邪恶关卡（共 25 关），各自有解锁门槛；挑战内可反复轮內重生，结束后恢复开战前的永久 Number，挑战里滚出来的不带出。' + certTxt);
   }
 
   for (var i = 0; i < EVIL_CHALLENGES.length; i++){
@@ -5321,6 +5494,8 @@ function updateEvilChallengeUI(){
     var target = d.targets[Math.min(runs, d.targets.length - 1)];
     var done = runs >= d.runMax;
     var busy = !!(act && act.id === d.id);
+    var needStage = (d.unlockEvilStage != null) ? d.unlockEvilStage : EVIL_CHAL_UNLOCK_STAGE;
+    var unlocked = evilNow && best >= needStage;
 
     for (var s = 0; s < ref.pips.length; s++){
       var pipCls = 'ch-pip' + (s < runs ? ' on' : '');
@@ -5333,7 +5508,7 @@ function updateEvilChallengeUI(){
 
     var reason = '';
     if (!evilNow) reason = '仅在邪恶难度下可开启（当前为普通难度）';
-    else if (!unlocked) reason = '击败邪恶第 ' + EVIL_CHAL_UNLOCK_STAGE + ' 关解锁（当前邪恶最高：第 ' + best + ' 关）';
+    else if (!unlocked) reason = '击败邪恶第 ' + needStage + ' 关解锁（当前邪恶最高：第 ' + best + ' 关）';
     else if (act && !busy) reason = '已有挑战进行中，请先完成或放弃当前挑战';
     else if (done) reason = '已完成全部 ' + d.runMax + ' 次';
     setText(ref.reason, reason);
@@ -5347,7 +5522,7 @@ function updateEvilChallengeUI(){
         ref.btn.textContent = '仅在邪恶难度可开启';
       } else if (!unlocked){
         ref.btn.disabled = true;
-        ref.btn.textContent = '击败邪恶第 ' + EVIL_CHAL_UNLOCK_STAGE + ' 关解锁';
+        ref.btn.textContent = '击败邪恶第 ' + needStage + ' 关解锁';
       } else if (done){
         ref.btn.disabled = true;
         ref.btn.textContent = '已完成 ' + d.runMax + ' 次';
@@ -5357,4 +5532,643 @@ function updateEvilChallengeUI(){
       }
     }
   }
+}
+
+/* =========================================================
+   v0.24.0：夜雀食堂（Mystia's Izakaya / Cooking）
+   · 解锁：邪恶难度历史最高击败第 12 关（cookingUnlocked()，见 js/state.js）
+   · 玩法：随机招牌菜 + 隐藏黄金配比（6 项 0~10）+ 文火慢炖 + 开吃结算 CP / 美味值
+   · 光环与升级：全难度永久双向生效，普通 / 邪恶轮回、挑战重置、切换难度 100% 保留
+   · 主循环：stepGame(dt) 每 tick 调 stepCooking(dt)；离线由 simulateOffline(sec) 调 cookingAdvanceTime(sec)
+   ========================================================= */
+var cookingToastAt = 0;
+
+function cookingMealDef(idx){
+  var n = COOKING_MEALS.length;
+  if (!n) return { name:'夜雀招牌菜', desc:'米斯蒂娅随手炒的。' };
+  var i = Math.floor(numOr(idx, 0));
+  if (!(i >= 0)) i = 0;
+  return COOKING_MEALS[i % n];
+}
+
+function cookingUpgradeDef(id){
+  for (var i = 0; i < COOKING_UPGRADES.length; i++){
+    if (COOKING_UPGRADES[i].id === id) return COOKING_UPGRADES[i];
+  }
+  return null;
+}
+
+/** 下一级价格 = floor(base × mul^当前等级) */
+function cookingUpgradeCost(id){
+  var def = cookingUpgradeDef(id);
+  if (!def) return 1;
+  var lv = cookingUpgradeLv(id);
+  var mul = (typeof def.mul === 'number' && def.mul > 0) ? def.mul : 1;
+  var cost = Math.floor(def.base * Math.pow(mul, lv));
+  return (isFinite(cost) && cost > 0) ? cost : 1;
+}
+
+/** 自动上菜机是否已购买且开启 */
+function cookingAutoServeOn(){
+  var c = gameState.cooking;
+  return !!(c && cookingUpgradeLv('auto_serve') >= 1 && c.autoServeEnabled !== false);
+}
+
+/** 当前锅火候进度 0~1 */
+function cookingProgress(){
+  var c = gameState.cooking;
+  if (!c) return 0;
+  var dur = getCookingDurationSec();
+  var e = Math.max(0, numOr(c.cookElapsedSec, 0));
+  return dur > 0 ? Math.min(1, e / dur) : 0;
+}
+
+/** 当前永久光环一行摘要（面板数据栏用） */
+function cookingAuraSummary(){
+  var adv = (typeof cookingAdvAuraMul === 'function') ? cookingAdvAuraMul() : 1;
+  var main = (typeof cookingMainAtkMul === 'function') ? cookingMainAtkMul() : 1;
+  var ngu = (typeof cookingEvilNguSpeedMul === 'function') ? cookingEvilNguSpeedMul() : 1;
+  var mayo = (typeof cookingCardMayoMul === 'function') ? cookingCardMayoMul() : 1;
+  return '冒险 ×' + fmtMult(adv) + ' · 主线 ×' + fmtMult(main) +
+         ' · 邪恶 NGU ×' + fmtMult(ngu) + ' · 魔尘/QP ×' + fmtMult(mayo);
+}
+
+/** 补齐 / 规范化 cooking 状态（老档、外部注入数据、运行中异常都能安全兜底） */
+function cookingEnsureState(){
+  var rMin = (COOKING_CONFIG && typeof COOKING_CONFIG.recipeMin === 'number') ? COOKING_CONFIG.recipeMin : 0;
+  var rMax = (COOKING_CONFIG && typeof COOKING_CONFIG.recipeMax === 'number') ? COOKING_CONFIG.recipeMax : 10;
+  var rDef = (COOKING_CONFIG && typeof COOKING_CONFIG.recipeDefault === 'number') ? COOKING_CONFIG.recipeDefault : 5;
+  if (!gameState.cooking || typeof gameState.cooking !== 'object'){
+    gameState.cooking = (typeof defaultCooking === 'function') ? defaultCooking() : {
+      cp:0, totalDeliciousness:0, mealsEaten:0, currentMealIndex:0,
+      targetRecipe:[5,5,5,5,5,5], currentRecipe:[5,5,5,5,5,5],
+      cookElapsedSec:0, autoServeEnabled:true, upgrades:{}
+    };
+  }
+  var c = gameState.cooking;
+  if (!c.upgrades || typeof c.upgrades !== 'object') c.upgrades = {};
+  for (var u = 0; u < COOKING_UPGRADES.length; u++){
+    var ud = COOKING_UPGRADES[u];
+    if (!ud || !ud.id) continue;
+    var lv = numOr(c.upgrades[ud.id], 0);
+    if (!isFinite(lv) || lv < 0) lv = 0;
+    c.upgrades[ud.id] = Math.min(ud.max || 1, Math.floor(lv));
+  }
+  c.cp = Math.max(0, Math.floor(numOr(c.cp, 0)));
+  c.totalDeliciousness = Math.max(0, Math.floor(numOr(c.totalDeliciousness, 0)));
+  c.mealsEaten = Math.max(0, Math.floor(numOr(c.mealsEaten, 0)));
+  c.currentMealIndex = Math.max(0, Math.min(11, Math.floor(numOr(c.currentMealIndex, 0))));
+  c.cookElapsedSec = Math.max(0, numOr(c.cookElapsedSec, 0));
+  if (!isFinite(c.cookElapsedSec)) c.cookElapsedSec = 0;
+  c.autoServeEnabled = (c.autoServeEnabled === false) ? false : true;
+
+  if (!Array.isArray(c.targetRecipe) || c.targetRecipe.length !== 6 || isPlaceholderRecipe(c.targetRecipe)){
+    c.targetRecipe = (typeof randomCookingRecipe === 'function') ? randomCookingRecipe() : [3,7,4,8,2,6];
+    if (isPlaceholderRecipe(c.targetRecipe)) c.targetRecipe[0] = (c.targetRecipe[0] + 1) % (rMax + 1);
+  }
+  for (var i = 0; i < 6; i++){
+    c.targetRecipe[i] = Math.max(rMin, Math.min(rMax, Math.floor(numOr(c.targetRecipe[i], rDef))));
+  }
+  if (!Array.isArray(c.currentRecipe) || c.currentRecipe.length !== 6) c.currentRecipe = [5, 5, 5, 5, 5, 5];
+  for (var j = 0; j < 6; j++){
+    c.currentRecipe[j] = Math.max(rMin, Math.min(rMax, Math.floor(numOr(c.currentRecipe[j], rDef))));
+  }
+  return c;
+}
+
+/**
+ * 开新锅：随机切一道新招牌菜 + 随机隐藏黄金配比；
+ * 当前配比重置为 [5,5,5,5,5,5]；若已拥有「响子的自动撒料勺」，直接设为完美配比（体验丝滑，自动上菜 100% 发光）。
+ */
+function cookingStartNextPot(keepMeal){
+  var c = cookingEnsureState();
+  var rMin = (COOKING_CONFIG && typeof COOKING_CONFIG.recipeMin === 'number') ? COOKING_CONFIG.recipeMin : 0;
+  var rMax = (COOKING_CONFIG && typeof COOKING_CONFIG.recipeMax === 'number') ? COOKING_CONFIG.recipeMax : 10;
+  if (!keepMeal){
+    var n = COOKING_MEALS.length || 1;
+    var idx = Math.floor(Math.random() * n);
+    if (n > 1 && idx === c.currentMealIndex) idx = (idx + 1 + Math.floor(Math.random() * (n - 1))) % n;
+    c.currentMealIndex = Math.max(0, Math.min(11, idx));
+  }
+  var tgt = [];
+  var guard = 0;
+  do {
+    tgt = [];
+    for (var i = 0; i < 6; i++) tgt.push(rMin + Math.floor(Math.random() * (rMax - rMin + 1)));
+    guard++;
+  } while (isPlaceholderRecipe(tgt) && guard < 20);
+  if (isPlaceholderRecipe(tgt)) tgt[0] = (rMin + 1) % (rMax + 1);
+  c.targetRecipe = tgt;
+  var autoSeason = cookingUpgradeLv('auto_season') >= 1;
+  c.currentRecipe = autoSeason ? tgt.slice() : [5, 5, 5, 5, 5, 5];
+  c.cookElapsedSec = 0;
+  return c;
+}
+
+/** 手动调节某项食材（delta = ±1，夹 0~10） */
+function cookingAdjustIngredient(i, delta){
+  if (typeof cookingUnlocked === 'function' && !cookingUnlocked()){ toast('夜雀食堂尚未解锁（邪恶难度击败第 12 关）'); return false; }
+  i = Math.floor(numOr(i, -1));
+  if (!(i >= 0 && i < 6)) return false;
+  var c = cookingEnsureState();
+  var rMin = (COOKING_CONFIG && typeof COOKING_CONFIG.recipeMin === 'number') ? COOKING_CONFIG.recipeMin : 0;
+  var rMax = (COOKING_CONFIG && typeof COOKING_CONFIG.recipeMax === 'number') ? COOKING_CONFIG.recipeMax : 10;
+  var next = Math.max(rMin, Math.min(rMax, Math.floor(numOr(c.currentRecipe[i], 5)) + (delta > 0 ? 1 : -1)));
+  if (next === c.currentRecipe[i]) return false;
+  c.currentRecipe[i] = next;
+  return true;
+}
+
+/** [一键完美配比]：需购买「响子的自动撒料勺」 */
+function cookingPerfectRecipe(){
+  if (typeof cookingUnlocked === 'function' && !cookingUnlocked()){ toast('夜雀食堂尚未解锁（邪恶难度击败第 12 关）'); return false; }
+  if (cookingUpgradeLv('auto_season') < 1){ toast('尚未购买「响子的自动撒料勺」（常客商店 600 CP）'); return false; }
+  var c = cookingEnsureState();
+  c.currentRecipe = c.targetRecipe.slice();
+  toast('响子一勺下去，配比完美对齐！');
+  saveGame(true);
+  return true;
+}
+
+/**
+ * 推进食堂时间（在线 tick 与离线统一入口）：
+ *   · 未开自动上菜机（或开关关闭）：cookElapsedSec 最多停在 duration（100% 等玩家手动开吃）；
+ *   · 已开自动上菜机：每炖满一锅即结算并续锅，单次最多安全结算 maxOfflineMeals（1000）锅；
+ *     有自动撒料勺时每锅按 100% 发光料理（flavorScore=1, glowMul=1.5）结算，否则按当前 flavorScore；
+ *     余数保留进新锅。
+ * 返回 { meals, cp }（无结算时 meals=0）。
+ */
+function cookingAdvanceTime(seconds){
+  var res = { meals: 0, cp: 0 };
+  if (!(seconds > 0) || !isFinite(seconds)) return res;
+  if (typeof cookingUnlocked !== 'function' || !cookingUnlocked()) return res;
+  var c = cookingEnsureState();
+  var dur = getCookingDurationSec();
+  if (!(dur > 0)) return res;
+  var elapsed = Math.max(0, numOr(c.cookElapsedSec, 0)) + seconds;
+
+  if (!cookingAutoServeOn()){
+    c.cookElapsedSec = Math.min(dur, elapsed);
+    return res;
+  }
+
+  var cfgMax = (COOKING_CONFIG && typeof COOKING_CONFIG.maxOfflineMeals === 'number') ? COOKING_CONFIG.maxOfflineMeals : 1000;
+  var completed = Math.min(cfgMax, Math.floor(elapsed / dur));
+  if (!(completed > 0)){
+    c.cookElapsedSec = Math.min(dur, elapsed);
+    return res;
+  }
+
+  var season = cookingUpgradeLv('auto_season') >= 1;
+  var info = getCookingFlavorInfo();
+  var flavor = season ? 1 : info.flavorScore;
+  var glow = season ? 1.5 : (info.isGlowing ? 1.5 : 1.0);
+  var bestStage = Math.max(0, numOr(gameState.evil && gameState.evil.bestStage, 0));
+  var baseCP = 100 * (1 + bestStage * 0.08);
+  var single = Math.floor(baseCP * (0.2 + 0.8 * flavor) * glow * getCookingCPMult());
+  if (!(single > 0) || !isFinite(single)) single = 0;
+  var total = single * completed;
+  if (!isFinite(total) || total < 0) total = 0;
+
+  c.cp = Math.max(0, numOr(c.cp, 0) + total);
+  c.totalDeliciousness = Math.max(0, numOr(c.totalDeliciousness, 0) + total);
+  c.mealsEaten = Math.max(0, Math.floor(numOr(c.mealsEaten, 0)) + completed);
+
+  /* 切下一道新菜并开新锅，余数保留进新锅进度 */
+  cookingStartNextPot();
+  c.cookElapsedSec = Math.max(0, Math.min(dur, elapsed - completed * dur));
+
+  res.meals = completed;
+  res.cp = total;
+  return res;
+}
+
+/** 在线每 tick 推进（由 js/main.js stepGame 调用） */
+function stepCooking(dt){
+  if (!(dt > 0) || !isFinite(dt)) return;
+  if (typeof cookingUnlocked !== 'function' || !cookingUnlocked()) return;
+  var res = cookingAdvanceTime(dt);
+  if (res.meals > 0){
+    pushLog('夜雀食堂：自动上菜 ' + res.meals + ' 锅，+' + fmt(res.cp) + ' CP', 'good');
+    var now = Date.now();
+    if (now - cookingToastAt > 5000){
+      cookingToastAt = now;
+      toast('夜雀食堂自动上菜 ' + res.meals + ' 锅，+' + fmt(res.cp) + ' CP！');
+    }
+  }
+}
+
+/** 手动 [端上桌开吃]：火候 >= 10% 即可提前吃，按当前火候结算；吃完自动开下一锅 */
+function cookingEatNow(){
+  if (typeof cookingUnlocked !== 'function' || !cookingUnlocked()){ toast('夜雀食堂尚未解锁（邪恶难度击败第 12 关）'); return 0; }
+  var c = cookingEnsureState();
+  var dur = getCookingDurationSec();
+  var prog = dur > 0 ? Math.min(1, Math.max(0, numOr(c.cookElapsedSec, 0) / dur)) : 0;
+  var minP = (COOKING_CONFIG && typeof COOKING_CONFIG.eatMinProgress === 'number') ? COOKING_CONFIG.eatMinProgress : 0.10;
+  if (prog < minP - 1e-9){
+    toast('火候还不到 ' + Math.round(minP * 100) + '%，再炖一会儿');
+    return 0;
+  }
+  var info = getCookingFlavorInfo();
+  var meal = cookingMealDef(c.currentMealIndex);
+  var gain = getCookingMealReward(prog);
+  c.cp = Math.max(0, numOr(c.cp, 0) + gain);
+  c.totalDeliciousness = Math.max(0, numOr(c.totalDeliciousness, 0) + gain);
+  c.mealsEaten = Math.max(0, Math.floor(numOr(c.mealsEaten, 0)) + 1);
+  cookingStartNextPot();
+  pushLog('夜雀食堂：端上「' + meal.name + '」（美味度 ' + Math.round(info.flavorScore * 100) + '%' + (info.isGlowing ? ' · 发光料理 ×1.5' : '') + '），+' + fmt(gain) + ' CP', 'good');
+  toast('开吃！「' + meal.name + '」+' + fmt(gain) + ' CP');
+  saveGame(true);
+  return gain;
+}
+
+/** 购买常客商店升级 */
+function cookingBuyUpgrade(id){
+  if (typeof cookingUnlocked !== 'function' || !cookingUnlocked()){ toast('夜雀食堂尚未解锁（邪恶难度击败第 12 关）'); return false; }
+  var def = cookingUpgradeDef(id);
+  if (!def) return false;
+  var c = cookingEnsureState();
+  var lv = cookingUpgradeLv(id);
+  if (lv >= def.max){ toast('「' + def.name + '」已满级'); return false; }
+  var cost = cookingUpgradeCost(id);
+  if (numOr(c.cp, 0) < cost){ toast('CP 不足（需要 ' + fmt(cost) + ' CP）'); return false; }
+  c.cp = Math.max(0, numOr(c.cp, 0) - cost);
+  c.upgrades[id] = lv + 1;
+  if (id === 'auto_season' && lv === 0){
+    c.currentRecipe = c.targetRecipe.slice();
+    toast('「' + def.name + '」已解锁：当前锅配比已自动对齐完美！');
+  } else {
+    toast('「' + def.name + '」升到 Lv.' + (lv + 1) + ' / ' + def.max);
+  }
+  pushLog('夜雀食堂：「' + def.name + '」Lv.' + (lv + 1) + '（-' + fmt(cost) + ' CP）', 'good');
+  saveGame(true);
+  return true;
+}
+
+/* ---------- 夜雀食堂界面 ---------- */
+var COOK_REFS = { built: false, bound: false, refs: {}, ing: [], shop: {} };
+
+function cookingFlavorComment(info){
+  var certTxt = info.certBonus > 0 ? '（地狱卷王认证保底 +10%）' : '';
+  if (info.isGlowing) return '完美！这锅在发光，米斯蒂娅都忍不住想偷吃一口！★ 发光神级料理 CP ×1.5' + certTxt;
+  var d = info.totalDiff;
+  if (d <= 3) return '只差 ' + d + ' 份！香味已经飘到三途川对岸了，再微调一下就发光。' + certTxt;
+  if (d <= 10) return '总偏差还差 ' + d + ' 份，闻着有点焦，但灵梦应该吃得下去！' + certTxt;
+  if (d <= 20) return '还差 ' + d + ' 份……响子说这锅像在煮抹布，再调调？' + certTxt;
+  return '总偏差高达 ' + d + ' 份！这已经不是料理了，是炼金事故现场。' + certTxt;
+}
+
+function cookingIngredientTip(cur, tgt){
+  if (cur < tgt) return { cls:'low', txt:'↑ 偏少' };
+  if (cur > tgt) return { cls:'high', txt:'↓ 过多' };
+  return { cls:'ok', txt:'✓ 完美' };
+}
+
+function cookingHelpHtml(){
+  var cfgStage = (COOKING_CONFIG && COOKING_CONFIG.unlockEvilStage) || 12;
+  var h = '';
+  h += '<b style="color:#0A6B2E">夜雀食堂 · 该怎么做？</b><br>';
+  h += '① <b>解锁</b>：邪恶难度历史最高击败第 ' + cfgStage + ' 关后永久开放；普通 / 邪恶双难度均可进入。' +
+       '所有美食光环与食堂升级<b>全难度永久双向生效</b>，普通/邪恶轮回、挑战重置、切换难度都 100% 保留。<br>';
+  h += '② <b>配比</b>：每锅随机一道招牌菜 + 6 项隐藏黄金配比（每项 0~10 整数）；用 [-] / [+] 调当前配比（初始 5/5/5/5/5/5）。' +
+       '总偏差 = Σ|当前 − 目标|，美味度 = max(0, 1 − 总偏差 / 36)，总偏差为 0 即 <b>100% 发光神级料理（CP ×1.5）</b>。<br>';
+  h += '③ <b>零折磨提示</b>：面板实时显示美味度与米斯蒂娅点评；买「米斯蒂娅的黄金味蕾」（80 CP）后每项食材显示 ↑偏少 / ✓完美 / ↓过多；' +
+       '买「响子的自动撒料勺」（600 CP）后解锁 [一键完美配比]，开新锅自动对齐完美。<br>';
+  h += '④ <b>装盘结算</b>：火候 ≥ 10% 即可点 [端上桌开吃]（按当前火候比例结算）；炖满 100% 自动高亮。' +
+       '单锅 CP = floor(基础分 × (0.2 + 0.8 × 美味度) × 发光倍率 × 火候进度 × CP 倍率)，其中基础分 = 100 × (1 + 邪恶最高关 × 0.08)（12 关 = 196，25 关 = 300）。' +
+       '开吃同时把等额 CP 记入<b>累计美味值</b>（只增不减，花 CP 不扣美味值）。<br>';
+  h += '⑤ <b>文火慢炖</b>：默认 120 分钟 / 锅；「阿空牌核融合猛火灶」每级 −4%（满级 15 级 → 48 分钟）。<br>';
+  h += '⑥ <b>自动上菜机</b>（2,500 CP）：炖满 100% 自动开吃续锅；离线期间按锅连续结算（单次最多 1,000 锅），' +
+       '有自动撒料勺时每锅按 100% 发光料理结算，余数保留进当前锅，并在离线汇总里提示「夜雀食堂离线自动上菜 X 锅，获得 Y CP！」。<br>';
+  h += '⑦ <b>永久光环</b>（按累计美味值，双向永久）：<br>' +
+       '&nbsp;&nbsp;· <b>冒险全攻防与血量</b> ×(1 + 0.15 × 美味值<sup>0.55</sup>) × 1.15<sup>秘制大补汤底</sup>（500 → ×5.58，3,000 → ×13.26，15,000 → ×30.71，100,000 → ×85.35）<br>' +
+       '&nbsp;&nbsp;· <b>主线推图攻防</b> ×1.15<sup>秘制大补汤底</sup>（每级 +15%，独立乘区）<br>' +
+       '&nbsp;&nbsp;· <b>邪恶 NGU 速度</b> ×(1 + 0.08 × 美味值<sup>0.45</sup>) × 1.12<sup>灵力提神鳗鱼饭</sup>（500 → ×2.31，3,000 → ×3.94，15,000 → ×7.06，100,000 → ×15.23）<br>' +
+       '&nbsp;&nbsp;· <b>四季魔尘产速 &amp; QP 获取</b> ×(1 + 0.10 × 四季鲜花拼盘)<br>';
+  h += '⑧ <b>常客商店</b>：8 项 CP 升级，价格 = 初始价 × 递增倍率<sup>当前等级</sup>；回头客小费罐每级 CP 与美味值 +20%（加算），其余按上表。<br>';
+  h += '⑨ <b>地狱卷王认证</b>：5 项邪恶挑战全部 3/3（15/15）自动激活 → 全局 EXP ×1.5 + 本食堂美味度保底 +10%（上限仍为 100%）。';
+  return h;
+}
+
+function buildCookingUI(){
+  var view = E('view-cooking');
+  if (!view){
+    var main = document.querySelector('.col-main');
+    if (!main) return;
+    view = document.createElement('section');
+    view.className = 'view';
+    view.id = 'view-cooking';
+    view.hidden = true;
+    /* 插在「游戏信息」前，保持页面顺序与导航大致一致 */
+    var infoView = E('view-info');
+    if (infoView && infoView.parentNode === main) main.insertBefore(view, infoView);
+    else main.appendChild(view);
+  }
+  if (COOK_REFS.built) return;
+  COOK_REFS.built = true;
+  COOK_REFS.refs = {};
+  COOK_REFS.ing = [];
+  COOK_REFS.shop = {};
+
+  var ingHtml = '';
+  for (var i = 0; i < COOKING_INGREDIENTS.length && i < 6; i++){
+    var ing = COOKING_INGREDIENTS[i];
+    ingHtml +=
+      '<div class="cook-ing" data-ing="' + i + '">' +
+        '<div class="cook-ing-head">' +
+          '<span class="cook-ing-name">' + escapeHtml(ing.name) + '</span>' +
+          '<span class="cook-ing-flavor">' + escapeHtml(ing.flavor) + '</span>' +
+          '<span class="cook-ing-badge" data-cook-badge="' + i + '" hidden></span>' +
+        '</div>' +
+        '<div class="cook-ing-ctl">' +
+          '<button class="btn btn-mini cook-step" type="button" data-cook-dec="' + i + '" aria-label="减少' + escapeHtml(ing.name) + '">−</button>' +
+          '<b class="cook-ing-val" data-cook-val="' + i + '">5</b>' +
+          '<button class="btn btn-mini cook-step" type="button" data-cook-inc="' + i + '" aria-label="增加' + escapeHtml(ing.name) + '">+</button>' +
+        '</div>' +
+      '</div>';
+  }
+
+  var shopHtml = '';
+  for (var s = 0; s < COOKING_UPGRADES.length; s++){
+    var up = COOKING_UPGRADES[s];
+    shopHtml +=
+      '<div class="cook-shop-row" data-up="' + up.id + '">' +
+        '<div class="cook-shop-main">' +
+          '<div class="cook-shop-head">' +
+            '<b class="cook-shop-name">' + escapeHtml(up.name) + '</b>' +
+            '<span class="cook-shop-lv" data-cook-lv="' + up.id + '">Lv.0 / ' + up.max + '</span>' +
+          '</div>' +
+          '<div class="cook-shop-eff">' + escapeHtml(up.effect) + '</div>' +
+          '<div class="cook-shop-now" data-cook-now="' + up.id + '">当前加成：—</div>' +
+        '</div>' +
+        '<div class="cook-shop-buy">' +
+          '<span class="cook-shop-cost" data-cook-cost="' + up.id + '">— CP</span>' +
+          '<button class="btn btn-mini btn-gold" type="button" data-cook-buy="' + up.id + '">购买</button>' +
+        '</div>' +
+      '</div>';
+  }
+
+  view.innerHTML =
+    '<div class="block-title">' +
+      '<span>夜雀食堂</span>' +
+      '<span class="block-sum">夜雀好评点数 <b data-cook-cp>0</b> CP</span>' +
+      '<button class="btn btn-mini cook-help-btn" type="button" data-cook-help-btn aria-expanded="false" aria-controls="cook-help">该怎么做?</button>' +
+    '</div>' +
+    '<p class="panel-sub">米斯蒂娅把移动烧烤摊支到了畜生界门口——<b>六种幻想乡食材</b>按隐藏黄金配比调好，文火慢炖，再端上桌开吃赚 CP。' +
+      '累计美味值会化成<b>全难度永久双向生效</b>的饱腹光环；食堂升级与 CP 在轮回 / 切换难度 / 挑战重置中 <b>100% 保留</b>。</p>' +
+    '<div class="tk-help" id="cook-help" hidden>' + cookingHelpHtml() + '</div>' +
+    '<div class="ngu-note" id="cook-lock" hidden></div>' +
+    '<div data-cook-body>' +
+      '<div class="cook-stats mg-top">' +
+        '<div class="mg-stat"><span>当前 CP</span><b data-cook-cp2>0</b></div>' +
+        '<div class="mg-stat"><span>累计美味值</span><b data-cook-delicious>0</b></div>' +
+        '<div class="mg-stat"><span>已品尝锅数</span><b data-cook-meals>0</b></div>' +
+        '<div class="mg-stat cook-stat-aura"><span>当前永久光环</span><b data-cook-aura>—</b></div>' +
+      '</div>' +
+      '<div class="cook-cert" id="cook-cert" hidden>★ <b>地狱卷王认证</b>：5 项邪恶挑战全部 3/3 → 全局 EXP ×1.5 · 食堂美味度保底 +10%</div>' +
+
+      '<div class="cook-kitchen">' +
+        '<div class="cook-kitchen-head">' +
+          '<div class="cook-meal-wrap">' +
+            '<b class="cook-meal-name" data-cook-meal>—</b>' +
+            '<span class="cook-meal-desc" data-cook-mealdesc></span>' +
+          '</div>' +
+          '<div class="cook-taste">' +
+            '<div class="cook-taste-top"><span>米斯蒂娅试吃点评</span><b data-cook-flavor>0%</b></div>' +
+            '<div class="cook-taste-comment" data-cook-comment>—</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="cook-flavor-row">' +
+          '<div class="bar cook-flavor-bar"><i data-cook-flavorfill></i></div>' +
+          '<span class="cook-glow" id="cook-glow" hidden>★ 发光神级料理 ×1.5</span>' +
+        '</div>' +
+        '<div class="cook-grid" id="cook-grid">' + ingHtml + '</div>' +
+        '<div class="cook-fire">' +
+          '<div class="cook-fire-head">' +
+            '<span>火候慢炖</span>' +
+            '<span class="cook-fire-time" data-cook-firetime>已炖 00:00 / 总计 120:00</span>' +
+            '<span class="cook-fire-reward">预计可得 <b data-cook-reward>0</b> CP</span>' +
+          '</div>' +
+          '<div class="bar cook-fire-bar"><i data-cook-firefill></i></div>' +
+        '</div>' +
+        '<div class="cook-actions">' +
+          '<button class="btn cook-perfect" type="button" data-cook-perfect hidden>一键完美配比</button>' +
+          '<button class="btn btn-gold cook-eat" type="button" data-cook-eat disabled>端上桌开吃</button>' +
+          '<label class="chk cook-auto" id="cook-auto-wrap" hidden>' +
+            '<input type="checkbox" data-cook-autocb checked> 自动上菜：<b data-cook-autostate>开</b>' +
+          '</label>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="block-title"><span>夜雀食堂常客商店</span><span class="block-sum">CP 升级 · 全难度永久生效</span></div>' +
+      '<div class="cook-shop" id="cook-shop">' + shopHtml + '</div>' +
+    '</div>';
+
+  function q(sel){ return view.querySelector(sel); }
+  var r = COOK_REFS.refs;
+  r.body = q('[data-cook-body]');
+  r.lock = q('#cook-lock');
+  r.cp = q('[data-cook-cp]');
+  r.cp2 = q('[data-cook-cp2]');
+  r.delicious = q('[data-cook-delicious]');
+  r.meals = q('[data-cook-meals]');
+  r.aura = q('[data-cook-aura]');
+  r.cert = q('#cook-cert');
+  r.meal = q('[data-cook-meal]');
+  r.mealDesc = q('[data-cook-mealdesc]');
+  r.flavor = q('[data-cook-flavor]');
+  r.comment = q('[data-cook-comment]');
+  r.flavorFill = q('[data-cook-flavorfill]');
+  r.glow = q('#cook-glow');
+  r.fireTime = q('[data-cook-firetime]');
+  r.reward = q('[data-cook-reward]');
+  r.fireFill = q('[data-cook-firefill]');
+  r.perfect = q('[data-cook-perfect]');
+  r.eat = q('[data-cook-eat]');
+  r.autoWrap = q('#cook-auto-wrap');
+  r.autoCb = q('[data-cook-autocb]');
+  r.autoState = q('[data-cook-autostate]');
+
+  for (var ii = 0; ii < 6; ii++){
+    COOK_REFS.ing.push({
+      node: q('[data-ing="' + ii + '"]'),
+      val: q('[data-cook-val="' + ii + '"]'),
+      badge: q('[data-cook-badge="' + ii + '"]'),
+      dec: q('[data-cook-dec="' + ii + '"]'),
+      inc: q('[data-cook-inc="' + ii + '"]')
+    });
+  }
+  for (var ss = 0; ss < COOKING_UPGRADES.length; ss++){
+    var uid = COOKING_UPGRADES[ss].id;
+    COOK_REFS.shop[uid] = {
+      node: q('[data-up="' + uid + '"]'),
+      lv: q('[data-cook-lv="' + uid + '"]'),
+      now: q('[data-cook-now="' + uid + '"]'),
+      cost: q('[data-cook-cost="' + uid + '"]'),
+      btn: q('[data-cook-buy="' + uid + '"]')
+    };
+  }
+
+  if (!COOK_REFS.bound){
+    COOK_REFS.bound = true;
+    function closestOf(t, sel){
+      return (t && t.closest) ? t.closest(sel) : null;
+    }
+    view.addEventListener('click', function(ev){
+      var t = ev.target;
+      var el;
+      if ((el = closestOf(t, '[data-cook-inc]'))){
+        cookingAdjustIngredient(parseInt(el.getAttribute('data-cook-inc'), 10), 1);
+        updateCookingView(); return;
+      }
+      if ((el = closestOf(t, '[data-cook-dec]'))){
+        cookingAdjustIngredient(parseInt(el.getAttribute('data-cook-dec'), 10), -1);
+        updateCookingView(); return;
+      }
+      if (closestOf(t, '[data-cook-eat]')){
+        cookingEatNow(); updateCookingView(); return;
+      }
+      if (closestOf(t, '[data-cook-perfect]')){
+        cookingPerfectRecipe(); updateCookingView(); return;
+      }
+      if ((el = closestOf(t, '[data-cook-buy]'))){
+        cookingBuyUpgrade(el.getAttribute('data-cook-buy')); updateCookingView(); return;
+      }
+      if ((el = closestOf(t, '[data-cook-help-btn]'))){
+        var box = E('cook-help');
+        if (box){
+          box.hidden = !box.hidden;
+          el.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');
+        }
+        return;
+      }
+    });
+    view.addEventListener('change', function(ev){
+      var cb = ev.target;
+      if (cb && cb.getAttribute && cb.getAttribute('data-cook-autocb') !== null){
+        var c = cookingEnsureState();
+        c.autoServeEnabled = !!cb.checked;
+        saveGame(true);
+        updateCookingView();
+      }
+    });
+  }
+}
+
+function updateCookingView(){
+  var view = E('view-cooking');
+  if (!view) return;
+  if (!COOK_REFS.built) buildCookingUI();
+  if (!COOK_REFS.built) return;
+
+  var r = COOK_REFS.refs;
+  var c = cookingEnsureState();
+  var unlocked = (typeof cookingUnlocked === 'function') && cookingUnlocked();
+  if (r.lock){
+    if (!unlocked){
+      var need = (COOKING_CONFIG && COOKING_CONFIG.unlockEvilStage) || 12;
+      var best = intOf(gameState.evil && gameState.evil.bestStage);
+      r.lock.hidden = false;
+      setText(r.lock, '夜雀食堂尚未解锁：邪恶难度历史击败第 ' + need + ' 关后开放（当前邪恶最高：第 ' + best + ' 关）。');
+    } else {
+      r.lock.hidden = true;
+    }
+  }
+  if (r.body) r.body.hidden = !unlocked;
+  if (!unlocked) return;
+
+  var info = getCookingFlavorInfo();
+  var dur = getCookingDurationSec();
+  var prog = cookingProgress();
+  var elapsed = Math.max(0, numOr(c.cookElapsedSec, 0));
+  var meal = cookingMealDef(c.currentMealIndex);
+  var reward = getCookingMealReward(prog);
+  var pct = Math.max(0, Math.min(100, Math.round(info.flavorScore * 100)));
+
+  setText(r.cp, fmt(c.cp));
+  setText(r.cp2, fmt(c.cp) + ' CP');
+  setText(r.delicious, fmt(c.totalDeliciousness));
+  setText(r.meals, fmt(Math.floor(numOr(c.mealsEaten, 0))) + ' 锅');
+  setText(r.aura, cookingAuraSummary());
+  if (r.cert) r.cert.hidden = !(typeof evilKingCertOn === 'function' && evilKingCertOn());
+
+  setText(r.meal, meal.name);
+  setText(r.mealDesc, meal.desc || '');
+  setText(r.flavor, pct + '%');
+  setText(r.comment, cookingFlavorComment(info));
+  setWidth(r.flavorFill, pct);
+  if (r.glow) r.glow.hidden = !info.isGlowing;
+
+  var showTaste = cookingUpgradeLv('chef_taste') >= 1;
+  for (var i = 0; i < COOK_REFS.ing.length; i++){
+    var ref = COOK_REFS.ing[i];
+    if (!ref) continue;
+    var cur = Math.max(0, Math.min(10, Math.floor(numOr(c.currentRecipe[i], 5))));
+    var tgt = Math.max(0, Math.min(10, Math.floor(numOr(c.targetRecipe[i], 5))));
+    setText(ref.val, String(cur));
+    if (ref.dec) ref.dec.disabled = (cur <= 0);
+    if (ref.inc) ref.inc.disabled = (cur >= 10);
+    if (ref.badge){
+      if (showTaste){
+        var tip = cookingIngredientTip(cur, tgt);
+        ref.badge.hidden = false;
+        ref.badge.className = 'cook-ing-badge ' + tip.cls;
+        setText(ref.badge, tip.txt);
+      } else {
+        ref.badge.hidden = true;
+      }
+    }
+  }
+
+  setText(r.fireTime, '已炖 ' + mmss(elapsed) + ' / 总计 ' + mmss(dur));
+  setText(r.reward, fmt(reward));
+  setWidth(r.fireFill, prog * 100);
+
+  var autoSeason = cookingUpgradeLv('auto_season') >= 1;
+  var autoServe = cookingUpgradeLv('auto_serve') >= 1;
+  if (r.perfect) r.perfect.hidden = !autoSeason;
+  if (r.autoWrap) r.autoWrap.hidden = !autoServe;
+  if (r.autoCb) r.autoCb.checked = (c.autoServeEnabled !== false);
+  if (r.autoState) setText(r.autoState, (c.autoServeEnabled !== false) ? '开' : '关');
+
+  if (r.eat){
+    var minP = (COOKING_CONFIG && typeof COOKING_CONFIG.eatMinProgress === 'number') ? COOKING_CONFIG.eatMinProgress : 0.10;
+    var canEat = prog >= minP - 1e-9;
+    r.eat.disabled = !canEat;
+    r.eat.classList.toggle('ready', prog >= 1 - 1e-9);
+    r.eat.classList.toggle('cook-eat-early', canEat && prog < 1 - 1e-9);
+    r.eat.textContent = (prog >= 1 - 1e-9) ? ('端上桌开吃（已炖满 · +' + fmt(reward) + ' CP）')
+      : ('端上桌开吃（火候 ' + Math.round(prog * 100) + '% · +' + fmt(reward) + ' CP）');
+  }
+
+  for (var s = 0; s < COOKING_UPGRADES.length; s++){
+    var up = COOKING_UPGRADES[s];
+    var sr = COOK_REFS.shop[up.id];
+    if (!sr) continue;
+    var lv = cookingUpgradeLv(up.id);
+    var maxed = lv >= up.max;
+    var cost = cookingUpgradeCost(up.id);
+    setText(sr.lv, 'Lv.' + lv + ' / ' + up.max);
+    setText(sr.now, '当前加成：' + cookingUpgradeNowText(up.id, lv));
+    setText(sr.cost, maxed ? '已满级' : (fmt(cost) + ' CP'));
+    if (sr.btn){
+      sr.btn.disabled = maxed || numOr(c.cp, 0) < cost;
+      sr.btn.textContent = maxed ? '已满级' : ('购买 Lv.' + (lv + 1));
+    }
+    if (sr.node) sr.node.classList.toggle('maxed', maxed);
+  }
+}
+
+/** 常客商店「当前总加成」文案 */
+function cookingUpgradeNowText(id, lv){
+  lv = Math.max(0, Math.floor(numOr(lv, 0)));
+  if (id === 'chef_taste') return lv >= 1 ? '已解锁风味提示（↑偏少 / ✓完美 / ↓过多）' : '未解锁（只显示试吃点评）';
+  if (id === 'auto_season') return lv >= 1 ? '已解锁一键完美配比；自动上菜按 100% 发光结算' : '未解锁';
+  if (id === 'auto_serve') return lv >= 1 ? '已启用自动续锅与离线多锅结算' : '未解锁';
+  if (id === 'fast_fire') return '炖煮时长 ' + mmss(getCookingDurationSec()) + ' / 锅（-' + (4 * lv) + '%）';
+  if (id === 'cp_boost') return 'CP 与美味值 ×' + fmtMult(1 + 0.2 * lv);
+  if (id === 'evil_atk_buff') return '主线 ×' + fmtMult(Math.pow(1.15, lv)) + ' · 冒险光环再 ×' + fmtMult(Math.pow(1.15, lv));
+  if (id === 'evil_ngu_buff') return '邪恶 NGU 速度光环再 ×' + fmtMult(Math.pow(1.12, lv));
+  if (id === 'card_mayo_buff') return '四季魔尘与 QP ×' + fmtMult(1 + 0.10 * lv);
+  return '—';
 }

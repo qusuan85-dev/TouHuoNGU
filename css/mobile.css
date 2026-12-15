@@ -301,9 +301,9 @@
   .ach-grid{ grid-template-columns:1fr; }
   .stat-grid{ grid-template-columns:1fr; }
   .mt-row{
-    grid-template-columns:68px repeat(13, minmax(0,1fr)) 44px;
+    grid-template-columns:68px repeat(14, minmax(0,1fr)) 44px;
     font-size:9px;
-    min-width:700px;   /* v0.21.2：13 列，窄屏靠 .mult-table 横向滚动 */
+    min-width:760px;   /* v0.24.0：14 来源列 + 名称 + 最终，窄屏靠 .mult-table 横向滚动 */
   }
   .ach-tab{ min-height:34px; }
   .mult-table{ overflow-x:auto; }
@@ -964,4 +964,33 @@
   .diff-hint{ font-size:10px; }
   .evil-badge{ margin-left:0; margin-top:2px; }
   .ngu-tabs .btn{ flex:1 1 auto; min-height:32px; }
+}
+
+/* v0.24.0：夜雀食堂移动端适配（食材 2×3、按钮好点、不溢出） + 邪恶挑战封印条 */
+@media (max-width: 860px){
+  .evil-seal-banner{ font-size:10.5px; padding:5px 8px; margin-bottom:6px; }
+  .cook-kitchen{ padding:8px; }
+  .cook-kitchen-head{ gap:6px; }
+  .cook-meal-wrap{ flex:1 1 100%; }
+  .cook-taste{ flex:1 1 100%; }
+  .cook-grid{ grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; }
+  .cook-ing{ padding:6px; }
+  .cook-ing-name{ font-size:11px; }
+  .cook-step{ min-width:44px; min-height:40px; font-size:18px; }
+  .cook-ing-val{ font-size:16px; padding:5px 0; }
+  .cook-flavor-row{ flex-wrap:wrap; }
+  .cook-glow{ font-size:10px; }
+  .cook-fire-head{ font-size:10px; }
+  .cook-fire-reward{ margin-left:0; flex:1 1 100%; }
+  .cook-actions .cook-eat{ flex:1 1 100%; min-height:44px; }
+  .cook-perfect{ flex:1 1 100%; min-height:40px; }
+  .cook-auto{ flex:1 1 100%; min-height:32px; font-size:11px; }
+  .cook-auto input{ width:18px; height:18px; }
+  .cook-shop-row{ padding:7px; }
+  .cook-shop-main{ flex:1 1 100%; }
+  .cook-shop-buy{ width:100%; justify-content:space-between; }
+  .cook-shop-buy .btn{ flex:1 1 auto; min-height:38px; }
+  .cook-shop-cost{ min-width:0; text-align:left; }
+  .cook-stats .cook-stat-aura b{ font-size:10.5px; }
+  .cook-stats .mg-stat{ flex:1 1 44%; }
 }

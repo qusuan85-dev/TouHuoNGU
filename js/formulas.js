@@ -214,7 +214,8 @@ function nguEffects(){
      否则未解锁 / 挑战中被提前 return 时字段是 undefined，
      1 + undefined/100 会算出 NaN（异变轮回预览曾被它算成 ×0.00） */
   var e = { atkPct:0, advPct:0, luckPct:0, trainPct:0, spawnPct:0, resonatePct:0 };
-  if (challengeBonus().nguDisabled) return e;   // 智商挑战：NGU 全部失效
+  var cbN = challengeBonus();
+  if (cbN.nguDisabled || cbN.nguSealed) return e;   // 智商挑战 / 邪恶断网修行：NGU 全部失效
   if (!nguUnlocked()) return e;                 // 第 38 关之前 NGU 未开通
   if (!gameState.ngu) return e;
   e.atkPct     = nguPctOf('atk');
@@ -234,7 +235,8 @@ function nguEffects(){
 
 /** NGU 速度加成（装备词条 + 魔法森林藏品满级 +25%） */
 function nguSpeedBonus(){
-  if (challengeBonus().nguDisabled) return 0;
+  var cbN = challengeBonus();
+  if (cbN.nguDisabled || cbN.nguSealed) return 0;
   /* 1 号泰坦满级套的 +25% 只在 equipBonus() 里算一次（setBonus.titan → out.nguSpeedPct），
      这里若再加一次就会变成 +50%，且与「游戏信息 → 数值明细」显示对不上 */
   var b = equipBonus().nguSpeedPct || 0;
@@ -244,6 +246,8 @@ function nguSpeedBonus(){
   b += bloodPerkEffects().nguSpeedPct;   // 红雾科技：血雾反哺 NGU
   b += wishNguPct();                     // 祈愿增幅 NGU
   b += (hackMul('h_ngu') - 1) * 100;     // 境界·数值加速
+  /* v0.24.0：邪恶断网修行奖励「普通与邪恶 NGU 全局速度 +25%/次」（加算，双向永久） */
+  if (typeof evilChalStat === 'function') b += evilChalStat('allNguSpeedPct');
   /* v0.21.0：付丧灵气 · 茶杯之魂（乘在最终速度上，所以换算成「等效百分比」） */
   /* v0.22.0：四季卡牌 · 全部 NGU 速度（同样乘在最终速度上） */
   return (1 + b / 100) * tsukuMul('teacup') * cardMul('ngu') - 1;
@@ -263,6 +267,8 @@ function addProgressRaw(t, amount){
 /** 每帧推进 NGU 进度 */
 function nguProgressStep(dt){
   if (!nguUnlocked()) return;
+  /* v0.24.0：邪恶断网修行（无 NGU）期间进度暂停 */
+  if (challengeBonus().nguSealed) return;
   var rate = nguSecRate();
 
   for (var i = 0; i < NGU_DEFS.length; i++){
@@ -709,7 +715,9 @@ function evilPctOf(key){
  */
 function evilExpMul(){
   var nguPart = 1 + evilPctOf('expPct') / 100;   // 双向永久
-  var m = nguPart * evilMul('exp');              // 全域红利仅邪恶
+  /* v0.24.0：地狱卷王认证（5 项邪恶挑战全 3/3）→ 全局 EXP ×1.5，双向永久 */
+  var certMul = (typeof evilKingCertOn === 'function' && evilKingCertOn()) ? 1.5 : 1;
+  var m = nguPart * certMul * evilMul('exp');    // 全域红利仅邪恶
   return (isFinite(m) && m > 0) ? m : 1;
 }
 
@@ -721,6 +729,141 @@ function evilAllStatsMul(){
     if (st && isFinite(st.allStatsPct) && st.allStatsPct > 0) pct = st.allStatsPct;
   }
   return 1 + pct / 100;
+}
+
+/* =========================================================
+   v0.24.0：夜雀食堂（Cooking）核心公式 + 邪恶挑战 5 项奖励出口
+   · 所有光环 / 升级均为普通与邪恶难度双向永久生效（只读 gameState.cooking 与挑战完成次数）
+   · 所有数值出口都有 isFinite / 非负兜底，任何存档污染都不会把公式算成 NaN
+   ========================================================= */
+function cookingUpgrades(){
+  var c = gameState && gameState.cooking;
+  return (c && c.upgrades && typeof c.upgrades === 'object') ? c.upgrades : {};
+}
+
+/** 夜雀食堂升级等级（按 COOKING_UPGRADES 上限夹取；缺表时按 99 兜底） */
+function cookingUpgradeLv(id){
+  var defs = (typeof GAME_DATA !== 'undefined' && GAME_DATA.COOKING_UPGRADES) ? GAME_DATA.COOKING_UPGRADES : [];
+  var maxLv = 99, found = false;
+  for (var i = 0; i < defs.length; i++){
+    if (defs[i] && defs[i].id === id){ maxLv = defs[i].max || 1; found = true; break; }
+  }
+  if (!found) maxLv = 99;
+  var v = numOr(cookingUpgrades()[id], 0);
+  if (!isFinite(v) || v < 0) v = 0;
+  return Math.min(maxLv, Math.floor(v));
+}
+
+function cookingDeliciousness(){
+  var c = gameState && gameState.cooking;
+  var v = c ? numOr(c.totalDeliciousness, 0) : 0;
+  return (isFinite(v) && v > 0) ? v : 0;
+}
+
+/** 邪恶挑战奖励出口（按字段取，缺函数 / 未加载时按 0） */
+function evilChalStat(key){
+  if (typeof evilChallengeStats === 'function'){
+    var st = evilChallengeStats();
+    if (st && typeof st[key] === 'number' && isFinite(st[key])) return st[key];
+  }
+  return 0;
+}
+
+/** 炖煮时长：7200 秒（120 分钟），猛火灶每级 -4%，满级 15 级 → 2880 秒（48 分钟） */
+function getCookingDurationSec(){
+  var lv = cookingUpgradeLv('fast_fire');
+  var sec = Math.round(7200 * (1 - 0.04 * lv));
+  return Math.max(600, sec);
+}
+
+/**
+ * 实时美味度：
+ *   totalDiff = Σ|currentRecipe[i] - targetRecipe[i]|（每项 0~10，最大 60，按 36 归一化）
+ *   flavorScore = max(0, 1 - totalDiff / 36)；地狱卷王认证额外保底 +0.10（上限仍为 1.0）
+ *   isGlowing = (totalDiff === 0) → 100% 发光神级料理（CP ×1.5）
+ */
+function getCookingFlavorInfo(){
+  var c = (gameState && gameState.cooking) ? gameState.cooking : {};
+  var cur = Array.isArray(c.currentRecipe) ? c.currentRecipe : [5, 5, 5, 5, 5, 5];
+  var tgt = Array.isArray(c.targetRecipe) ? c.targetRecipe : [5, 5, 5, 5, 5, 5];
+  var totalDiff = 0;
+  for (var i = 0; i < 6; i++){
+    totalDiff += Math.abs(Math.floor(numOr(cur[i], 5)) - Math.floor(numOr(tgt[i], 5)));
+  }
+  var baseScore = Math.max(0, 1 - totalDiff / 36);
+  var cert = (typeof evilKingCertOn === 'function') ? evilKingCertOn() : false;
+  var flavorScore = Math.min(1, baseScore + (cert ? 0.10 : 0));
+  return {
+    totalDiff: totalDiff,
+    baseFlavorScore: baseScore,
+    flavorScore: flavorScore,
+    isGlowing: totalDiff === 0,
+    certBonus: cert ? 0.10 : 0
+  };
+}
+
+/** CP 倍率 = (1 + 0.2 × 回头客小费罐) × (1 + 0.25 × 邪恶极简修行完成次数) */
+function getCookingCPMult(){
+  var cpBoost = cookingUpgradeLv('cp_boost');
+  var basicRuns = (typeof challengeRuns === 'function') ? Math.max(0, Math.floor(numOr(challengeRuns('evil_basic'), 0))) : 0;
+  var m = (1 + 0.2 * cpBoost) * (1 + 0.25 * basicRuns);
+  return (isFinite(m) && m > 0) ? m : 1;
+}
+
+/**
+ * 单锅 CP 结算：
+ *   baseCP = 100 × (1 + 邪恶历史最高关 × 0.08)（12 关 = 196，25 关 = 300）
+ *   gainCP = floor(baseCP × (0.2 + 0.8 × flavorScore) × glowMul × progress × cpMult)
+ * progressOverride 缺省按当前火候 min(1, cookElapsedSec / duration)。
+ */
+function getCookingMealReward(progressOverride){
+  var c = (gameState && gameState.cooking) ? gameState.cooking : {};
+  var ev = (gameState && gameState.evil) ? gameState.evil : {};
+  var bestStage = Math.max(0, numOr(ev.bestStage, 0));
+  var baseCP = 100 * (1 + bestStage * 0.08);
+  var dur = getCookingDurationSec();
+  var elapsed = Math.max(0, numOr(c.cookElapsedSec, 0));
+  var progress;
+  if (progressOverride !== undefined && progressOverride !== null && isFinite(progressOverride)){
+    progress = Math.max(0, Math.min(1, progressOverride));
+  } else {
+    progress = Math.min(1, dur > 0 ? elapsed / dur : 0);
+  }
+  var info = getCookingFlavorInfo();
+  var glowMul = info.isGlowing ? 1.5 : 1.0;
+  var raw = baseCP * (0.2 + 0.8 * info.flavorScore) * glowMul * progress * getCookingCPMult();
+  var gain = Math.floor(raw);
+  return (isFinite(gain) && gain > 0) ? gain : 0;
+}
+
+/** 冒险全攻防与血量光环 = (1 + 0.15 × 累计美味值^0.55) × 1.15^秘制大补汤底（双向永久） */
+function cookingAdvAuraMul(){
+  var d = cookingDeliciousness();
+  var lv = cookingUpgradeLv('evil_atk_buff');
+  var m = (1 + 0.15 * Math.pow(d, 0.55)) * Math.pow(1.15, lv);
+  return (isFinite(m) && m > 0) ? m : 1;
+}
+
+/** 主线推图攻防光环 = 1.15^秘制大补汤底（双向永久） */
+function cookingMainAtkMul(){
+  var lv = cookingUpgradeLv('evil_atk_buff');
+  var m = Math.pow(1.15, lv);
+  return (isFinite(m) && m > 0) ? m : 1;
+}
+
+/** 邪恶 NGU 速度光环 = (1 + 0.08 × 累计美味值^0.45) × 1.12^灵力提神鳗鱼饭（双向永久） */
+function cookingEvilNguSpeedMul(){
+  var d = cookingDeliciousness();
+  var lv = cookingUpgradeLv('evil_ngu_buff');
+  var m = (1 + 0.08 * Math.pow(d, 0.45)) * Math.pow(1.12, lv);
+  return (isFinite(m) && m > 0) ? m : 1;
+}
+
+/** 四季魔尘产速 & QP 获取倍率 = 1 + 0.10 × 四季鲜花拼盘（双向永久） */
+function cookingCardMayoMul(){
+  var lv = cookingUpgradeLv('card_mayo_buff');
+  var m = 1 + 0.10 * lv;
+  return (isFinite(m) && m > 0) ? m : 1;
 }
 
 /**
@@ -737,7 +880,9 @@ function qpGainMul(){
   if (!isFinite(pct) || pct < 0) pct = 0;
   /* v0.23.0：邪恶难度 QP ×1.5 + 邪恶委托直觉（e_qp） */
   var evilQp = evilMul('qp') * (1 + evilPctOf('qpPct') / 100);
-  return (1 + pct / 100) * cardMul('luck') * evilQp;
+  /* v0.24.0：夜雀食堂「四季鲜花拼盘」每级 +10% QP（双向永久） */
+  var cookMayo = (typeof cookingCardMayoMul === 'function') ? cookingCardMayoMul() : 1;
+  return (1 + pct / 100) * cardMul('luck') * evilQp * cookMayo;
 }
 
 function stepMoney(dt){
@@ -924,6 +1069,10 @@ function moneyAlloc(kind, dir){
   if (!moneyUnlocked()){ toast('历史击败第 ' + MONEY_UNLOCK_STAGE + ' 关后解锁咲夜怀表'); return; }
   var m = moneyState();
   var isSpeed = (kind === 'speed');
+  if (!isSpeed && typeof magicSealedNow === 'function' && magicSealedNow()){
+    toast('【邪恶禁魔试炼中】魔力分配暂时封印，达成目标关卡后自动解封');
+    return;
+  }
   var poolField = isSpeed ? 'speedAlloc' : 'multAlloc';
   var idle = Math.floor(isSpeed ? gameState.energy.idle : gameState.magic.idle);
 
@@ -943,6 +1092,10 @@ function moneyCap(kind){
   if (!moneyUnlocked()){ toast('历史击败第 ' + MONEY_UNLOCK_STAGE + ' 关后解锁咲夜怀表'); return; }
   var m = moneyState();
   var isSpeed = (kind === 'speed');
+  if (!isSpeed && typeof magicSealedNow === 'function' && magicSealedNow()){
+    toast('【邪恶禁魔试炼中】魔力分配暂时封印，达成目标关卡后自动解封');
+    return;
+  }
   var cost = isSpeed ? moneySpeedCost() : moneyMultCost();
   var rate = isSpeed ? moneySpeedSecRate() : moneyMultSecRate();
   var need = tickNeed(cost, rate);
@@ -992,6 +1145,8 @@ function bloodYieldMul(){
 }
 
 function bloodYieldRaw(){
+  /* v0.24.0：邪恶禁魔试炼期间血魔法产出倍率锁 1（暂停中） */
+  if (challengeBonus().magicSealed) return 1;
   /* 装备/套装红雾词条 + 魔力 NGU「红雾浓缩」 */
   var pct = (equipBonus().bloodPct || 0) + (nguMagicEffects().bloodPct || 0);
   return 1 + pct / 100;
@@ -1001,6 +1156,7 @@ function bloodYieldRaw(){
 function bloodRate(){
   if (!magicUnlocked()) return 0;
   if (challengeBonus().bloodDisabled) return 0;
+  if (challengeBonus().magicSealed) return 0;   // v0.24.0：邪恶禁魔试炼：血魔法暂停
   /* v0.20.9：与「上限」/进度条共用 ritualSecRate()（含经验商店的仪式充能），
      两个公共倍率每帧只求一次 */
   var secRate = ritualSecRate();
@@ -1021,7 +1177,10 @@ function bloodRate(){
 function stepMagic(dt){
   if (!magicUnlocked()) return;
   var m = gameState.magic;
-  m.current = Math.min(magicCapEff(), m.current + m.bars * magicPowerEff() * dt);
+  /* v0.24.0：邪恶禁魔试炼奖励「魔力恢复 +35%/次」（加算，双向永久） */
+  var regenMul = 1 + ((typeof evilChalStat === 'function') ? evilChalStat('magicCapPct') : 0) / 100;
+  if (!(regenMul > 0) || !isFinite(regenMul)) regenMul = 1;
+  m.current = Math.min(magicCapEff(), m.current + m.bars * regenMul * magicPowerEff() * dt);
 
   /* 已分配魔力超过当前存量（读档异常 / 上限变化）→ 与灵力一样从后往前裁剪 */
   var mused = calcMagicUsed();
@@ -1065,6 +1224,7 @@ function stepBlood(dt){
 
   if (!magicUnlocked()) return;
   if (challengeBonus().bloodDisabled) return;   // 无红雾挑战：仪式停摆
+  if (challengeBonus().magicSealed) return;     // v0.24.0：邪恶禁魔试炼：血魔法暂停
   /* v0.20.9：进度速率用 ritualSecRate()，和「上限」/进度条/浮窗同一个口径 */
   var secRate = ritualSecRate();
   var yieldMul = bloodYieldMul();
@@ -1127,6 +1287,7 @@ function getTotals(){
   var rawAtk = 0;
   var rawDef = 0;
   var i;
+  var cb = challengeBonus();
 
   for (i = 0; i < ATK_IDS.length; i++){
     rawAtk += gameState.training[ATK_IDS[i]].level * TRAINING_DEFS[ATK_IDS[i]].perLevel;
@@ -1136,14 +1297,34 @@ function getTotals(){
   }
 
   /* v0.23.0：邪恶难度「邪恶基础修行」——单级基础攻防收益 ×1e6
-     （能耗 ×1000 在 js/training.js 的修行成本处处理，两边口径对应） */
-  if (evilModeOn()){ rawAtk *= 1e6; rawDef *= 1e6; }
+     （能耗 ×1000 在 js/training.js 的修行成本处处理，两边口径对应）
+     v0.24.0：邪恶极简修行奖励「邪恶基础修行收益 ×1.5/次」（叠乘），只作用于邪恶基础修行这条 ×1e6 收益 */
+  if (evilModeOn()){
+    var basicTrainMul = evilChalStat('evilBasicTrainMul');
+    if (!(basicTrainMul > 0) || !isFinite(basicTrainMul)) basicTrainMul = 1;
+    rawAtk *= 1e6 * basicTrainMul;
+    rawDef *= 1e6 * basicTrainMul;
+  }
 
   var num = getNumberMult();
+  /* v0.24.0：邪恶极简修行限制 —— 红雾科技（血月增幅 blood.numberMult）与付丧灵气（魔导书之魂）
+     对主线攻防的倍率强制锁定为 1：直接从 Number 乘积里除掉这两项（其余乘区不动）。 */
+  if (cb.evilBasicLock){
+    var bNum = (gameState.blood && isFinite(gameState.blood.numberMult)) ? Math.max(1, gameState.blood.numberMult) : 1;
+    if (bNum > 1) num /= bNum;
+    if (typeof tsukuMul === 'function'){
+      var tGrim = tsukuMul('grimoire');
+      if (isFinite(tGrim) && tGrim > 1) num /= tGrim;
+    }
+  }
   var ngu = nguEffects();
   var eq = equipBonus();
-  var cb = challengeBonus();
-  var wishA = wishAtkMul() * hackMul('h_atk');   // 神德加护 × 境界攻防篡改
+  /* 邪恶极简修行：守矢奇迹（神德加护）倍率锁 1；隙间微调不是被封印项，照常生效 */
+  var wishA = (cb.evilBasicLock ? 1 : wishAtkMul()) * hackMul('h_atk');   // 神德加护 × 境界攻防篡改
+  /* 邪恶极简修行：付丧灵气 · 御币之魂倍率锁 1 */
+  var tsukuGohei = cb.evilBasicLock ? 1 : tsukuMul('gohei');
+  /* v0.24.0：夜雀食堂「秘制大补汤底」主线推图攻防独立乘区（双向永久） */
+  var cookMain = (typeof cookingMainAtkMul === 'function') ? cookingMainAtkMul() : 1;
   var coreMul = 1;
   if (gameState.setBonus.misc4 && !cb.gearDisabled) coreMul *= 2.5;   // 地底核能红利：全攻防 ×2.5（无装挑战屏蔽）
   if (gameState.setBonus.misc6 && !cb.gearDisabled) coreMul *= 3.0;   // 十七条宪法的数值红利：全攻防 ×3.0
@@ -1158,9 +1339,9 @@ function getTotals(){
   /* v0.23.0：邪恶挑战「邪恶无装挑战」每次 +50% 主线与冒险全攻防 */
   var evilStatsMul = evilAllStatsMul();
   var atkMul = (1 + ngu.atkPct / 100) * (1 + (eq.mainAtkPct + cb.mainAtkPct) / 100) * wishA *
-               (1 + wealthAtkPct() / 100) * coreMul * tsukuMul('gohei') * cardAtk * evilStatsMul;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防
+               (1 + wealthAtkPct() / 100) * coreMul * tsukuGohei * cardAtk * evilStatsMul * cookMain;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防；v0.24.0 夜雀食堂光环
   var defMul = (1 + ngu.atkPct / 100) * (1 + (eq.mainDefPct + cb.mainDefPct) / 100) * wishA *
-               (1 + wealthDefPct() / 100) * coreMul * tsukuMul('gohei') * cardAtk * evilStatsMul;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防
+               (1 + wealthDefPct() / 100) * coreMul * tsukuGohei * cardAtk * evilStatsMul * cookMain;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防；v0.24.0 夜雀食堂光环
   return {
     rawAtk: rawAtk,
     rawDef: rawDef,
@@ -1186,7 +1367,8 @@ function multRows(totals){
   var perkNgu = bloodPerkEffects().nguSpeedPct || 0;
 
   /* 守矢奇迹 / 隙间微调：一律折算成等效百分比，各占一列 */
-  var wAtkPct   = (wishAtkMul() - 1) * 100;
+  /* 邪恶极简修行：守矢奇迹对主线攻防的倍率锁 1，明细同步显示 0 */
+  var wAtkPct   = cb.evilBasicLock ? 0 : (wishAtkMul() - 1) * 100;
   var wAdvPct   = (wishAdvMul() - 1) * 100;
   var wFaithPct = (wishFaithMul() - 1) * 100;
   var wNguPct   = wishNguPct();
@@ -1214,14 +1396,21 @@ function multRows(totals){
                   misc5Mul(2.5) * misc8Mul(4) * misc9Mul(5);
   var combatSet = pct(atkSetMul);
   var nguParts = cb.nguDisabled ? [] : [eq.nguSpeedPct, setNgu, 0, 0, 0, perkNgu, cb.nguSpeedPct, wNguPct, hNguPct];
+  /* v0.24.0：夜雀食堂 / 邪恶挑战们的独立乘区（第 15 列「夜雀食堂」与挑战列展示用） */
+  var evilAll = evilAllStatsMul();
+  var chalAdv = 1 + evilChalStat('advAllStatsPct') / 100;
+  var cookMain = (typeof cookingMainAtkMul === 'function') ? cookingMainAtkMul() : 1;
+  var cookAdv = (typeof cookingAdvAuraMul === 'function') ? cookingAdvAuraMul() : 1;
+  var cookNgu = (typeof cookingEvilNguSpeedMul === 'function') ? cookingEvilNguSpeedMul() : 1;
+  var certOn = (typeof evilKingCertOn === 'function') && evilKingCertOn();
 
   var LIST = [
     row('主线攻击',
-      [eq.mainAtkPct, combatSet, ngu.atkPct, 0, 0, 0, cb.mainAtkPct, wAtkPct, hAtkPct, wealthAtkPct()],
+      [eq.mainAtkPct, combatSet, ngu.atkPct, 0, 0, 0, cb.mainAtkPct + pct(evilAll), wAtkPct, hAtkPct, wealthAtkPct()],
       totals.atkMul, '基础修行攻击 × Number × 该倍率', pct(diggerStatsMul()), undefined, pct(macMul('red'))),
 
     row('主线防御',
-      [eq.mainDefPct, combatSet, ngu.atkPct, 0, 0, 0, cb.mainDefPct, wAtkPct, hAtkPct, wealthDefPct()],
+      [eq.mainDefPct, combatSet, ngu.atkPct, 0, 0, 0, cb.mainDefPct + pct(evilAll), wAtkPct, hAtkPct, wealthDefPct()],
       totals.defMul, '基础修行防御 × Number × 该倍率', pct(diggerStatsMul()), undefined, pct(macMul('red'))),
 
     row('灵力上限',
@@ -1258,10 +1447,11 @@ function multRows(totals){
       undefined, cb.cirnoLock ? 0 : pct(macMul('orange'))),
 
     row('冒险力量 / 韧性',
-      [0, advSetPct, ngu.advPct, 0, 0, 0, 0, wAdvPct, hAdvPct],
+      [0, advSetPct, ngu.advPct, 0, 0, 0, pct(evilAll * chalAdv), wAdvPct, hAdvPct],
       (1 + (ngu.advPct || 0) / 100) * (sb.ice ? 1.2 : 1) * (sb.youmu ? 1.25 : 1) *
-        wishAdvMul() * hackMul('h_adv') * diggerAdvMul() * tsukuMul('broom'),   /* 付丧灵气：扫帚之魂（同 adventureStats） */
-      '冰之妖精与幽幽子套装分别相乘', pct(diggerAdvMul()), undefined, pct(macMul('white'))),
+        wishAdvMul() * hackMul('h_adv') * diggerAdvMul() * tsukuMul('broom') *   /* 付丧灵气：扫帚之魂（同 adventureStats） */
+        evilAll * chalAdv * cookAdv,
+      '冰之妖精与幽幽子套装分别相乘；含夜雀食堂冒险光环与邪恶挑战冒险攻防奖励', pct(diggerAdvMul()), undefined, pct(macMul('white'))),
 
     row('冒险生命回复',
       [eq.hpRegenPct, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -1306,6 +1496,24 @@ function multRows(totals){
 
     row('寻宝队效率', [eq.diggerPct, pct(misc5Mul(1.5))],
       diggerStrengthMul(), '运行等级 × 本倍率为有效运行等级', undefined, undefined, pct(macMul('gold'))),
+
+    /* v0.24.0：夜雀食堂光环（独立乘区，普通 / 邪恶双向永久生效） */
+    (function(){
+      var p = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      return row('夜雀食堂·主线攻防', p, cookMain, '秘制大补汤底：每级 ×1.15（独立乘区），主线攻击与防御同吃');
+    })(),
+    (function(){
+      var p = [0, 0, 0, 0, 0, 0, pct(chalAdv), 0, 0, 0];
+      return row('夜雀食堂·冒险光环', p, cookAdv * chalAdv, '累计美味值光环 (1 + 0.15 × 美味值^0.55) × 大补汤底；断网修行冒险攻防 +40%/次 计入挑战列');
+    })(),
+    (function(){
+      var p = [0, 0, 0, 0, 0, 0, evilChalStat('nguSpeedPct'), 0, 0, 0];
+      return row('夜雀食堂·邪恶 NGU 速度', p, cookNgu * (1 + evilChalStat('nguSpeedPct') / 100), '累计美味值光环 (1 + 0.08 × 美味值^0.45) × 鳗鱼饭；邪恶无装挑战 / 断网修行的 NGU 速度奖励计入挑战列');
+    })(),
+    (function(){
+      var p = [0, 0, 0, 0, 0, 0, certOn ? 50 : 0, 0, 0, 0];
+      return row('地狱卷王认证', p, certOn ? 1.5 : 1, '5 项邪恶挑战全部 3/3（15/15）自动激活：全局 EXP ×1.5 + 食堂美味度保底 +10%');
+    })(),
   ];
 
   /* v0.21.2：第 13 列「付丧灵气」——只列真正参与该行公式的乘区。
@@ -1313,8 +1521,8 @@ function multRows(totals){
   var tkTeacup = cb.nguDisabled ? 0 : pct(tsukuMul('teacup'));
   var tkHakkero = pct(tsukuMul('hakkero'));
   var tkByLabel = {
-    '主线攻击': pct(tsukuMul('gohei')),
-    '主线防御': pct(tsukuMul('gohei')),
+    '主线攻击': cb.evilBasicLock ? 0 : pct(tsukuMul('gohei')),
+    '主线防御': cb.evilBasicLock ? 0 : pct(tsukuMul('gohei')),
     '灵力 NGU 速度': tkTeacup,
     '魔力 NGU 速度': tkTeacup,
     '冒险力量 / 韧性': pct(tsukuMul('broom')),
@@ -1340,6 +1548,18 @@ function multRows(totals){
   for (var li2 = 0; li2 < LIST.length; li2++){
     var cv = cardByLabel[LIST[li2].label];
     LIST[li2].parts[13] = (typeof cv === 'number' && isFinite(cv)) ? cv : 0;
+  }
+  /* v0.24.0：第 15 列「夜雀食堂」 */
+  var cookByLabel = {
+    '主线攻击': pct(cookMain), '主线防御': pct(cookMain),
+    '冒险力量 / 韧性': pct(cookAdv),
+    '夜雀食堂·主线攻防': pct(cookMain),
+    '夜雀食堂·冒险光环': pct(cookAdv),
+    '夜雀食堂·邪恶 NGU 速度': pct(cookNgu)
+  };
+  for (var li3 = 0; li3 < LIST.length; li3++){
+    var fv = cookByLabel[LIST[li3].label];
+    LIST[li3].parts[14] = (typeof fv === 'number' && isFinite(fv)) ? fv : 0;
   }
   return LIST;
 }

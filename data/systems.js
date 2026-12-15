@@ -137,6 +137,30 @@
       short:'四季卡牌产速 +20% / EXP +25%',
       rewardCardSpeedPct:20, rewardExpPct:25,
       flavor:'咲夜把怀表塞给你：二十分钟，多一秒都没有。' }
+
+    /* v0.24.0：邪恶挑战补齐 5 项完整矩阵（前 2 项键名与进度原样保留，以下 3 项独立 ID 追加）
+       unlockEvilStage 为各自解锁门槛；缺省时按 EVIL_CHAL_UNLOCK_STAGE（10）处理。
+       完成次数同样记在 gameState.evil.challenges（0..3），全难度永久生效。 */
+    ,{ id:'evil_basic', name:'邪恶极简修行', runMax:3, targets:[8, 14, 20], unlockEvilStage:12,
+      limit:'红雾科技、守矢奇迹、付丧灵气对主线攻防的倍率强制锁定为 1（回归纯修行与 NGU 硬刚）',
+      reward:'夜雀食堂 CP 获取永久 +25%；邪恶基础修行收益永久 ×1.5（叠乘）',
+      short:'食堂 CP +25% / 邪恶基础修行 ×1.5',
+      rewardCookCPPct:25, rewardEvilBasicTrainMul:1.5,
+      flavor:'米斯蒂娅：吃饱了才有力气硬刚，别老想着靠奇迹和灵气走捷径。' }
+
+    ,{ id:'evil_no_magic', name:'邪恶禁魔试炼', runMax:3, targets:[9, 15, 21], unlockEvilStage:14,
+      limit:'禁止向任何魔力功能分配魔力（自动收回已分配魔力）；血魔法与普通/邪恶魔力 NGU 进度暂停且倍率锁定为 1',
+      reward:'魔力上限与恢复永久 +35%（加算）；邪恶魔力 NGU 速度永久 +30%（加算）',
+      short:'魔力上限/恢复 +35% / 邪恶魔力 NGU +30%',
+      rewardMagicCapPct:35, rewardEvilMagicNguSpeedPct:30,
+      flavor:'帕秋莉把魔导书全锁进了地下室：今天谁也别想碰魔力。' }
+
+    ,{ id:'evil_no_ngu', name:'邪恶断网修行（无 NGU）', runMax:3, targets:[10, 16, 22], unlockEvilStage:16,
+      limit:'普通 NGU 与邪恶 NGU 的全部倍率强制锁定为 1，NGU 进度暂停',
+      reward:'普通与邪恶 NGU 全局速度永久 +25%（加算）；冒险全攻防永久 +40%（加算）',
+      short:'全 NGU 速度 +25% / 冒险全攻防 +40%',
+      rewardAllNguSpeedPct:25, rewardAdvAllStatsPct:40,
+      flavor:'八云紫把网线拔了：Numbers 暂时不准 Going Up，靠手打吧。' }
   ];
 
   /* ---- CHALLENGE_REBIRTH：挑战内「轮內重生」加速曲线（v0.20.17） ----
@@ -525,7 +549,72 @@
     "desc": "四季魔尘产出每级 +25%（独立乘区，4 级满级 ×2）"
   }
 ];
+  /* =========================================================
+     v0.24.0：夜雀食堂（Cooking）数据
+     · 解锁：邪恶难度历史最高击败第 12 关（COOKING_CONFIG.unlockEvilStage）
+     · 12 道招牌菜（纯风味文案，不影响公式）
+     · 6 种食材（对应 6 个配比槽，0~10 整数）
+     · 8 项 CP 永久升级（参数严格按设计文档表）
+     ========================================================= */
+  var COOKING_CONFIG = {
+    unlockEvilStage: 12,        // 邪恶第 12 关解锁
+    baseDurationSec: 7200,      // 默认 120 分钟 / 锅
+    maxOfflineMeals: 1000,      // 单次离线最多安全结算锅数
+    eatMinProgress: 0.10,       // 火候 < 10% 不可开吃
+    recipeMin: 0,
+    recipeMax: 10,
+    recipeDefault: 5
+  };
+
+  var COOKING_MEALS = [
+    { id:'eel',          name:'八目鳗秘制蒲烧',       desc:'米斯蒂娅的镇店之宝：炭火逼出油脂，刷三遍秘制酱汁，香得连幽谷响子都忘了喊麦。' },
+    { id:'tea_jelly',    name:'红魔馆特调红茶冻',     desc:'咲夜亲手滤过的红茶凝成琥珀冻，帕秋莉表示冷藏后更接近魔导书的口感。' },
+    { id:'mochi_pot',    name:'博丽神社豪华年糕锅',   desc:'灵梦把赛钱箱里最后一枚硬币换成了年糕，汤底意外地很讲究。' },
+    { id:'tsukimi',      name:'迷途竹林月见团子',     desc:'辉夜说十五的月亮要配十五颗团子，永远亭的账单也确实是十五位数。' },
+    { id:'corn',         name:'守矢风神烤玉米',       desc:'诹访子坚持用风神湖的风烤，焦糖香飘得整个妖怪之山都在排队。' },
+    { id:'magma',        name:'地灵殿岩浆火锅',       desc:'阿空用核融合余温慢煮，辣度由地狱鸦认证：吃完能看见地底太阳。' },
+    { id:'steak',        name:'畜生界黑市战斧牛排',   desc:'吉吊八千慧的私藏货源，只撒盐就足够嚣张，配得上你刚打下来的邪恶第 12 关。' },
+    { id:'clay_chicken', name:'灵长园粘土窑烤鸡',     desc:'把整只鸡裹上灵长园的粘土窑烤，敲开泥壳那一刻像开出金光。' },
+    { id:'onigiri',      name:'冥界幽幽子特大号饭团', desc:'幽幽子亲自监工的超大饭团，能当盾牌用，也能三分钟见底。' },
+    { id:'soup',         name:'永远亭不老仙丹炖汤',   desc:'八意永琳的方子：药材比例保密，功效大概也许可能延年益寿。' },
+    { id:'wings',        name:'妖怪之山天狗辣鸡翅',   desc:'天狗新闻部加班的深夜食堂，辣得你连八卦都写不利索。' },
+    { id:'sakura',       name:'白玉楼樱饼拼盘',       desc:'妖梦用刚扫起来的落樱做的，幽幽子说「只吃一碟」，然后端走了整盘。' }
+  ];
+
+  var COOKING_INGREDIENTS = [
+    { id:'eel',      name:'八目鳗',   flavor:'鲜味', desc:'来自三途川的肥美鳗鱼，鲜味担当。' },
+    { id:'mushroom', name:'魔法蘑菇', flavor:'香气', desc:'魔法森林特产，打开锅盖先香一跟头。' },
+    { id:'bamboo',   name:'竹林春笋', flavor:'口感', desc:'迷途竹林现挖，爽脆解腻。' },
+    { id:'tea',      name:'红魔红茶', flavor:'回甘', desc:'红美铃看门时顺手泡的，后味带点甜。' },
+    { id:'chili',    name:'地狱辣椒', flavor:'辛辣', desc:'地底特产，别揉眼睛，真的。' },
+    { id:'sake',     name:'守矢神酒', flavor:'提鲜', desc:'八坂神奈子私藏，几滴就能把鲜味吊起来。' }
+  ];
+
+  /* 8 项 CP 永久升级：价格 = base × mul^当前等级；上限 1 的是一次性解锁（mul 记 1） */
+  var COOKING_UPGRADES = [
+    { id:'chef_taste',     name:'米斯蒂娅的黄金味蕾', max:1,  base:80,   mul:1,    short:'风味提示',
+      effect:'解锁每项食材的精准风味提示（↑偏少 / ✓完美 / ↓过多）' },
+    { id:'auto_season',    name:'响子的自动撒料勺',   max:1,  base:600,  mul:1,    short:'一键完美配比',
+      effect:'解锁 [一键完美配比] 按钮；自动上菜时默认按 100% 发光料理结算' },
+    { id:'auto_serve',     name:'夜雀自动上菜机',     max:1,  base:2500, mul:1,    short:'自动上菜 + 离线多锅',
+      effect:'炖满 100% 自动开吃并续锅，支持离线多锅连续结算（带开关）' },
+    { id:'fast_fire',      name:'阿空牌核融合猛火灶', max:15, base:120,  mul:1.55, short:'炖煮时间 -4%/级',
+      effect:'每级炖煮时间 -4%（满级 15 级 → 48 分钟/锅）' },
+    { id:'cp_boost',       name:'回头客小费罐',       max:20, base:150,  mul:1.50, short:'CP 与美味值 +20%/级',
+      effect:'每级夜雀好评点数（CP）与美味值获取 +20%（加算：1 + 0.2 × 等级）' },
+    { id:'evil_atk_buff',  name:'秘制大补汤底',       max:30, base:100,  mul:1.45, short:'主线与冒险全攻防 ×1.15/级',
+      effect:'每级主线与冒险全攻防 +15%（独立乘区：1.15^等级）' },
+    { id:'evil_ngu_buff',  name:'灵力提神鳗鱼饭',     max:25, base:180,  mul:1.50, short:'邪恶 NGU 速度 ×1.12/级',
+      effect:'每级邪恶 NGU 速度 +12%（独立乘区：1.12^等级）' },
+    { id:'card_mayo_buff', name:'四季鲜花拼盘',       max:20, base:220,  mul:1.55, short:'魔尘与 QP +10%/级',
+      effect:'每级四季魔尘产速与 QP 获取 +10%（加算：1 + 0.1 × 等级）' }
+  ];
+
   window.GAME_DATA.NGU_MAGIC_DEFS = NGU_MAGIC_DEFS;
+  window.GAME_DATA.COOKING_CONFIG = COOKING_CONFIG;
+  window.GAME_DATA.COOKING_MEALS = COOKING_MEALS;
+  window.GAME_DATA.COOKING_INGREDIENTS = COOKING_INGREDIENTS;
+  window.GAME_DATA.COOKING_UPGRADES = COOKING_UPGRADES;
   window.GAME_DATA.CHALLENGES = CHALLENGES;
   window.GAME_DATA.EVIL_NGU_UNLOCK_STAGE = EVIL_NGU_UNLOCK_STAGE;
   window.GAME_DATA.EVIL_NGU_DEFS = EVIL_NGU_DEFS;

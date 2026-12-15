@@ -225,6 +225,7 @@ function stepGame(dt){
   stepHacks(dt);
   stepQuests(dt);  // v0.21.3：委托板计时（重要委托补发 / 佛系自动推进），纯 dt 驱动
   stepCards(dt);   // v0.22.0：四季卡牌凝聚 + 魔尘自然产出
+  if (typeof stepCooking === 'function') stepCooking(dt);   // v0.24.0：夜雀食堂火候 / 自动上菜
   if (wishAutoMergeOn() && (gameState.stats.totalPlaySeconds % 3) < dt) mergeAllItemsSilent();
 
   /* 本轮计时 + 战斗推进 + 冒险推进 */
@@ -280,6 +281,7 @@ function isNavLocked(id){
   if (id === 'tsuku') return !tsukuUnlocked();
   if (id === 'quests') return !questUnlocked();
   if (id === 'cards') return !cardsUnlocked();
+  if (id === 'cooking') return !cookingUnlocked();   // v0.24.0：邪恶第 12 关解锁夜雀食堂
   if (id === 'rebirth') return !rebirthUnlocked();
   return false;
 }
@@ -605,6 +607,7 @@ function updateUI(){
   else if (view === 'quests') updateQuestView();
   else if (view === 'cards') updateCardsView();
   else if (view === 'wish') updateWishView();
+  else if (view === 'cooking'){ if (typeof updateCookingView === 'function') updateCookingView(); }
   else if (view === 'info') updateInfoView();
 
   /* 左栏推图信息块 + 泰坦状态 */
@@ -926,6 +929,8 @@ function showView(name){
   if (name === 'info'){ openInfo(infoPage); return; }
 
   if (VIEW_IDS.indexOf(name) < 0 || isNavLocked(name)) name = 'training';
+  /* v0.24.0：夜雀食堂面板首次进入时动态创建（避免把大段 HTML 写死进 index.html） */
+  if (name === 'cooking' && typeof buildCookingUI === 'function') buildCookingUI();
   closeMobileOverlays();       // 切页时收起抽屉 / 遮罩 / 气泡 / 浮窗
   gameState.ui.view = name;
 
@@ -956,6 +961,7 @@ if (name === 'tsuku') updateTsukuView();
   if (name === 'quests') updateQuestView();
   if (name === 'cards') updateCardsView();
   if (name === 'wish') updateWishView();
+  if (name === 'cooking' && typeof updateCookingView === 'function') updateCookingView();
   if (name === 'rebirth'){ buildChallengeUI(); updateRebirthView(); updateChallengeUI(); }
   updateNavDots();
   tutMarkSeenForView(name);
@@ -1063,6 +1069,10 @@ function spreadNguIdle(mode){
   var isMagic = (mode === 'magic');
   if (isMagic && !nguMagicUnlocked()){ toast('历史击败第 ' + MNGU_UNLOCK_STAGE + ' 关后解锁魔力 NGU'); return; }
   if (!isMagic && !nguUnlocked()){ toast('历史击败第 ' + NGU_UNLOCK_STAGE + ' 关后解锁 NGU'); return; }
+  /* v0.24.0：邪恶断网修行 / 邪恶禁魔试炼期间对应 NGU 的均分同样封印 */
+  var cbSp = (typeof challengeBonus === 'function') ? challengeBonus() : null;
+  if (cbSp && cbSp.nguSealed){ toast('【邪恶断网修行中】NGU 暂时封印，达成目标关卡后自动解封'); return; }
+  if (isMagic && typeof magicSealBlock === 'function' && magicSealBlock()) return;
 
   var defs = isMagic ? NGU_MAGIC_DEFS : NGU_DEFS;
   var store = isMagic ? gameState.nguMagic : gameState.ngu;

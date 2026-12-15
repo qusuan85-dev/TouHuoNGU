@@ -466,6 +466,77 @@ function defaultEvilNgus(){
   return o;
 }
 
+/* =========================================================
+   v0.24.0：夜雀食堂（Cooking）与邪恶挑战 5 项矩阵的共用辅助
+   ========================================================= */
+/** 邪恶挑战完成次数默认表：旧 2 项键名保持不变，新 3 项独立追加 */
+function defaultEvilChallenges(){
+  var o = { evilNoGear:0, evilSpeed:0, evil_basic:0, evil_no_magic:0, evil_no_ngu:0 };
+  var defs = (GAME_DATA.EVIL_CHALLENGES || []);
+  for (var i = 0; i < defs.length; i++){
+    var id = defs[i] && defs[i].id;
+    if (id && typeof o[id] !== 'number') o[id] = 0;
+  }
+  return o;
+}
+
+/** 夜雀食堂解锁：邪恶难度历史最高击败第 12 关（老档已打过直接解锁） */
+function cookingUnlocked(){
+  var need = (GAME_DATA.COOKING_CONFIG && GAME_DATA.COOKING_CONFIG.unlockEvilStage) || 12;
+  var ev = gameState && gameState.evil;
+  return !!(ev && intOf(ev.bestStage) >= need);
+}
+
+/** 夜雀食堂默认状态（深拷贝，避免多个存档共享同一数组 / 对象） */
+function defaultCooking(){
+  var up = {};
+  var defs = GAME_DATA.COOKING_UPGRADES || [];
+  for (var i = 0; i < defs.length; i++) up[defs[i].id] = 0;
+  return {
+    cp: 0,
+    totalDeliciousness: 0,
+    mealsEaten: 0,
+    currentMealIndex: 0,
+    targetRecipe: [5, 5, 5, 5, 5, 5],
+    currentRecipe: [5, 5, 5, 5, 5, 5],
+    cookElapsedSec: 0,
+    autoServeEnabled: true,
+    upgrades: up
+  };
+}
+
+/** 随机隐藏黄金配比：6 项各 0~10 整数 */
+function randomCookingRecipe(){
+  var a = [];
+  for (var i = 0; i < 6; i++) a.push(Math.floor(Math.random() * 11));
+  return a;
+}
+
+/** 判断配比数组是否「未初始化 / 全默认占位」 */
+function isPlaceholderRecipe(arr){
+  if (!Array.isArray(arr) || arr.length !== 6) return true;
+  for (var i = 0; i < 6; i++){
+    if (Math.floor(numOr(arr[i], 5)) !== 5) return false;
+  }
+  return true;
+}
+
+/**
+ * 地狱卷王认证：全部邪恶挑战均达到 runMax（默认 5 项 × 3/3 = 15 次）。
+ * 纯动态判定，不另存状态；界面与公式都从这里取。
+ */
+function evilKingCertOn(){
+  var defs = GAME_DATA.EVIL_CHALLENGES || [];
+  if (!defs.length || !gameState || !gameState.evil || !gameState.evil.challenges) return false;
+  for (var i = 0; i < defs.length; i++){
+    var d = defs[i];
+    if (!d || !d.id) continue;
+    var need = d.runMax || 3;
+    if (intOf(gameState.evil.challenges[d.id]) < need) return false;
+  }
+  return true;
+}
+
 /* 中间导航栏：locked 由 isNavLocked() 动态判定
    （异变轮回 / 经验商店不再占用导航位，改由左栏常驻按钮进入） */
 var NAV_ITEMS = [
@@ -480,6 +551,7 @@ var NAV_ITEMS = [
   { id:'tsuku', label:'付丧灵气', hint:'历史击败第 178 关「若鹭姬·水符」后解锁' },
   { id:'quests', label:'幻想乡委托板', hint:'历史击败第 203 关「铃瑚」后解锁' },
   { id:'cards', label:'四季卡牌', hint:'历史击败第 228 关「拉尔瓦·蝶符」后解锁' },
+  { id:'cooking', label:'夜雀食堂', hint:'邪恶难度击败第 12 关后解锁' },
   { id:'wish', label:'信仰与奇迹', hint:'通关第 100 关 · 进入《地灵殿篇》第 102 关后解锁信仰' },
   { id:'adventure', label:'幻想乡冒险', hint:'历史击败第 10 关「琪露诺·完美冻结」后解锁' },
   { id:'inventory', label:'物品栏',     hint:'历史击败第 10 关「琪露诺·完美冻结」后解锁' }
@@ -487,7 +559,7 @@ var NAV_ITEMS = [
 ];
 
 /* 视图仍然保留，轮回 / 商店从左侧按钮进入，冒险与物品栏在导航栏 */
-var VIEW_IDS = ['training', 'incursion', 'ngu', 'blood', 'adventure', 'sakura', 'money', 'wish', 'diggers', 'macguffins', 'tsuku', 'quests', 'cards', 'inventory', 'rebirth', 'expShop', 'sellout', 'info'];
+var VIEW_IDS = ['training', 'incursion', 'ngu', 'blood', 'adventure', 'sakura', 'money', 'wish', 'diggers', 'macguffins', 'tsuku', 'quests', 'cards', 'cooking', 'inventory', 'rebirth', 'expShop', 'sellout', 'info'];
 
 /* 左上角快捷分配：预设值 */
 var PRESETS = ['max', 'half', 'quarter', 'spareHalf'];
@@ -517,9 +589,12 @@ function defaultState(){
       bestStage: 0,                       // 邪恶历史最高关（0..25）
       stashStage: 1,                      // 邪恶难度「当前关」暂存（不在邪恶难度时保存这里）
       ngus: defaultEvilNgus(),            // 邪恶 NGU：{ lv:{}, prog:{}, alloc:{} }
-      challenges: { evilNoGear: 0, evilSpeed: 0 }   // 邪恶挑战完成次数 0..3
+      challenges: defaultEvilChallenges() // 邪恶挑战完成次数 0..3（5 项：evilNoGear / evilSpeed / evil_basic / evil_no_magic / evil_no_ngu）
     },
     normalStash: { stage: 1, bestStage: 0, number: 1 },   // 在邪恶难度时，普通难度的当前关 / 最高关 / Number 暂存
+
+    /* —— v0.24.0 夜雀食堂（Cooking）：全难度永久双向生效，轮回 / 切难度 100% 保留 —— */
+    cooking: defaultCooking(),
 
     meta: {
       lastSave: 0,     // 上次保存时间戳
@@ -1209,11 +1284,23 @@ function sanitize(raw){
   s.evil.stashStage = clampInt(numOr(evilSrc.stashStage, 1), 1, EVIL_BOSS_COUNT);
   s.evil.ngus = sanitizeEvilNgus(evilSrc.ngus);
   var evilChalSrc = (evilSrc.challenges && typeof evilSrc.challenges === 'object') ? evilSrc.challenges : {};
-  s.evil.challenges.evilNoGear = clampInt(numOr(evilChalSrc.evilNoGear, 0), 0, 3);
-  s.evil.challenges.evilSpeed = clampInt(numOr(evilChalSrc.evilSpeed, 0), 0, 3);
+  /* v0.24.0：旧 2 项键名与进度原样保留；新 3 项独立键追加；兼容 camelCase 别名迁移 */
+  var evilChalDefs = GAME_DATA.EVIL_CHALLENGES || [];
+  var evilChalAlias = { evilBasic:'evil_basic', evilNoMagic:'evil_no_magic', evilNoNgu:'evil_no_ngu' };
+  s.evil.challenges = defaultEvilChallenges();
+  for (var eci = 0; eci < evilChalDefs.length; eci++){
+    var echDef = evilChalDefs[eci];
+    if (!echDef || !echDef.id) continue;
+    var rawVal = evilChalSrc[echDef.id];
+    if (rawVal === undefined && evilChalAlias[echDef.id] !== undefined) rawVal = evilChalSrc[evilChalAlias[echDef.id]];
+    s.evil.challenges[echDef.id] = clampInt(numOr(rawVal, 0), 0, echDef.runMax || 3);
+  }
   s.normalStash.number = Math.max(1, numOr(nstSrc.number, 1));
   s.normalStash.bestStage = clampInt(numOr(nstSrc.bestStage, 0), 0, BOSS_COUNT);
   s.normalStash.stage = clampInt(numOr(nstSrc.stage, 1), 1, BOSS_COUNT);
+
+  /* —— 夜雀食堂（v0.24.0）：老档无 cooking 时补全默认；有则按白名单夹取，绝不 NaN —— */
+  s.cooking = sanitizeCooking(raw.cooking);
 
   s.createdAt = numOr(raw.createdAt, s.createdAt);
 
@@ -2233,6 +2320,54 @@ function sanitizeEvilNgus(src){
 }
 
 /**
+ * 夜雀食堂状态清洗（v0.24.0）：
+ *   · 老档没有 cooking / 字段缺失 → 全部补默认，绝不 undefined / NaN；
+ *   · 配比数组 6 项整数夹 0~10；升级按各自上限夹取；
+ *   · targetRecipe 未初始化或全为默认占位 [5,5,5,5,5,5] 时，首次生成合法随机配比并保存。
+ */
+function sanitizeCooking(src){
+  var cfg = GAME_DATA.COOKING_CONFIG || {};
+  var rMin = (typeof cfg.recipeMin === 'number') ? cfg.recipeMin : 0;
+  var rMax = (typeof cfg.recipeMax === 'number') ? cfg.recipeMax : 10;
+  var rDef = (typeof cfg.recipeDefault === 'number') ? cfg.recipeDefault : 5;
+  var defs = GAME_DATA.COOKING_UPGRADES || [];
+  var cSrc = (src && typeof src === 'object') ? src : {};
+  var out = defaultCooking();
+
+  out.cp = Math.max(0, Math.floor(numOr(cSrc.cp, 0)));
+  out.totalDeliciousness = Math.max(0, Math.floor(numOr(cSrc.totalDeliciousness, 0)));
+  out.mealsEaten = clampInt(numOr(cSrc.mealsEaten, 0), 0, 9007199254740991);
+  out.currentMealIndex = clampInt(numOr(cSrc.currentMealIndex, 0), 0, 11);
+  out.cookElapsedSec = Math.min(1e12, Math.max(0, numOr(cSrc.cookElapsedSec, 0)));
+  out.autoServeEnabled = (cSrc.autoServeEnabled === false) ? false : true;
+
+  function cleanRecipe(arr){
+    var a = [];
+    var srcArr = Array.isArray(arr) ? arr : [];
+    for (var i = 0; i < 6; i++){
+      a.push(clampInt(numOr(srcArr[i], rDef), rMin, rMax));
+    }
+    return a;
+  }
+  var tgt = cleanRecipe(cSrc.targetRecipe);
+  /* 未初始化 / 全默认占位 → 首次生成合法随机目标配比 */
+  if (!Array.isArray(cSrc.targetRecipe) || isPlaceholderRecipe(tgt)){
+    tgt = randomCookingRecipe();
+  }
+  out.targetRecipe = tgt;
+  out.currentRecipe = cleanRecipe(cSrc.currentRecipe);
+
+  var upSrc = (cSrc.upgrades && typeof cSrc.upgrades === 'object') ? cSrc.upgrades : {};
+  for (var u = 0; u < defs.length; u++){
+    var d = defs[u];
+    if (!d || !d.id) continue;
+    var maxLv = (typeof d.max === 'number' && d.max > 0) ? d.max : 1;
+    out.upgrades[d.id] = clampInt(numOr(upSrc[d.id], 0), 0, maxLv);
+  }
+  return out;
+}
+
+/**
  * 图鉴查表：只认自有键。
  * 直接用 ITEM_MAP[id] 会让 'constructor' / '__proto__' / 'toString' 这类原型链键
  * 通过白名单校验（truthy），随后在 def.base.power 上抛 TypeError。
@@ -2476,6 +2611,15 @@ function simulateOffline(seconds){
   refreshIdle();
   refreshMagicIdle();
 
+  /* v0.24.0：夜雀食堂离线追赶 —— 未开自动上菜机只推进火候并停在 100%；
+     开了自动上菜机则按锅数连续结算（有自动撒料勺时每锅按 100% 发光料理），余数保留进当前锅。 */
+  if (typeof cookingUnlocked === 'function' && cookingUnlocked() && typeof cookingAdvanceTime === 'function'){
+    var cookRes = cookingAdvanceTime(sec);
+    if (cookRes && cookRes.meals > 0){
+      report.cooking = { meals: cookRes.meals, cp: cookRes.cp };
+    }
+  }
+
   for (i = 0; i < ALL_IDS.length; i++){
     var kid = ALL_IDS[i];
     var d = gameState.training[kid].level - beforeTrain[kid];
@@ -2577,6 +2721,9 @@ function showOfflineReport(report){
       (report.sakuraMature > 0 ? ('新成熟 ' + report.sakuraMature + ' 颗') : '') +
       (report.sakuraMature > 0 && report.sakuraRipe > 0 ? ' · ' : '') +
       '现有 ' + report.sakuraRipe + ' 颗可收获</b></div>';
+  }
+  if (report.cooking && report.cooking.meals > 0){
+    html += '<div class="off-row"><span>夜雀食堂</span><b>离线自动上菜 ' + fmt(report.cooking.meals) + ' 锅，获得 ' + fmt(report.cooking.cp) + ' CP！</b></div>';
   }
 
   html += '<div class="off-note">离线期间不战斗、不冒险，只结算挂机产出。</div>';

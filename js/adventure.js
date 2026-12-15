@@ -345,13 +345,20 @@ function adventureStats(){
   var tkAdv = (typeof tsukuMul === 'function') ? tsukuMul('broom') : 1;
   var cardAdv = cardMul('adv') * misc9Mul(5);   // v0.22.0：四季卡牌 · 冒险 + misc9 全攻防 ×5
   var evilAdv = evilMisc1Mul(6);                // v0.23.0：evil_misc1 毕业「畜生界强权法则」全攻防 ×6
-  var power = Math.floor((b.power + eq.power) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * cardAdv * evilAdv * (1 + eq.advPowerPct / 100));
-  var tough = Math.floor((b.toughness + eq.toughness) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * cardAdv * evilAdv * (1 + eq.advToughPct / 100));
+  /* v0.23.0：邪恶无装挑战「主线与冒险全攻防 +50%/次」——adventureStats 同样要吃（修复 v0.23.0 只接了主线）
+     v0.24.0：夜雀食堂「累计美味值光环 × 秘制大补汤底」+ 邪恶断网修行「冒险全攻防 +40%/次」 */
+  var evilAll = (typeof evilAllStatsMul === 'function') ? evilAllStatsMul() : 1;
+  var chalAdv = 1 + ((typeof evilChalStat === 'function') ? evilChalStat('advAllStatsPct') : 0) / 100;
+  var cookAdv = (typeof cookingAdvAuraMul === 'function') ? cookingAdvAuraMul() : 1;
+  var advAura = evilAll * chalAdv * cookAdv;
+  if (!(advAura > 0) || !isFinite(advAura)) advAura = 1;
+  var power = Math.floor((b.power + eq.power) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * cardAdv * evilAdv * (1 + eq.advPowerPct / 100) * advAura);
+  var tough = Math.floor((b.toughness + eq.toughness) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * cardAdv * evilAdv * (1 + eq.advToughPct / 100) * advAura);
 
   return {
     power: power,
     toughness: tough,
-    maxHp: Math.floor((b.maxHp * m + tough * 5) * (1 + eq.hpMaxPct / 100)),
+    maxHp: Math.floor((b.maxHp * m * advAura + tough * 5) * (1 + eq.hpMaxPct / 100)),
     /* v0.20.5：经验商店「冒险基础生命恢复」直接加在基础恢复层 */
     regen: ((b.regen * m) + shopAdvRegenFlat() + Number((tough * 0.15).toFixed(1))) *
            (1 + (eq.hpRegenPct || 0) / 100)
@@ -378,7 +385,10 @@ function energyBarsEff(){
 function magicCapEff(){
   var cb = challengeBonus();
   if (cb.cirnoLock) return 99;   // ⑨⑨！
-  return gameState.magic.cap * (1 + (equipBonus().magicCapPct + cb.magicCapPct) / 100) * macMul('green') * qpCapMul() * cardMul('cap');
+  /* v0.24.0：邪恶禁魔试炼奖励「魔力上限 +35%/次」（加算，双向永久） */
+  var cookChal = 1 + ((typeof evilChalStat === 'function') ? evilChalStat('magicCapPct') : 0) / 100;
+  if (!(cookChal > 0) || !isFinite(cookChal)) cookChal = 1;
+  return gameState.magic.cap * (1 + (equipBonus().magicCapPct + cb.magicCapPct) / 100) * macMul('green') * qpCapMul() * cardMul('cap') * cookChal;
 }
 
 function magicPowerEff(){
