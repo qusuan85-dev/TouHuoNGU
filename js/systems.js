@@ -2914,7 +2914,8 @@ function macToggle(id){
 function faithCapEff(){
   var f = gameState.faith;
   if (challengeBonus().cirnoLock) return 99;   // ⑨⑨！
-  var mul = 1 + (equipBonus().faithCapPct || 0) / 100;
+  /* v0.26.0：能力卡「大天狗的垄断特许证」信仰上限 +30%/级（加算进装备上限百分点） */
+  var mul = 1 + ((equipBonus().faithCapPct || 0) + marketCardFaithPct()) / 100;
   if (selloutHas('moriya_badge')) mul *= 1.3;
   /* v0.25.0：邪恶微调 · 信仰裂变循环（上限）+ 邪恶奇迹 · 信仰实体化（上限与功率） */
   return f.cap * mul * macMul('purple') * qpCapMul() * cardMul('cap') * evilHackMul('eh_faith') * evilWishFaithMul();
@@ -2929,7 +2930,8 @@ function faithPowerEff(){
 /** 信仰恢复：基础 × (1 + 装备恢复%) × 香火鼎盛 × 徽章 ×1.3 × 邪恶微调 · 信仰裂变循环 */
 function faithBarsEff(){
   var f = gameState.faith;
-  var mul = (1 + (equipBonus().faithBarsPct || 0) / 100) * wishFaithMul() * evilHackMul('eh_faith');
+  /* v0.26.0：大天狗的垄断特许证同样 +30%/级 信仰恢复（加算） */
+  var mul = (1 + ((equipBonus().faithBarsPct || 0) + marketCardFaithPct()) / 100) * wishFaithMul() * evilHackMul('eh_faith');
   if (selloutHas('moriya_badge')) mul *= 1.3;
   return f.bars * mul * macMul('purple') * cardMul('eff');   // 小神灵：紫欲（信仰恢复）+ 四季卡牌效率
 }
@@ -3183,7 +3185,8 @@ function wishSpeedMul(){
   var misc6W = (cbW.gearDisabled || !gameState.setBonus.misc6) ? 1 : 1.5;
   /* v0.23.0：邪恶 NGU · 邪恶祈愿褶皱（em_wish）—— 未解锁 / 无等级时乘 1，普通数值逐位不变 */
   var evilWishW = 1 + evilNguEffects().wishPct / 100;
-  return (1 + pct / 100) * misc4W * misc6W * diggerWishMul() * macW * cardMul('wish') * evilWishW;
+  /* v0.26.0：后户四季万能通票 · 守矢奇迹研究速度 +25%/级（独立乘区） */
+  return (1 + pct / 100) * misc4W * misc6W * diggerWishMul() * macW * cardMul('wish') * evilWishW * marketCardWishSpeedMul();
 }
 
 /** 每秒总进度（按树算，三池齐投 ×1.5；返回该树总速率，尚未按激活条数均分） */
@@ -3492,7 +3495,14 @@ function evilHackAtMilestone(id){
 
 /** 邪恶微调速度：与普通微调同吃装备 / 套装 / 寻宝 / 橙欲 / 卡牌 / em_wish，再乘「紫妈的隙间批处理」+30%/级 */
 function evilHackSpeedMul(){
-  var m = hackSpeedMul() * ((typeof evilWishHackSpeedMul === 'function') ? evilWishHackSpeedMul() : 1);
+  /* v0.26.0：evil_misc2 套装「邪恶微调速度 +60%」+ 管狐的耳边吹风（大天狗卡）+25%/级（仅邪恶微调） */
+  var eqEH = 0;
+  if (typeof equipBonus === 'function'){
+    var eq = equipBonus();
+    if (eq && isFinite(eq.evilHackPct) && eq.evilHackPct > 0) eqEH = eq.evilHackPct;
+  }
+  var m = hackSpeedMul() * ((typeof evilWishHackSpeedMul === 'function') ? evilWishHackSpeedMul() : 1) *
+          (1 + eqEH / 100) * ((typeof marketCardEvilHackSpeedMul === 'function') ? marketCardEvilHackSpeedMul() : 1);
   return (isFinite(m) && m > 0) ? m : 1;
 }
 
@@ -4741,7 +4751,9 @@ function cardDustPerMin(){
   /* v0.25.0：邪恶微调「四季魔尘共振」× 邪恶奇迹「高阶卡池校准」每级 +15%（加算） */
   var ehCard = (typeof evilHackMul === 'function') ? evilHackMul('eh_card') : 1;
   var ewDust = (typeof evilWishCardDustMul === 'function') ? evilWishCardDustMul() : 1;
-  return flat * qpMul * cardDustMul() * emCard * emDust * cookMayo * ehCard * ewDust;
+  /* v0.26.0：后户四季万能通票 · 四季魔尘产速 +25%/级（独立乘区） */
+  var marketDust = (typeof marketCardDustMul === 'function') ? marketCardDustMul() : 1;
+  return flat * qpMul * cardDustMul() * emCard * emDust * cookMayo * ehCard * ewDust * marketDust;
 }
 
 function cardDustPerSec(){
@@ -5310,6 +5322,8 @@ function evilNguSpeedPct(isMagic){
   }
   /* v0.25.0：邪恶奇迹「邪恶 NGU 突破协议」每级 +20%（加算进百分点，双向永久） */
   if (typeof evilWishNguPct === 'function') add += evilWishNguPct();
+  /* v0.26.0：管狐的耳边吹风 · 邪恶 NGU 速度 +30%/级（加算进百分点；断网修行已在函数开头锁 0） */
+  if (typeof marketCardEvilNguPct === 'function') add += marketCardEvilNguPct();
   return base + add;
 }
 
@@ -5982,7 +5996,7 @@ function updateEvilChallengeUI(){
       : ' 全 5 项完成度 ' + totalRuns + '/' + totalMax + '（全 3/3 → 解锁「地狱卷王认证」：全局 EXP ×1.5 · 夜雀食堂美味度保底 +10%）。';
     if (!evilNow) setText(note, '邪恶挑战只在邪恶难度下开放；当前为普通难度。切到邪恶难度后按各卡门槛解锁（邪恶第 10 / 12 / 14 / 16 关）。' + certTxt);
     else if (best < EVIL_CHAL_UNLOCK_STAGE) setText(note, '击败邪恶第 ' + EVIL_CHAL_UNLOCK_STAGE + ' 关后可见并解锁前 2 项；第 12 / 14 / 16 关再依次解锁极简修行 / 禁魔试炼 / 断网修行（当前邪恶最高：第 ' + best + ' 关）。' + certTxt);
-    else setText(note, '邪恶挑战共 ' + EVIL_CHALLENGES.length + ' 项，目标关为邪恶关卡（共 25 关），各自有解锁门槛；挑战内可反复轮內重生，结束后恢复开战前的永久 Number，挑战里滚出来的不带出。' + certTxt);
+    else setText(note, '邪恶挑战共 ' + EVIL_CHALLENGES.length + ' 项，目标关为邪恶关卡（共 ' + EVIL_BOSS_COUNT + ' 关），各自有解锁门槛；挑战内可反复轮內重生，结束后恢复开战前的永久 Number，挑战里滚出来的不带出。' + certTxt);
   }
 
   for (var i = 0; i < EVIL_CHALLENGES.length; i++){
@@ -6345,7 +6359,7 @@ function cookingHelpHtml(){
   h += '③ <b>零折磨提示</b>：面板实时显示美味度与米斯蒂娅点评；买「米斯蒂娅的黄金味蕾」（80 CP）后每项食材显示 ↑偏少 / ✓完美 / ↓过多；' +
        '买「响子的自动撒料勺」（600 CP）后解锁 [一键完美配比]，开新锅自动对齐完美。<br>';
   h += '④ <b>装盘结算</b>：火候 ≥ 10% 即可点 [端上桌开吃]（按当前火候比例结算）；炖满 100% 自动高亮。' +
-       '单锅 CP = floor(基础分 × (0.2 + 0.8 × 美味度) × 发光倍率 × 火候进度 × CP 倍率)，其中基础分 = 100 × (1 + 邪恶最高关 × 0.08)（12 关 = 196，25 关 = 300）。' +
+      '单锅 CP = floor(基础分 × (0.2 + 0.8 × 美味度) × 发光倍率 × 火候进度 × CP 倍率)，其中基础分 = 100 × (1 + 邪恶最高关 × 0.08)（12 关 = 196，25 关 = 300，50 关 = 500）。' +
        '开吃同时把等额 CP 记入<b>累计美味值</b>（只增不减，花 CP 不扣美味值）。<br>';
   h += '⑤ <b>文火慢炖</b>：默认 120 分钟 / 锅；「阿空牌核融合猛火灶」每级 −4%（满级 15 级 → 48 分钟）。<br>';
   h += '⑥ <b>自动上菜机</b>（2,500 CP）：炖满 100% 自动开吃续锅；离线期间按锅连续结算（单次最多 1,000 锅），' +
@@ -6355,7 +6369,7 @@ function cookingHelpHtml(){
        '&nbsp;&nbsp;· <b>主线推图攻防</b> ×1.15<sup>秘制大补汤底</sup>（每级 +15%，独立乘区）<br>' +
        '&nbsp;&nbsp;· <b>邪恶 NGU 速度</b> ×(1 + 0.08 × 美味值<sup>0.45</sup>) × 1.12<sup>灵力提神鳗鱼饭</sup>（500 → ×2.31，3,000 → ×3.94，15,000 → ×7.06，100,000 → ×15.23）<br>' +
        '&nbsp;&nbsp;· <b>四季魔尘产速 &amp; QP 获取</b> ×(1 + 0.10 × 四季鲜花拼盘)<br>';
-  h += '⑧ <b>常客商店</b>：8 项 CP 升级，价格 = 初始价 × 递增倍率<sup>当前等级</sup>；回头客小费罐每级 CP 与美味值 +20%（加算）；另有邪恶奇迹「夜雀连锁分店」每级 +20%（加算）与邪恶微调「夜雀火候」独立乘区（含里程碑 ×1.25），其余按上表。<br>';
+  h += '⑧ <b>常客商店</b>：8 项 CP 升级，价格 = 初始价 × 递增倍率<sup>当前等级</sup>；回头客小费罐每级 CP 与美味值 +20%（加算）；另有邪恶奇迹「夜雀连锁分店」每级 +20%（加算）、邪恶微调「夜雀火候」独立乘区（含里程碑 ×1.25），以及能力卡黑市「黑市深夜烧烤许可证」每级 CP/美味 +30%（加算）且炖煮速度 +5%/级（时长 ÷ 1.05^等级），其余按上表。<br>';
   h += '⑨ <b>地狱卷王认证</b>：5 项邪恶挑战全部 3/3（15/15）自动激活 → 全局 EXP ×1.5 + 本食堂美味度保底 +10%（上限仍为 100%）。';
   return h;
 }
@@ -6681,4 +6695,343 @@ function cookingUpgradeNowText(id, lv){
   if (id === 'evil_ngu_buff') return '邪恶 NGU 速度光环再 ×' + fmtMult(Math.pow(1.12, lv));
   if (id === 'card_mayo_buff') return '四季魔尘与 QP ×' + fmtMult(1 + 0.10 * lv);
   return '—';
+}
+
+/* =========================================================
+   v0.26.0：能力卡黑市（Ability Card Black Market）· 虹龙洞篇
+   - MC 来源：摊位挂机分红（stepMarket，在线 / 离线同一函数）+ 邪恶 30~50 首杀 + 泰坦 11 / 12 击杀。
+   - 买断 / 强化 / 扩槽 / 配卡全部花 MC；轮回与切难度 100% 保留（不接 resetRunState）。
+   ========================================================= */
+function marketEnsure(){
+  if (!gameState.market || typeof gameState.market !== 'object'){
+    gameState.market = { mc:0, totalMc:0, bought:{}, levels:{}, active:{}, slots:(MARKET_CONFIG && MARKET_CONFIG.baseSlots) || 3 };
+  }
+  var m = gameState.market;
+  if (!m.bought || typeof m.bought !== 'object') m.bought = {};
+  if (!m.levels || typeof m.levels !== 'object') m.levels = {};
+  if (!m.active || typeof m.active !== 'object') m.active = {};
+  if (!(m.slots >= 3)) m.slots = (MARKET_CONFIG && MARKET_CONFIG.baseSlots) || 3;
+  if (!isFinite(m.mc) || m.mc < 0) m.mc = 0;
+  if (!isFinite(m.totalMc) || m.totalMc < 0) m.totalMc = 0;
+  return m;
+}
+
+function marketMcFloor(){
+  return Math.floor(Math.max(0, numOr(marketEnsure().mc, 0)));
+}
+
+/** 增加虹龙币（静默入账；调用方决定是否写战报 / toast）。返回实际入账数量 */
+function marketAddCoins(amount){
+  var n = Math.floor(numOr(amount, 0));
+  if (!(n > 0)) return 0;
+  var m = marketEnsure();
+  m.mc = Math.min(NUM_MAX, Math.max(0, numOr(m.mc, 0)) + n);
+  m.totalMc = Math.min(NUM_MAX, Math.max(0, numOr(m.totalMc, 0)) + n);
+  return n;
+}
+
+/** 花费虹龙币：余额（向下取整）不足返回 false 且不扣款 */
+function marketSpend(cost){
+  var c = Math.floor(numOr(cost, 0));
+  if (!(c > 0)) return true;
+  var m = marketEnsure();
+  if (Math.floor(m.mc) < c) return false;
+  m.mc = Math.max(0, m.mc - c);
+  return true;
+}
+
+function marketActiveCount(){
+  var m = marketEnsure();
+  var n = 0;
+  for (var i = 0; i < MARKET_CARDS.length; i++) if (m.active[MARKET_CARDS[i].id]) n++;
+  return n;
+}
+
+/** 买断价（Lv.1） */
+function marketCardBuyCost(id){
+  var def = marketCardDef(id);
+  return def ? def.buyCost : 0;
+}
+
+/** 从当前等级升到下一级的成本：floor(buyCost × 1.65^当前等级)；未买断 / 已满级返回 0 */
+function marketUpgradeCost(id){
+  var def = marketCardDef(id);
+  if (!def) return 0;
+  var lv = marketCardLv(id);
+  var maxLv = (MARKET_CONFIG && MARKET_CONFIG.maxLevel) || 10;
+  if (lv < 1 || lv >= maxLv) return 0;
+  var growth = (MARKET_CONFIG && MARKET_CONFIG.upgradeGrowth) || 1.65;
+  return Math.floor(def.buyCost * Math.pow(growth, lv));
+}
+
+/** 下一卡槽（4 或 5）的价格；已满 5 槽返回 0 */
+function marketNextSlotCost(){
+  var m = marketEnsure();
+  var maxSlots = (MARKET_CONFIG && MARKET_CONFIG.maxSlots) || 5;
+  if (m.slots >= maxSlots) return 0;
+  var next = m.slots + 1;
+  var costs = (MARKET_CONFIG && MARKET_CONFIG.slotCosts) || { 4:800, 5:3500 };
+  return costs[next] || 0;
+}
+
+/** 摊位挂机分红：每 tick / 每离线步长调用一次；未解锁不产 */
+function stepMarket(dt){
+  if (!(dt > 0) || !isFinite(dt)) return;
+  if (typeof marketUnlocked === 'function' && !marketUnlocked()) return;
+  var rate = marketMcPerMin();
+  if (!(rate > 0) || !isFinite(rate)) return;
+  var gain = rate * dt / 60;
+  if (!(gain > 0) || !isFinite(gain)) return;
+  var m = marketEnsure();
+  m.mc = Math.min(NUM_MAX, Math.max(0, numOr(m.mc, 0)) + gain);
+  m.totalMc = Math.min(NUM_MAX, Math.max(0, numOr(m.totalMc, 0)) + gain);
+}
+
+function marketBuyCard(id){
+  var def = marketCardDef(id);
+  if (!def) return false;
+  if (typeof marketUnlocked === 'function' && !marketUnlocked()){ toast('能力卡黑市尚未解锁（邪恶第 30 关后开放）'); return false; }
+  var m = marketEnsure();
+  if (marketCardLv(id) > 0 || m.bought[id] === true){ toast('「' + def.name + '」已经买断过了'); return false; }
+  var cost = def.buyCost;
+  if (marketMcFloor() < cost){ toast('虹龙币不足：买断「' + def.name + '」需要 ' + fmt(cost) + ' MC（当前 ' + fmt(marketMcFloor()) + '）'); return false; }
+  if (!marketSpend(cost)) return false;
+  m.levels[id] = 1;
+  m.bought[id] = true;
+  m.active[id] = false;
+  pushLog('能力卡黑市：买断「' + def.name + '」Lv.1（-' + fmt(cost) + ' MC；图鉴收藏被动 +' + ((MARKET_CONFIG && MARKET_CONFIG.collectionPctPerCard) || 10) + '% 全攻防）', 'good');
+  toast('已买断「' + def.name + '」Lv.1！收藏被动 +10% 全攻防');
+  if (typeof updateUI === 'function') updateUI();
+  return true;
+}
+
+function marketUpgradeCard(id){
+  var def = marketCardDef(id);
+  if (!def) return false;
+  var lv = marketCardLv(id);
+  var maxLv = (MARKET_CONFIG && MARKET_CONFIG.maxLevel) || 10;
+  if (lv < 1){ toast('先买断「' + def.name + '」才能强化'); return false; }
+  if (lv >= maxLv){ toast('「' + def.name + '」已经满级 Lv.' + maxLv); return false; }
+  var cost = marketUpgradeCost(id);
+  if (marketMcFloor() < cost){ toast('虹龙币不足：强化「' + def.name + '」到 Lv.' + (lv + 1) + ' 需要 ' + fmt(cost) + ' MC（当前 ' + fmt(marketMcFloor()) + '）'); return false; }
+  if (!marketSpend(cost)) return false;
+  var m = marketEnsure();
+  m.levels[id] = lv + 1;
+  m.bought[id] = true;
+  pushLog('能力卡黑市：「' + def.name + '」强化到 Lv.' + (lv + 1) + '（-' + fmt(cost) + ' MC）', 'good');
+  toast('「' + def.name + '」→ Lv.' + (lv + 1));
+  if (typeof updateUI === 'function') updateUI();
+  return true;
+}
+
+function marketExpandSlot(){
+  var m = marketEnsure();
+  var maxSlots = (MARKET_CONFIG && MARKET_CONFIG.maxSlots) || 5;
+  if (m.slots >= maxSlots){ toast('卡槽已扩到上限 ' + maxSlots + ' 个'); return false; }
+  var next = m.slots + 1;
+  var cost = marketNextSlotCost();
+  if (marketMcFloor() < cost){ toast('虹龙币不足：扩第 ' + next + ' 个卡槽需要 ' + fmt(cost) + ' MC（当前 ' + fmt(marketMcFloor()) + '）'); return false; }
+  if (!marketSpend(cost)) return false;
+  m.slots = next;
+  pushLog('能力卡黑市：卡槽扩至 ' + next + ' 个（-' + fmt(cost) + ' MC）', 'good');
+  toast('卡槽已扩至 ' + next + ' 个！');
+  if (typeof updateUI === 'function') updateUI();
+  return true;
+}
+
+function marketToggleCard(id){
+  var def = marketCardDef(id);
+  if (!def) return false;
+  var m = marketEnsure();
+  if (marketCardLv(id) < 1){ toast('先买断「' + def.name + '」才能装备'); return false; }
+  if (m.active[id] === true){
+    m.active[id] = false;
+    if (typeof updateUI === 'function') updateUI();
+    return true;
+  }
+  if (marketActiveCount() >= m.slots){
+    toast('卡槽已满（' + m.slots + ' 个）：先卸下一张，或花 MC 扩第 ' + (m.slots + 1) + ' 个卡槽');
+    return false;
+  }
+  m.active[id] = true;
+  if (typeof updateUI === 'function') updateUI();
+  return true;
+}
+
+function marketUnequipAll(){
+  var m = marketEnsure();
+  var n = 0;
+  for (var i = 0; i < MARKET_CARDS.length; i++){
+    var id = MARKET_CARDS[i].id;
+    if (m.active[id]){ m.active[id] = false; n++; }
+  }
+  if (n > 0) toast('已卸下全部 ' + n + ' 张能力卡');
+  if (typeof updateUI === 'function') updateUI();
+  return n;
+}
+
+/* ---------- 能力卡黑市界面 ---------- */
+var MARKET_REFS = { built:false, cards:{}, bound:false };
+
+function buildMarketUI(){
+  var host = E('market-cards');
+  if (!host) return;
+  if (MARKET_REFS.built && host.children.length) return;
+  host.innerHTML = '';
+  MARKET_REFS = { built:true, cards:{}, bound:MARKET_REFS.bound };
+
+  for (var i = 0; i < MARKET_CARDS.length; i++){
+    (function(def){
+      var node = document.createElement('div');
+      node.className = 'mc-card';
+      node.dataset.mc = def.id;
+      node.innerHTML =
+        '<div class="mc-head">' +
+          '<span class="mc-tag">' + def.tag + '</span>' +
+          '<b class="mc-name">' + def.name + '</b>' +
+          '<span class="mc-char">' + def.char + '</span>' +
+        '</div>' +
+        '<div class="mc-desc">' + def.desc + '</div>' +
+        '<div class="mc-flavor">「' + def.flavor + '」</div>' +
+        '<div class="mc-meta"><span data-f="lv">未买断</span><span data-f="state">未装备</span></div>' +
+        '<div class="mc-foot">' +
+          '<span data-f="cost">—</span>' +
+          '<span class="mc-acts">' +
+            '<button class="btn btn-mini" data-mc-act="buy">买断</button>' +
+            '<button class="btn btn-mini" data-mc-act="up">强化</button>' +
+            '<button class="btn btn-mini" data-mc-act="toggle">装备</button>' +
+          '</span>' +
+        '</div>';
+      host.appendChild(node);
+      MARKET_REFS.cards[def.id] = {
+        node: node,
+        lv: node.querySelector('[data-f="lv"]'),
+        state: node.querySelector('[data-f="state"]'),
+        cost: node.querySelector('[data-f="cost"]'),
+        buy: node.querySelector('[data-mc-act="buy"]'),
+        up: node.querySelector('[data-mc-act="up"]'),
+        toggle: node.querySelector('[data-mc-act="toggle"]')
+      };
+    })(MARKET_CARDS[i]);
+  }
+
+  if (!MARKET_REFS.bound){
+    MARKET_REFS.bound = true;
+    host.addEventListener('click', function(ev){
+      var btn = ev.target.closest('button[data-mc-act]');
+      if (!btn) return;
+      var card = btn.closest('[data-mc]');
+      if (!card) return;
+      var id = card.dataset.mc;
+      var act = btn.dataset.mcAct;
+      if (act === 'buy') marketBuyCard(id);
+      else if (act === 'up') marketUpgradeCard(id);
+      else if (act === 'toggle') marketToggleCard(id);
+    });
+    var b4 = E('btn-market-slot4');
+    if (b4) b4.addEventListener('click', function(){ marketExpandSlot(); });
+    var b5 = E('btn-market-slot5');
+    if (b5) b5.addEventListener('click', function(){ marketExpandSlot(); });
+    var un = E('btn-market-unequip');
+    if (un) un.addEventListener('click', function(){ marketUnequipAll(); });
+  }
+}
+
+function updateMarketView(){
+  if (!E('view-market')) return;
+  if (!MARKET_REFS.built || !E('market-cards') || !E('market-cards').children.length) buildMarketUI();
+  var m = marketEnsure();
+  var unlocked = (typeof marketUnlocked === 'function') ? marketUnlocked() : false;
+  var lockEl = E('market-lock'), mainEl = E('market-main');
+  if (lockEl){
+    lockEl.hidden = unlocked;
+    if (!unlocked) setText(lockEl, '能力卡黑市尚未解锁：需要邪恶难度历史最高击败第 ' + ((MARKET_CONFIG && MARKET_CONFIG.unlockEvilStage) || 30) + ' 关（当前最高：第 ' + marketBestEvilStage() + ' 关）。');
+  }
+  if (mainEl) mainEl.hidden = !unlocked;
+
+  var mc = marketMcFloor();
+  var rate = marketMcPerMin();
+  var bought = marketBoughtCount();
+  var maxLv = (MARKET_CONFIG && MARKET_CONFIG.maxLevel) || 10;
+  var total = MARKET_CARDS.length;
+  var actN = marketActiveCount();
+  setText(E('market-sum'), '虹龙币 ' + fmt(mc) + ' MC · 已买断 ' + bought + ' / ' + total);
+  setText(E('market-mc'), fmt(mc) + ' MC');
+  setText(E('market-rate'), fmt(rate) + ' MC / 分钟（基础 ' + marketMcBasePerMin() + '）');
+  setText(E('market-collect'), bought + ' / ' + total + ' · 全攻防 ×' + fmtMult(marketCollectionMul()));
+  setText(E('market-slots'), actN + ' / ' + m.slots);
+
+  /* 已装备摘要 */
+  var names = [];
+  for (var i = 0; i < MARKET_CARDS.length; i++){
+    var d0 = MARKET_CARDS[i];
+    if (m.active[d0.id]) names.push(d0.name);
+  }
+  var actEl = E('market-active');
+  if (actEl){
+    actEl.innerHTML = '';
+    for (var s = 0; s < m.slots; s++){
+      var chip = document.createElement('span');
+      chip.className = 'mc-slot' + (names[s] ? ' on' : '');
+      chip.textContent = names[s] ? ('槽' + (s + 1) + ' · ' + names[s]) : ('槽' + (s + 1) + ' · 空');
+      actEl.appendChild(chip);
+    }
+  }
+
+  /* 扩槽按钮：只显示下一档 */
+  var b4 = E('btn-market-slot4'), b5 = E('btn-market-slot5');
+  var nextCost = marketNextSlotCost();
+  if (b4){
+    b4.hidden = (m.slots >= 4);
+    b4.disabled = (m.slots >= 4) || (mc < 800);
+  }
+  if (b5){
+    b5.hidden = (m.slots >= 5) || (m.slots < 4);
+    b5.disabled = (m.slots >= 5) || (m.slots < 4) || (mc < 3500);
+  }
+  var unBtn = E('btn-market-unequip');
+  if (unBtn) unBtn.disabled = actN < 1;
+
+  var hint = E('market-hint');
+  if (hint){
+    var nextBase = '';
+    var best = marketBestEvilStage();
+    if (best < 50) nextBase = '；下一关（邪恶第 ' + (Math.max(30, best + 1)) + ' 关）首杀 +' + (50 + (Math.max(30, best + 1) - 30) * 5) + ' MC';
+    setText(hint, '摊位分红随邪恶最高关提升（30 关 1 / 分钟 → 50 关 9 / 分钟），受装备、能力卡与 evil_misc2 套装加成；下一档卡槽：' +
+      (nextCost > 0 ? (fmt(nextCost) + ' MC（第 ' + (m.slots + 1) + ' 槽）') : '已满 5 槽') + nextBase + '。');
+  }
+
+  for (var j = 0; j < MARKET_CARDS.length; j++){
+    var def = MARKET_CARDS[j];
+    var ref = MARKET_REFS.cards[def.id];
+    if (!ref) continue;
+    var lv = marketCardLv(def.id);
+    var owned = lv > 0 || m.bought[def.id] === true;
+    var active = owned && m.active[def.id] === true;
+    var maxed = lv >= maxLv;
+    ref.node.classList.toggle('owned', owned);
+    ref.node.classList.toggle('active', active);
+    ref.node.classList.toggle('maxed', maxed);
+    setText(ref.lv, owned ? ('Lv.' + lv + ' / ' + maxLv) : '未买断');
+    setText(ref.state, !owned ? '未买断' : (active ? '已装备 · 生效中' : '已买断 · 未装备'));
+    ref.state.className = 'mc-state' + (active ? ' on' : '');
+    if (!owned){
+      setText(ref.cost, '买断价 ' + fmt(def.buyCost) + ' MC');
+      ref.buy.hidden = false;
+      ref.buy.textContent = '买断 ' + fmt(def.buyCost) + ' MC';
+      ref.buy.disabled = mc < def.buyCost;
+      ref.up.hidden = true;
+      ref.toggle.hidden = true;
+    } else {
+      setText(ref.cost, maxed ? 'Lv.' + maxLv + ' 已满级' : ('强化到 Lv.' + (lv + 1) + '：' + fmt(marketUpgradeCost(def.id)) + ' MC'));
+      ref.buy.hidden = true;
+      ref.up.hidden = false;
+      ref.up.textContent = maxed ? '已满级' : ('强化 Lv.' + (lv + 1));
+      ref.up.disabled = maxed || mc < marketUpgradeCost(def.id);
+      ref.toggle.hidden = false;
+      ref.toggle.textContent = active ? '卸下' : '装备';
+      ref.toggle.disabled = !active && actN >= m.slots;
+      ref.toggle.classList.toggle('on', active);
+    }
+  }
 }

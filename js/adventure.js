@@ -101,7 +101,8 @@ function equipBonus(){
       hpRegenPct:0, sakuraSeedPct:0, moneyPct:0, watchPct:0,
       faithCapPct:0, faithPowerPct:0, faithBarsPct:0, wishPct:0, hackPct:0,
       tsukuSpeedPct:0, tsukuBankPct:0, macGrowPct:0, allCapPct:0, qpPct:0, questDropPct:0, advPowerPct:0, advToughPct:0, hpMaxPct:0,
-      cardSpeedPct:0, cardDustPct:0, evilNguPct:0
+      cardSpeedPct:0, cardDustPct:0, evilNguPct:0,
+      mcPct:0, allAtkPct:0, cookCpPct:0, evilHackPct:0
     };
   }
   var out = {
@@ -116,7 +117,8 @@ function equipBonus(){
     bossAtkPct:0, bossDefPct:0, dropPct:0, diggerPct:0, macPct:0,
     nguSpeedPct:0, expPct:0, bloodPct:0,
     hpRegenPct:0, sakuraSeedPct:0, moneyPct:0, watchPct:0,
-    faithCapPct:0, faithPowerPct:0, faithBarsPct:0, wishPct:0, hackPct:0
+    faithCapPct:0, faithPowerPct:0, faithBarsPct:0, wishPct:0, hackPct:0,
+    mcPct:0, allAtkPct:0, cookCpPct:0, evilHackPct:0   // v0.26.0：黑市 MC / 全攻防 / 食堂 CP / 邪恶微调
   };
   var eq = gameState.inventory.equipped;
 
@@ -168,6 +170,18 @@ function equipBonus(){
     out.faithBarsPct  += (g.faithBarsPct || 0) * k;
     out.wishPct       += (g.wishPct || 0) * k;
     out.hackPct       += (g.hackPct || 0) * k;
+    out.mcPct         += (g.mcPct || 0) * k;          // v0.26.0：黑市 MC 产速
+    out.allAtkPct     += (g.allAtkPct || 0) * k;      // v0.26.0：全攻防（主攻 / 主防 / 冒险力量 / 韧性）
+    out.cookCpPct     += (g.cookCpPct || 0) * k;      // v0.26.0：夜雀食堂 CP
+  }
+
+  /* v0.26.0：装备词条「全攻防倍率 +%」折进主攻 / 主防 / 冒险力量 / 冒险韧性（与套装/奖杯全攻防同口径） */
+  var allAtkPct = out.allAtkPct || 0;
+  if (allAtkPct > 0){
+    out.mainAtkPct += allAtkPct;
+    out.mainDefPct += allAtkPct;
+    out.advPowerPct += allAtkPct;
+    out.advToughPct += allAtkPct;
   }
 
   /* 套装满级永久加成 */
@@ -281,6 +295,16 @@ function equipBonus(){
     out.qpPct += 50;
   }
 
+  if (gameState.setBonus.evil_misc2){                    // v0.26.0：虹龙洞收集套装毕业「彩虹市场永久股东」
+    /* 分工：
+       全攻防 ×8.0        → getTotals 的 coreMul（evilMisc2Mul(8)，无装挑战屏蔽）+ adventureStats()；
+       MC 产速 ×2.0       → marketSetMcMul() 独立乘区（marketMcPerMin 读取；无装挑战屏蔽）；
+       信仰上限 +60%      → 这里 faithCapPct；
+       邪恶微调速度 +60%  → 这里 evilHackPct（只影响 evilHackSpeedMul，不动普通微调）； */
+    out.faithCapPct += 60;
+    out.evilHackPct += 60;
+  }
+
   /* v0.21.0：全资源上限（灵力 / 魔力 / 信仰上限同时 +%） */
   var tkAllCap = out.allCapPct || 0;
   if (tkAllCap > 0){
@@ -329,6 +353,11 @@ function expGainMul(){
     var ewExp = evilWishExpMul();
     if (isFinite(ewExp) && ewExp > 0) mul *= ewExp;
   }
+  /* v0.26.0：红烟太夫的赌桌筹码 · 全局 EXP +20%/级（独立乘区） */
+  if (typeof marketCardExpMul === 'function'){
+    var mkExp = marketCardExpMul();
+    if (isFinite(mkExp) && mkExp > 0) mul *= mkExp;
+  }
   /* 微调 / 寻宝的指数项可能顶到 double 上限：收口到 NUM_MAX，避免奖励算出 Infinity */
   if (!isFinite(mul) || mul > NUM_MAX) return NUM_MAX;
   return mul > 0 ? mul : 1;
@@ -343,6 +372,12 @@ function evilMisc1Mul(multiplier){
   return (gameState.setBonus && gameState.setBonus.evil_misc1 && !gearOff) ? multiplier : 1;
 }
 
+/** v0.26.0：evil_misc2 毕业「彩虹市场永久股东」的全攻防 ×8.0 乘区（无装挑战屏蔽）。 */
+function evilMisc2Mul(multiplier){
+  var gearOff = (typeof challengeBonus === 'function') ? !!challengeBonus().gearDisabled : false;
+  return (gameState.setBonus && gameState.setBonus.evil_misc2 && !gearOff) ? multiplier : 1;
+}
+
 function adventureStats(){
   var eq = equipBonus();
   var b = gameState.adventure.base;
@@ -355,6 +390,7 @@ function adventureStats(){
   var tkAdv = (typeof tsukuMul === 'function') ? tsukuMul('broom') : 1;
   var cardAdv = cardMul('adv') * misc9Mul(5);   // v0.22.0：四季卡牌 · 冒险 + misc9 全攻防 ×5
   var evilAdv = evilMisc1Mul(6);                // v0.23.0：evil_misc1 毕业「畜生界强权法则」全攻防 ×6
+  var evilAdv2 = (typeof evilMisc2Mul === 'function') ? evilMisc2Mul(8) : 1;   // v0.26.0：evil_misc2 全攻防 ×8
   /* v0.23.0：邪恶无装挑战「主线与冒险全攻防 +50%/次」——adventureStats 同样要吃（修复 v0.23.0 只接了主线）
      v0.24.0：夜雀食堂「累计美味值光环 × 秘制大补汤底」+ 邪恶断网修行「冒险全攻防 +40%/次」 */
   var evilAll = (typeof evilAllStatsMul === 'function') ? evilAllStatsMul() : 1;
@@ -365,10 +401,13 @@ function adventureStats(){
   /* v0.25.0：邪恶微调·冒险 × 邪恶奇迹·畜生界生存法则 × 成就奖杯（三者为独立乘区，全难度永久） */
   var evilWishAdv = (typeof evilWishAdvMul === 'function') ? evilWishAdvMul() : 1;
   var troAdv = (typeof trophyAdvMul === 'function') ? trophyAdvMul() : 1;
-  var advMul = (typeof evilHackMul === 'function' ? evilHackMul('eh_adv') : 1) * evilWishAdv * troAdv;
+  /* v0.26.0：能力卡 · 市场之神的无主契约（冒险 ×(1+0.30lv)）× 图鉴收藏被动（每买断 1 张 +10%） */
+  var marketAdv = ((typeof marketCardChimataMul === 'function') ? marketCardChimataMul() : 1) *
+                  ((typeof marketCollectionMul === 'function') ? marketCollectionMul() : 1);
+  var advMul = (typeof evilHackMul === 'function' ? evilHackMul('eh_adv') : 1) * evilWishAdv * troAdv * marketAdv;
   if (!(advMul > 0) || !isFinite(advMul)) advMul = 1;
-  var power = Math.floor((b.power + eq.power) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * cardAdv * evilAdv * (1 + eq.advPowerPct / 100) * advAura * advMul);
-  var tough = Math.floor((b.toughness + eq.toughness) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * cardAdv * evilAdv * (1 + eq.advToughPct / 100) * advAura * advMul);
+  var power = Math.floor((b.power + eq.power) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * cardAdv * evilAdv * evilAdv2 * (1 + eq.advPowerPct / 100) * advAura * advMul);
+  var tough = Math.floor((b.toughness + eq.toughness) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * cardAdv * evilAdv * evilAdv2 * (1 + eq.advToughPct / 100) * advAura * advMul);
 
   return {
     power: power,
@@ -962,8 +1001,8 @@ function zoneDropPool(z){
     for (i = 0; i < set.items.length; i++) pool.push(set.items[i]);
   }
 
-  /* 散件池：misc ~ misc9 与邪恶篇的 evil_misc1 都按各自 zone 混入（v0.23.0：evil_misc1 的 4 件进 31 / 32 图） */
-  var miscSets = ['misc', 'misc2', 'misc3', 'misc4', 'misc5', 'misc6', 'misc7', 'misc8', 'misc9', 'evil_misc1'];
+  /* 散件池：misc ~ misc9、evil_misc1 与 v0.26.0 的 evil_misc2 都按各自 zone 混入（evil_misc2 的 4 件进 34 / 35 图） */
+  var miscSets = ['misc', 'misc2', 'misc3', 'misc4', 'misc5', 'misc6', 'misc7', 'misc8', 'misc9', 'evil_misc1', 'evil_misc2'];
   for (var s = 0; s < miscSets.length; s++){
     var miscSet = EQUIP_SETS[miscSets[s]];
     if (!miscSet) continue;
@@ -1023,7 +1062,7 @@ function onMonsterKilled(){
         var luckyKind = (def.setKey === 'misc' || def.setKey === 'misc2' || def.setKey === 'misc3' ||
                          def.setKey === 'misc4' || def.setKey === 'misc5' || def.setKey === 'misc6' ||
                          def.setKey === 'misc7' || def.setKey === 'misc8' || def.setKey === 'misc9' ||
-                         def.setKey === 'evil_misc1') ? 'lucky' : 'good';
+                         def.setKey === 'evil_misc1' || def.setKey === 'evil_misc2') ? 'lucky' : 'good';
         if (dest === 'overflow'){
           pushAdvLog('背包已满，「' + def.name + '」Lv.0 已移入溢出暂存区（' + overflowList().length + '/' + OVERFLOW_MAX + '）', 'warn');
         } else if (dest !== 'salvaged'){
@@ -1041,11 +1080,11 @@ function onMonsterKilled(){
     ? { 1:1, 2:3, 3:6, 5:15, 7:30, 8:50, 10:90, 11:160, 13:260, 14:420,
         15:670, 16:1050, 17:1700, 18:2700, 19:4300, 20:6900, 21:11000,
         22:17500, 23:28000, 24:45000, 25:72000, 26:115000, 27:185000, 28:296000, 29:470000, 30:3000000,
-        31:750000, 32:1200000, 33:4500000 }
+        31:750000, 32:1200000, 33:4500000, 34:3200000, 35:4800000, 36:8000000 }
     : { 1:1, 2:2, 3:4, 5:8, 7:16, 8:28, 10:50, 11:90, 13:150, 14:240,
         15:380, 16:600, 17:950, 18:1500, 19:2400, 20:3800, 21:6000,
         22:9500, 23:15000, 24:24000, 25:38000, 26:60000, 27:95000, 28:152000, 29:240000, 30:1500000,
-        31:384000, 32:615000, 33:2500000 };
+        31:384000, 32:615000, 33:2500000, 34:2100000, 35:3200000, 36:5000000 };
   var baseExp = expTable[z.id] || 0;
 
   if (baseExp > 0 && Math.random() < (isBossMob ? 0.15 : 0.03)){
@@ -1106,6 +1145,12 @@ function onTitanKilled(def, isAuto){
   var apGain = def.ap || AP_TITAN;
   addAp(apGain);
   pushAdvLog('泰坦掉落了 ' + apGain + ' AP', 'lucky');
+
+  /* v0.26.0：泰坦掉落虹龙币（11 号骊驹早鬼 +40、12 号姬虫百百世 +100，每次击杀都掉） */
+  if (def.mcReward && typeof marketAddCoins === 'function'){
+    var mcGot = marketAddCoins(def.mcReward, '击败泰坦「' + tName + '」');
+    if (mcGot > 0) pushAdvLog('泰坦掉落了 ' + mcGot + ' 虹龙币（MC）', 'lucky');
+  }
 
   var set = EQUIP_SETS[def.setKey];
   var titanDrop = Math.min(1, (def.dropRate || 0) * selloutDropMul() * tsukuMul('mallet') * cardMul('luck'));   // v0.21.0 万宝槌余韵；v0.22.0 四季卡牌综合
@@ -1348,6 +1393,10 @@ function checkSetBonus(){
                  key === 'primate' ? 7500 :
                  key === 'saki' ? 9000 :
                  key === 'evil_misc1' ? 10000 :
+                 key === 'market' ? 10500 :
+                 key === 'tengu' ? 12000 :
+                 key === 'momoyo' ? 15000 :
+                 key === 'evil_misc2' ? 25000 :
                  key === 'tanuki' ? 2400 :
                  key === 'myouren' ? 1100 :
                  key === 'senjin' ? 1300 :
@@ -1379,6 +1428,11 @@ function checkSetBonus(){
     if (key === 'evil_misc1'){
       pushAdvLog('图鉴完成：畜生界强权法则（全攻防 ×6.0 · 邪恶 NGU 速度 ×2.0 · 四季魔尘与 QP +50% · +' + reward + ' EXP）', 'good');
       toast('畜生界强权法则已激活！全攻防 ×6.0');
+      continue;
+    }
+    if (key === 'evil_misc2'){
+      pushAdvLog('图鉴完成：彩虹市场永久股东（全攻防 ×8.0 · 黑市 MC 产速 ×2.0 · 信仰上限与邪恶微调速度 +60% · +' + reward + ' EXP）', 'good');
+      toast('彩虹市场永久股东已激活！全攻防 ×8.0');
       continue;
     }
     if (key === 'misc6'){
@@ -2189,7 +2243,10 @@ function titanCooldownEff(def){
   /* v0.25.0：邪恶奇迹「泰坦闹钟加速器」每级全部泰坦刷新冷却 -2% */
   var ewCd = (typeof evilWishTitanCdPct === 'function') ? evilWishTitanCdPct() : 0;
   var ewMul = Math.max(0.2, 1 - ewCd / 100);
-  return def.cooldown * (1 - nguMagicEffects().cdPct / 100) * (1 - challengeBonus().titanCdPct / 100) * ewMul;
+  /* v0.26.0：能力卡「食龙大蜈蚣的矿镐」每级 -2%（本卡系数保底 50%，与既有减免相乘） */
+  var cardCd = (typeof marketCardTitanCdMul === 'function') ? marketCardTitanCdMul() : 1;
+  if (!(cardCd > 0) || !isFinite(cardCd)) cardCd = 1;
+  return def.cooldown * (1 - nguMagicEffects().cdPct / 100) * (1 - challengeBonus().titanCdPct / 100) * ewMul * cardCd;
 }
 
 /* =========================================================
@@ -2203,7 +2260,9 @@ function stoneTierDef(tier){
 }
 
 function boostGainMul(){
-  return 1 + nguMagicEffects().boostPct / 100;
+  /* v0.26.0：食龙大蜈蚣的矿镐 · 灵石强化效率 +15%/级（加算进灵石增益百分点；无装挑战下卡牌失效） */
+  var cardPct = (typeof marketCardStonePct === 'function') ? marketCardStonePct() : 0;
+  return 1 + (nguMagicEffects().boostPct + cardPct) / 100;
 }
 
 function stoneValue(st){
@@ -2268,8 +2327,8 @@ function stoneGainFor(item, stone){
 
 function stoneLabel(st){
   if (!st) return '';
-  /* v0.21.3：阶位表补到 Ⅺ；v0.22.0：补到 Ⅻ；v0.23.0：补到 ⅩⅣ */
-  var roman = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ', 'Ⅷ', 'Ⅸ', 'Ⅹ', 'Ⅺ', 'Ⅻ', 'ⅩⅢ', 'ⅩⅣ'][stoneTierDef(st.tier).tier] || '?';
+  /* v0.21.3：阶位表补到 Ⅺ；v0.22.0：补到 Ⅻ；v0.23.0：补到 ⅩⅣ；v0.26.0：补到 ⅩⅥ */
+  var roman = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ', 'Ⅷ', 'Ⅸ', 'Ⅹ', 'Ⅺ', 'Ⅻ', 'ⅩⅢ', 'ⅩⅣ', 'ⅩⅤ', 'ⅩⅥ'][stoneTierDef(st.tier).tier] || '?';
   return (st.type === 'tough' ? '韧' : '力') + roman;
 }
 

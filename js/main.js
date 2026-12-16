@@ -274,6 +274,7 @@ function stepGame(dt){
   stepQuests(dt);  // v0.21.3：委托板计时（重要委托补发 / 佛系自动推进），纯 dt 驱动
   stepCards(dt);   // v0.22.0：四季卡牌凝聚 + 魔尘自然产出
   if (typeof stepCooking === 'function') stepCooking(dt);   // v0.24.0：夜雀食堂火候 / 自动上菜
+  if (typeof stepMarket === 'function') stepMarket(dt);     // v0.26.0：能力卡黑市摊位挂机分红（MC）
   if (wishAutoMergeOn() && (gameState.stats.totalPlaySeconds % 3) < dt) mergeAllItemsSilent();
 
   /* 本轮计时 + 战斗推进 + 冒险推进 */
@@ -330,6 +331,7 @@ function isNavLocked(id){
   if (id === 'quests') return !questUnlocked();
   if (id === 'cards') return !cardsUnlocked();
   if (id === 'cooking') return !cookingUnlocked();   // v0.24.0：邪恶第 12 关解锁夜雀食堂
+  if (id === 'market') return !marketUnlocked();     // v0.26.0：邪恶第 30 关解锁能力卡黑市
   if (id === 'rebirth') return !rebirthUnlocked();
   return false;
 }
@@ -670,6 +672,7 @@ function updateUI(){
   else if (view === 'cards') updateCardsView();
   else if (view === 'wish') updateWishView();
   else if (view === 'cooking'){ if (typeof updateCookingView === 'function') updateCookingView(); }
+  else if (view === 'market'){ if (typeof updateMarketView === 'function') updateMarketView(); }
   else if (view === 'trophies'){ if (typeof updateTrophyView === 'function') updateTrophyView(); }
   else if (view === 'info') updateInfoView();
 
@@ -996,6 +999,7 @@ function showView(name){
   /* v0.24.0：夜雀食堂面板首次进入时动态创建（避免把大段 HTML 写死进 index.html） */
   if (name === 'cooking' && typeof buildCookingUI === 'function') buildCookingUI();
   if (name === 'trophies' && typeof buildTrophyUI === 'function') buildTrophyUI();
+  if (name === 'market' && typeof buildMarketUI === 'function') buildMarketUI();
   closeMobileOverlays();       // 切页时收起抽屉 / 遮罩 / 气泡 / 浮窗
   gameState.ui.view = name;
 
@@ -1027,6 +1031,7 @@ if (name === 'tsuku') updateTsukuView();
   if (name === 'cards') updateCardsView();
   if (name === 'wish') updateWishView();
   if (name === 'cooking' && typeof updateCookingView === 'function') updateCookingView();
+  if (name === 'market' && typeof updateMarketView === 'function') updateMarketView();
   if (name === 'trophies' && typeof updateTrophyView === 'function') updateTrophyView();
   if (name === 'rebirth'){ buildChallengeUI(); updateRebirthView(); updateChallengeUI(); }
   updateNavDots();
@@ -2464,7 +2469,7 @@ var bgHandlers = {
 var mMq = (window.matchMedia ? window.matchMedia('(max-width: 860px)') : null);
 function isMobileUI(){ return !mMq || mMq.matches; }
 
-var M_MORE_ITEMS = [
+  var M_MORE_ITEMS = [
   { id:'ngu',       label:'NGU' },
   { id:'blood',     label:'红雾仪式' },
   { id:'sakura',    label:'西行妖' },
@@ -2475,6 +2480,7 @@ var M_MORE_ITEMS = [
   { id:'quests',    label:'委托板' },
   { id:'cards',     label:'四季卡牌' },
   { id:'wish',      label:'信仰与奇迹' },
+  { id:'market',    label:'能力卡黑市' },
   { id:'expShop',   label:'经验商店' },
   { id:'sellout',   label:'AP 商店' },
   { id:'trophies',  label:'成就奖杯' },
@@ -2837,6 +2843,7 @@ function init(){
   buildAchievementsUI();
   if (typeof buildTrophyUI === 'function') buildTrophyUI();
   buildChallengeUI();
+  if (typeof buildMarketUI === 'function') buildMarketUI();
   bindEvents();
   bindGlobalHotkeys();
   initTooltips();
@@ -2896,6 +2903,19 @@ function assertDataTables(){
       if (troMissing.length && window.console && console.warn){
         console.warn('[trophies] 缺少判定函数：' + troMissing.join(', '));
       }
+    }
+    /* v0.26.0：能力卡黑市 10 张卡 / 邪恶 50 关 / 12 号泰坦 / 17 档灵石数据对齐 */
+    if (typeof MARKET_CARDS !== 'undefined' && MARKET_CARDS.length !== 10 && window.console && console.warn){
+      console.warn('[market] 能力卡数量不是 10：' + MARKET_CARDS.length);
+    }
+    if (typeof EVIL_BOSS_COUNT === 'number' && EVIL_BOSS_COUNT !== 50 && window.console && console.warn){
+      console.warn('[evil] 邪恶关卡数不是 50：' + EVIL_BOSS_COUNT);
+    }
+    if (typeof TITANS !== 'undefined' && TITANS.length !== 12 && window.console && console.warn){
+      console.warn('[titans] 泰坦数量不是 12：' + TITANS.length);
+    }
+    if (typeof BOOST_TIERS !== 'undefined' && BOOST_TIERS.length !== 17 && window.console && console.warn){
+      console.warn('[stones] 灵石档位数不是 17：' + BOOST_TIERS.length);
     }
   } catch (e){ /* 检查本身不该影响启动 */ }
 }

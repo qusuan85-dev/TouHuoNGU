@@ -8,9 +8,11 @@ var BOSS_HP_CACHE  = [];
 
 var BOSS_ATK_CACHE = [];
 
-/* ---------- 邪恶难度（Evil Difficulty）《鬼形兽篇》1～25 关数值缓存（v0.23.0） ----------
-   邪恶 1 关基准直接写死：HP 3.589e98 / ATK 8.109e91（= 普通 250 关的 10,000 倍）；
+/* ---------- 邪恶难度（Evil Difficulty）1～50 关数值缓存 ----------
+   v0.23.0《鬼形兽篇》1～25 关：1 关基准直接写死 HP 3.589e98 / ATK 8.109e91（= 普通 250 关的 10,000 倍）；
    2～25 关每关 HP ×2.55 / ATK ×2.45。
+   v0.26.0《虹龙洞篇》26～50 关：26 关相对 25 关跨章 ×25 血 / ×15 攻（HP 5.127e109 / ATK 2.661e102）；
+   27～50 关每关 HP ×2.65 / ATK ×2.55，50 关 HP 7.375e119 / ATK 1.521e112。
    邪恶基础修行的能耗 ×1000 与攻防收益 ×1e6 分别在 formulas.js 的 levelCost() / getTotals() 里处理。 */
 var EVIL_HP_CACHE  = [];
 
@@ -24,7 +26,11 @@ var EVIL_HP_STEP  = 2.55;
 
 var EVIL_ATK_STEP = 2.45;
 
-/** 惰性构建邪恶 1～25 关 HP / ATK 表（只由 bossMaxHp / bossAtk 在邪恶难度下触发） */
+var EVIL2_HP_STEP  = 2.65;
+
+var EVIL2_ATK_STEP = 2.55;
+
+/** 惰性构建邪恶 1～50 关 HP / ATK 表（只由 bossMaxHp / bossAtk 在邪恶难度下触发） */
 function buildEvilBossTables(){
   EVIL_HP_CACHE  = [0];
   EVIL_ATK_CACHE = [0];
@@ -32,8 +38,17 @@ function buildEvilBossTables(){
   var atk = EVIL_BASE_ATK;
   for (var s = 1; s <= EVIL_BOSS_COUNT; s++){
     if (s > 1){
-      hp  *= EVIL_HP_STEP;
-      atk *= EVIL_ATK_STEP;
+      if (s === 26){
+        /* 虹龙洞篇跨章墙：相对 25 关 ×25 血 / ×15 攻 */
+        hp  *= 25;
+        atk *= 15;
+      } else if (s <= 25){
+        hp  *= EVIL_HP_STEP;
+        atk *= EVIL_ATK_STEP;
+      } else {
+        hp  *= EVIL2_HP_STEP;
+        atk *= EVIL2_ATK_STEP;
+      }
     }
     EVIL_HP_CACHE[s]  = hp;
     EVIL_ATK_CACHE[s] = atk;
@@ -245,13 +260,14 @@ function bossExpRebirth(stage){
   return n <= 4 ? 0 : Math.max(1, Math.floor((n - 4) / 4));
 }
 
-/** 邪恶第 1～25 关首杀基础 EXP：5,000 → 10,000（再乘 expGainMul() 里的邪恶 ×2.5 等，不在此处乘） */
+/** 邪恶首杀基础 EXP：1～25 关 5,000 → 10,000；26～50 关 10,500 → 22,500（每关 +500；再乘 expGainMul() 里的邪恶 ×2.5 等） */
 function evilBossExpFirst(s){
   var n = Math.max(1, Math.min(EVIL_BOSS_COUNT, s | 0));
+  if (n >= 26) return 10000 + (n - 25) * 500;
   return Math.round(5000 + (n - 1) * 5000 / 24);
 }
 
-/** 邪恶第 1～25 关本轮重打奖励：首杀的 15%（750 → 1,500） */
+/** 邪恶本轮重打奖励：首杀的 15%（1 关 750 → 25 关 1,500 → 50 关 3,375） */
 function evilBossExpRebirth(s){
   return Math.round(evilBossExpFirst(s) * 0.15);
 }
@@ -260,7 +276,7 @@ function evilBossExpRebirth(s){
 function awardBossKill(stage){
   var inc = gameState.incursion;
   var evilNow = isEvil();
-  /* 邪恶难度首杀记录 key 加 'e' 前缀（'e1'..'e25'），避免与普通 1～25 关撞车；普通难度保持纯数字（老档兼容） */
+  /* 邪恶难度首杀记录 key 加 'e' 前缀（'e1'..'e50'），避免与普通 1～50 关撞车；普通难度保持纯数字（老档兼容） */
   var killKey = evilNow ? ('e' + stage) : stage;
   var firstEver = !inc.killsEver[killKey];
   var firstThis = !inc.killsThisRebirth[killKey];
@@ -290,6 +306,13 @@ function awardBossKill(stage){
   if (firstEver){
     addAp(AP_BOSS_FIRST);
     pushLog((evilNow ? '邪恶第 ' : '第 ') + stage + ' 关历史首杀：+' + AP_BOSS_FIRST + ' AP', 'good');
+  }
+
+  /* v0.26.0：邪恶第 30～50 关历史首杀一次性奖励虹龙币：50 + (stage - 30) × 5 MC（共 21 关合计 2,100 MC） */
+  if (evilNow && firstEver && stage >= 30 && stage <= 50 && typeof marketAddCoins === 'function'){
+    var mcFirst = 50 + (stage - 30) * 5;
+    var mcGot = marketAddCoins(mcFirst);
+    if (mcGot > 0) pushLog('邪恶第 ' + stage + ' 关历史首杀：+' + mcGot + ' 虹龙币（MC）', 'good');
   }
 
   if (gain > 0){
@@ -333,6 +356,27 @@ function awardBossKill(stage){
       if (inc.bestStageEver >= 25 && prevBest < 25){
         pushLog('——【11 号泰坦：骊驹早鬼】与【Zone 33：劲牙组演武场】正式解锁！（邪恶第二章《虹龙洞篇》敬请期待！）', 'good');
         toast('新泰坦：骊驹早鬼 · 新地图：劲牙组演武场');
+      }
+      /* v0.26.0：邪恶第二章《虹龙洞篇》（26～50 关）解锁节点 */
+      if (inc.bestStageEver >= 26 && prevBest < 26){
+        pushLog('——【邪恶第二章《虹龙洞篇》】正式开启！（邪恶第 26～50 关：山麓黑市、天狗财团与虹龙洞深渊）', 'good');
+        toast('《虹龙洞篇》开启');
+      }
+      if (inc.bestStageEver >= 30 && prevBest < 30){
+        pushLog('——【能力卡黑市（Ability Card Black Market）】正式解锁！（左侧导航新增页签：用虹龙币买断 / 强化 10 张能力卡，卡槽初始 3 个）', 'good');
+        toast('能力卡黑市已解锁');
+      }
+      if (inc.bestStageEver >= 32 && prevBest < 32){
+        pushLog('——【Zone 34：妖怪之山·暗黑自由市场】正式解锁！', 'good');
+        toast('新地图：妖怪之山·暗黑自由市场');
+      }
+      if (inc.bestStageEver >= 40 && prevBest < 40){
+        pushLog('——【Zone 35：天狗财团·虹龙矿道】正式解锁！（可刷 Tier ⅩⅤ 灵石与 evil_misc2 套装部件）', 'good');
+        toast('新地图：天狗财团·虹龙矿道');
+      }
+      if (inc.bestStageEver >= 50 && prevBest < 50){
+        pushLog('——【12 号泰坦：姬虫百百世】与【Zone 36：虹龙洞最深矿坑】正式解锁！邪恶第二章《虹龙洞篇》制霸！（每 110 分钟可赢取 Tier ⅩⅥ 灵石与 +100 虹龙币；邪恶第三章《兽王园篇》敬请期待！）', 'good');
+        toast('新泰坦：姬虫百百世 · 新地图：虹龙洞最深矿坑');
       }
     }
 
@@ -581,7 +625,7 @@ function advanceStage(){
     inc.cleared = true;
     inc.stage = 1;
     if (evilNow){
-      pushLog('邪恶全 ' + cap + ' 关贯通（《鬼形兽篇》制霸），邪恶化身重临——自邪恶第 1 关重新开始', 'good');
+      pushLog('邪恶全 ' + cap + ' 关贯通（《鬼形兽篇》与《虹龙洞篇》制霸），邪恶化身重临——自邪恶第 1 关重新开始', 'good');
     } else {
       pushLog('全 ' + cap + ' 关贯通，异变重临——自第 1 关重新开始', 'good');
     }

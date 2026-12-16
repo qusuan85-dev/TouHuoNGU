@@ -24,7 +24,7 @@ var BLOOD_PERKS   = GAME_DATA.BLOOD_PERKS;
 
 var BOSSES        = GAME_DATA.BOSSES;
 
-/* v0.23.0：邪恶难度 ·《鬼形兽篇》1～25 关（data/stages.js 导出） */
+/* v0.23.0：邪恶难度 ·《鬼形兽篇》1～25 关；v0.26.0 续《虹龙洞篇》26～50 关（data/stages.js 导出） */
 var EVIL_BOSSES   = GAME_DATA.EVIL_BOSSES || [];
 
 var EVIL_VOLUMES  = GAME_DATA.EVIL_VOLUMES || [];
@@ -55,6 +55,10 @@ var TROPHY_TIERS     = GAME_DATA.TROPHY_TIERS || {
   gold:{ id:'gold', name:'金', points:3, ap:150 }
 };
 var TROPHY_CONFIG    = GAME_DATA.TROPHY_CONFIG || { totalPoints:60, totalAp:2070, perPoint:{ mainPct:2.0, advPct:2.0, expPct:1.5, dropPct:1.0 } };
+
+/* v0.26.0：能力卡黑市（虹龙洞篇） */
+var MARKET_CARDS     = GAME_DATA.MARKET_CARDS || [];
+var MARKET_CONFIG    = GAME_DATA.MARKET_CONFIG || { unlockEvilStage:30, baseSlots:3, maxSlots:5, slotCosts:{4:800,5:3500}, maxLevel:10, upgradeGrowth:1.65, collectionPctPerCard:10, baseRate:1, stageMin:30, stageStep:0.4, firstClearStageMin:30, firstClearStageMax:50, firstClearBase:50, firstClearPerStage:5 };
 
 var EQUIP_SLOTS   = GAME_DATA.EQUIP_SLOTS;
 
@@ -451,8 +455,8 @@ var DEFAULT_CUSTOM_INPUTS = [500, 2000, 10000, 50000];
 
 var BOSS_COUNT = BOSSES.length;
 
-/* v0.23.0：邪恶第 1～25 关（《鬼形兽篇》） */
-var EVIL_BOSS_COUNT = EVIL_BOSSES.length || 25;
+/* v0.23.0：邪恶第 1～25 关（《鬼形兽篇》）；v0.26.0：续至 50 关（《虹龙洞篇》） */
+var EVIL_BOSS_COUNT = EVIL_BOSSES.length || 50;
 
 /**
  * 当前是否处于邪恶难度。
@@ -462,7 +466,7 @@ function isEvil(){
   return !!(gameState && gameState.difficulty === 'evil');
 }
 
-/** 当前难度的 Boss 总数：普通 250 / 邪恶 25 */
+/** 当前难度的 Boss 总数：普通 250 / 邪恶 50 */
 function bossCountNow(){
   return isEvil() ? EVIL_BOSS_COUNT : BOSS_COUNT;
 }
@@ -573,6 +577,7 @@ var NAV_ITEMS = [
   { id:'cards', label:'四季卡牌', hint:'历史击败第 228 关「拉尔瓦·蝶符」后解锁' },
   { id:'cooking', label:'夜雀食堂', hint:'邪恶难度击败第 12 关后解锁' },
   { id:'wish', label:'信仰与奇迹', hint:'通关第 100 关 · 进入《地灵殿篇》第 102 关后解锁信仰' },
+  { id:'market', label:'能力卡黑市', hint:'邪恶难度击败第 30 关后解锁' },
   { id:'adventure', label:'幻想乡冒险', hint:'历史击败第 10 关「琪露诺·完美冻结」后解锁' },
   { id:'inventory', label:'物品栏',     hint:'历史击败第 10 关「琪露诺·完美冻结」后解锁' },
   { id:'trophies',  label:'成就奖杯',   hint:'' }
@@ -580,7 +585,7 @@ var NAV_ITEMS = [
 ];
 
 /* 视图仍然保留，轮回 / 商店从左侧按钮进入，冒险与物品栏在导航栏 */
-var VIEW_IDS = ['training', 'incursion', 'ngu', 'blood', 'adventure', 'sakura', 'money', 'wish', 'diggers', 'macguffins', 'tsuku', 'quests', 'cards', 'cooking', 'inventory', 'trophies', 'rebirth', 'expShop', 'sellout', 'info'];
+var VIEW_IDS = ['training', 'incursion', 'ngu', 'blood', 'adventure', 'sakura', 'money', 'wish', 'market', 'diggers', 'macguffins', 'tsuku', 'quests', 'cards', 'cooking', 'inventory', 'trophies', 'rebirth', 'expShop', 'sellout', 'info'];
 
 /* 左上角快捷分配：预设值 */
 var PRESETS = ['max', 'half', 'quarter', 'spareHalf'];
@@ -607,7 +612,7 @@ function defaultState(){
     evil: {
       unlocked: false,                    // 普通难度 bestStageEver >= 250 后置真
       number: 1,                          // 邪恶难度永久 Number（独立保存）
-      bestStage: 0,                       // 邪恶历史最高关（0..25）
+      bestStage: 0,                       // 邪恶历史最高关（0..50）
       stashStage: 1,                      // 邪恶难度「当前关」暂存（不在邪恶难度时保存这里）
       ngus: defaultEvilNgus(),            // 邪恶 NGU：{ lv:{}, prog:{}, alloc:{} }
       challenges: defaultEvilChallenges() // 邪恶挑战完成次数 0..3（5 项：evilNoGear / evilSpeed / evil_basic / evil_no_magic / evil_no_ngu）
@@ -623,6 +628,9 @@ function defaultState(){
 
     /* —— v0.25.0 邪恶守矢奇迹：等级 / 进度 / 激活状态永久保留（与普通奇迹共享研究池） —— */
     evilWishes: { active:{}, levels:{}, progress:{} },
+
+    /* —— v0.26.0 能力卡黑市：MC / 已买断 / 等级 / 已装备 / 卡槽；全部永久保留，永不重置 —— */
+    market: { mc:0, totalMc:0, bought:{}, levels:{}, active:{}, slots:3 },
 
     /* —— v0.25.0 幻想乡成就奖杯墙（36 项）：unlocked = id -> 点亮时间戳；flags = 事件型彩蛋埋点 ——
        AP 在点亮时一次性发放；旧 31 项成就迁移到 legacyAchievements，互不覆盖。 */
@@ -948,7 +956,8 @@ function defaultState(){
       wakai:false, keijou:false, misc7:false, raiko:false,
       dream:false, lunar:false, misc8:false, hecatia:false,
       seasons:false, backdoor:false, okina:false, misc9:false,
-      sanzu:false, primate:false, saki:false, evil_misc1:false   // v0.23.0 邪恶篇套装 / 鬼形兽收集套
+    sanzu:false, primate:false, saki:false, evil_misc1:false,  // v0.23.0 邪恶篇套装 / 鬼形兽收集套
+    market:false, tengu:false, momoyo:false, evil_misc2:false  // v0.26.0 虹龙洞篇套装 / 虹龙洞收集套
     },
 
     /* —— 界面状态（一并存入存档） —— */
@@ -2179,6 +2188,36 @@ function sanitize(raw){
   s.achievements.flags.offlineHour = (flSrc.offlineHour === true) || (s.stats.maxOfflineSec >= 3600);
   s.achievements.flags.cookedGlow = (flSrc.cookedGlow === true) || (numOr(s.cooking && s.cooking.glowMealsEaten, 0) > 0);
 
+  /* —— v0.26.0 能力卡黑市：MC / 买断 / 等级 / 激活 / 卡槽；旧档缺省为空 —— */
+  var mktSrc = (raw.market && typeof raw.market === 'object') ? raw.market : {};
+  s.market = { mc:0, totalMc:0, bought:{}, levels:{}, active:{}, slots:MARKET_CONFIG.baseSlots || 3 };
+  var mcRawNum = Number(mktSrc.mc);
+  s.market.mc = (isFinite(mcRawNum) && mcRawNum > 0) ? Math.min(NUM_MAX, mcRawNum) : 0;
+  var mcTotNum = Number(mktSrc.totalMc);
+  s.market.totalMc = Math.max(s.market.mc, (isFinite(mcTotNum) && mcTotNum > 0) ? Math.min(NUM_MAX, mcTotNum) : 0);
+  var mktLvSrc = (mktSrc.levels && typeof mktSrc.levels === 'object') ? mktSrc.levels : {};
+  var mktBoughtSrc = (mktSrc.bought && typeof mktSrc.bought === 'object') ? mktSrc.bought : {};
+  var mktActiveSrc = (mktSrc.active && typeof mktSrc.active === 'object') ? mktSrc.active : {};
+  var mktMaxLv = MARKET_CONFIG.maxLevel || 10;
+  for (var mi = 0; mi < MARKET_CARDS.length; mi++){
+    var mdef = MARKET_CARDS[mi];
+    var mlv = clampInt(Math.floor(numOr(mktLvSrc[mdef.id], 0)), 0, mktMaxLv);
+    if (mlv < 1 && mktBoughtSrc[mdef.id] === true) mlv = 1;
+    s.market.levels[mdef.id] = mlv;
+    s.market.bought[mdef.id] = mlv > 0;
+    s.market.active[mdef.id] = (mktActiveSrc[mdef.id] === true) && mlv > 0;
+  }
+  s.market.slots = clampInt(Math.floor(numOr(mktSrc.slots, MARKET_CONFIG.baseSlots || 3)), MARKET_CONFIG.baseSlots || 3, MARKET_CONFIG.maxSlots || 5);
+  /* 激活数量不得超过当前卡槽（按卡表顺序保留前 N 张） */
+  var mktActN = 0;
+  for (var ma = 0; ma < MARKET_CARDS.length; ma++){
+    var maid = MARKET_CARDS[ma].id;
+    if (s.market.active[maid]){
+      if (mktActN < s.market.slots) mktActN++;
+      else s.market.active[maid] = false;
+    }
+  }
+
   s.setBonus = {
     shrine:false, ice:false, red:false, titan:false, youmu:false, meikai:false,
     misc:false, sellout:false,
@@ -2190,7 +2229,8 @@ function sanitize(raw){
     wakai:false, keijou:false, misc7:false, raiko:false,
     dream:false, lunar:false, misc8:false, hecatia:false,
     seasons:false, backdoor:false, okina:false, misc9:false,
-    sanzu:false, primate:false, saki:false, evil_misc1:false
+    sanzu:false, primate:false, saki:false, evil_misc1:false,
+    market:false, tengu:false, momoyo:false, evil_misc2:false
   };
   if (raw.setBonus && typeof raw.setBonus === 'object'){
     for (var sk in s.setBonus){
@@ -2427,7 +2467,7 @@ function sanitizeKillMap(src){
   for (var n = 1; n <= BOSS_COUNT; n++){
     if (src[n]) out[n] = true;
   }
-  /* v0.23.0：邪恶难度首杀 key 用 'e' + stage（'e1'..'e25'），与普通 1..250 的纯数字 key 互不冲突 */
+  /* v0.23.0：邪恶难度首杀 key 用 'e' + stage（'e1'..'e50'），与普通 1..250 的纯数字 key 互不冲突 */
   for (var e = 1; e <= EVIL_BOSS_COUNT; e++){
     var ek = 'e' + e;
     if (src[ek]) out[ek] = true;
@@ -2656,6 +2696,7 @@ function simulateOffline(seconds){
   var moneyLvBefore = moneyState().speedLv + '/' + moneyState().multLv;
 
   var bloodBefore = gameState.blood.total;
+  var marketMcBefore = (gameState.market && isFinite(gameState.market.mc)) ? Math.max(0, gameState.market.mc) : 0;
   var cardsLenBefore = (gameState.cards && Array.isArray(gameState.cards.cards)) ? gameState.cards.cards.length : 0;
   var cardsDustBefore = (gameState.cards && isFinite(gameState.cards.dust)) ? gameState.cards.dust : 0;
   var titanCdBefore = {};
@@ -2728,6 +2769,8 @@ function simulateOffline(seconds){
     if (typeof stepQuests === 'function') stepQuests(dt);
     /* v0.22.0：四季卡牌离线也照常凝聚 + 产魔尘 */
     if (typeof stepCards === 'function') stepCards(dt);
+    /* v0.26.0：能力卡黑市摊位挂机分红（MC）随离线步长一起结算 */
+    if (typeof stepMarket === 'function') stepMarket(dt);
     stepFaith(dt);
     stepWishes(dt);
     stepHacks(dt);
@@ -2743,6 +2786,7 @@ function simulateOffline(seconds){
     }
   }
   if (chalTimeout) report.challengeTimeout = chalTimeout;
+  report.marketMc = Math.max(0, ((gameState.market && isFinite(gameState.market.mc)) ? gameState.market.mc : 0) - marketMcBefore);
 
   /* 泰坦冷却推进 */
   for (var td = 0; td < TITANS.length; td++){
@@ -2899,6 +2943,9 @@ function showOfflineReport(report){
   }
   if (report.cooking && report.cooking.meals > 0){
     html += '<div class="off-row"><span>夜雀食堂</span><b>离线自动上菜 ' + fmt(report.cooking.meals) + ' 锅，获得 ' + fmt(report.cooking.cp) + ' CP！</b></div>';
+  }
+  if ((report.marketMc || 0) > 0){
+    html += '<div class="off-row"><span>能力卡黑市</span><b>摊位分红 +' + fmt(report.marketMc) + ' 虹龙币（MC）</b></div>';
   }
   if (report.challengeTimeout){
     var cto = report.challengeTimeout;

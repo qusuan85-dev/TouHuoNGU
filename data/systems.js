@@ -865,4 +865,68 @@
   window.GAME_DATA.CARD_SEASONS = CARD_SEASONS;
   window.GAME_DATA.CARD_DEFS = CARD_DEFS;
   window.GAME_DATA.CARDS_CONFIG = CARDS_CONFIG;
+
+  /* =========================================================
+     v0.26.0：能力卡黑市（Ability Card Black Market）· 虹龙洞篇
+     解锁：邪恶难度历史最高击败第 30 关；代币：虹龙币（MC）。
+     所有已买断卡、卡牌等级、卡槽与 MC 在轮回 / 切换难度时 100% 永久保留。
+     每张卡：买断价 buyCost 解锁 Lv.1，强化到 Lv.10 的成本 = floor(buyCost × 1.65^当前等级)。
+     装备（激活）后主动效果全难度生效；买断即计入图鉴收藏被动（每张主线与冒险全攻防 +10%）。
+     ========================================================= */
+  var MARKET_CONFIG = {
+    unlockEvilStage: 30,
+    baseSlots: 3,
+    maxSlots: 5,
+    slotCosts: { 4: 800, 5: 3500 },
+    maxLevel: 10,
+    upgradeGrowth: 1.65,
+    collectionPctPerCard: 10,
+    /* 黑市摊位挂机分红：每分钟 baseRate = 1 + floor(max(0, evilBestStage - 29) × stageStep) */
+    baseRate: 1,
+    stageMin: 30,
+    stageStep: 0.4,
+    /* 邪恶第 30～50 关首杀一次性 MC：50 + (stage - 30) × 5 */
+    firstClearStageMin: 30,
+    firstClearStageMax: 50,
+    firstClearBase: 50,
+    firstClearPerStage: 5,
+    /* 卡槽上限 5；第 4 槽 800 MC、第 5 槽 3,500 MC（见 maxSlots / slotCosts） */
+    cardCount: 10
+  };
+
+  var MARKET_CARDS = [
+    { id:'mc_mike',    name:'招财猫的开运小判',     char:'豪德寺三花', buyCost:120, tag:'经济 / 掉落',
+      desc:'黑市 MC 产速 +25% / 级；装备掉落率 +15% / 级',
+      flavor:'三花：招财是本职，招客看心情。' },
+    { id:'mc_takane',  name:'山童的精算算盘',       char:'山城高岭',   buyCost:150, tag:'修行 / 红雾',
+      desc:'邪恶基础修行收益 +30% / 级；红雾科技倍率（血月增幅） +30% / 级',
+      flavor:'高岭：算盘一响，黄金万两；算盘再响，你倒欠我三万。' },
+    { id:'mc_sannyo',  name:'红烟太夫的赌桌筹码',   char:'驹草山如',   buyCost:180, tag:'委托 / EXP',
+      desc:'委托 QP 获取 +25% / 级；全局 EXP +20% / 级',
+      flavor:'山如：筹码是你的，赌桌是我的，庄家永远不亏。' },
+    { id:'mc_misumaru',name:'原厂阴阳玉蓝图',       char:'玉造魅须丸', buyCost:220, tag:'主线攻防',
+      desc:'主线推图攻防 ×(1 + 0.35 × 等级)（独立乘区）',
+      flavor:'魅须丸：照着这张蓝图重铸，质保再续一万年。' },
+    { id:'mc_tsukasa', name:'管狐的耳边吹风',       char:'菅牧典',     buyCost:260, tag:'NGU 速度',
+      desc:'邪恶 NGU 速度 +30% / 级；普通 NGU 速度 +50% / 级',
+      flavor:'典：姐姐大人～听说隔壁巫女的 NGU 转得比您快哦？' },
+    { id:'mc_megumu',  name:'大天狗的垄断特许证',   char:'饭纲丸龙',   buyCost:320, tag:'信仰 / 微调',
+      desc:'信仰（R3）上限与恢复 +30% / 级；邪恶隙间微调速度 +25% / 级',
+      flavor:'饭纲丸：特许经营，概不议价；信仰与微调，一律按股权分配。' },
+    { id:'mc_chimata', name:'市场之神的无主契约',   char:'天弓千亦',   buyCost:400, tag:'冒险四维',
+      desc:'冒险力量 / 韧性 / 血量 ×(1 + 0.30 × 等级)（独立乘区）',
+      flavor:'千亦：无主之物，先到先得；有主之物，价高者得。' },
+    { id:'mc_momoyo',  name:'食龙大蜈蚣的矿镐',     char:'姬虫百百世', buyCost:500, tag:'泰坦 / 灵石',
+      desc:'泰坦刷新冷却 -2% / 级（本卡冷却系数保底 50%）；灵石强化效率 +15% / 级',
+      flavor:'百百世：矿镐挥一挥，龙珠、冷却和石头统统碎给我看。' },
+    { id:'mc_mystia',  name:'黑市深夜烧烤许可证',   char:'米斯蒂娅联动', buyCost:240, tag:'夜雀食堂',
+      desc:'夜雀食堂 CP 与美味值 +30% / 级；炖煮速度 +5% / 级',
+      flavor:'米斯蒂娅：黑市逛累了？来一串烤龙珠，隔壁幽幽子都馋哭了。' },
+    { id:'mc_okina',   name:'后户四季万能通票',     char:'隐岐奈联动', buyCost:300, tag:'卡牌 / 奇迹',
+      desc:'四季魔尘产速 +25% / 级；守矢奇迹研究速度 +25% / 级',
+      flavor:'隐岐奈：后户之门通向四季，也通向你的钱包。' }
+  ];
+
+  window.GAME_DATA.MARKET_CONFIG = MARKET_CONFIG;
+  window.GAME_DATA.MARKET_CARDS = MARKET_CARDS;
 })();

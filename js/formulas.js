@@ -233,6 +233,121 @@ function nguEffects(){
   return e;
 }
 
+/* =========================================================
+   v0.26.0：能力卡黑市（虹龙洞篇）· 公式辅助
+   - 卡牌只有「已买断 + 已装备」才提供主动效果；买断即计入图鉴收藏被动。
+   - 无装挑战（gearDisabled）下：主动效果 / 收藏被动 / 黑市套装全部失效（与装备、图鉴套装同口径）。
+   - 断网修行（nguSealed）下：NGU 速度类卡效果随 NGU 一起锁 1（nguSpeedBonus / evilNguSpeedPct 早退）。
+   ========================================================= */
+function marketCardDef(id){
+  for (var i = 0; i < MARKET_CARDS.length; i++) if (MARKET_CARDS[i].id === id) return MARKET_CARDS[i];
+  return null;
+}
+
+/** 当前状态是否处于「无装挑战」（能力卡 / 收藏 / 黑市套装一并失效） */
+function marketGearBlocked(){
+  if (typeof challengeBonus !== 'function') return false;
+  var cb = challengeBonus();
+  return !!(cb && cb.gearDisabled);
+}
+
+/** 卡牌当前等级（0 = 未买断 / 未持有） */
+function marketCardLv(id){
+  var m = gameState && gameState.market;
+  var v = (m && m.levels) ? m.levels[id] : 0;
+  if (typeof v !== 'number' || !isFinite(v)) return 0;
+  return Math.max(0, Math.min((MARKET_CONFIG && MARKET_CONFIG.maxLevel) || 10, Math.floor(v)));
+}
+
+/** 卡的主动效果等级：仅「已装备 + 已买断 + 非无装挑战」时 > 0 */
+function marketCardActiveLv(id){
+  var m = gameState && gameState.market;
+  if (!m || !m.active || m.active[id] !== true) return 0;
+  if (marketGearBlocked()) return 0;
+  return marketCardLv(id);
+}
+
+/** 已买断卡牌数（收藏被动） */
+function marketBoughtCount(){
+  var m = gameState && gameState.market;
+  if (!m || !m.levels) return 0;
+  var n = 0;
+  for (var i = 0; i < MARKET_CARDS.length; i++){
+    var id = MARKET_CARDS[i].id;
+    if (m.levels[id] > 0 || (m.bought && m.bought[id] === true)) n++;
+  }
+  return n;
+}
+
+/** 图鉴收藏被动：每买断 1 张，主线与冒险全攻防 +10%（10 张 = ×2.0）；无装挑战屏蔽 */
+function marketCollectionMul(){
+  if (marketGearBlocked()) return 1;
+  var pct = ((MARKET_CONFIG && MARKET_CONFIG.collectionPctPerCard) || 10) * marketBoughtCount();
+  return 1 + pct / 100;
+}
+
+/** 邪恶历史最高关（黑市 MC 基础速率 / 解锁用；与 evilBestStage / 当前轨取最大） */
+function marketBestEvilStage(){
+  var n = 0;
+  if (gameState){
+    if (gameState.evil) n = Math.max(n, numOr(gameState.evil.bestStage, 0));
+    n = Math.max(n, numOr(gameState.evilBestStage, 0));
+    if (typeof isEvil === 'function' && isEvil() && gameState.incursion) n = Math.max(n, numOr(gameState.incursion.bestStageEver, 0));
+  }
+  return Math.max(0, Math.floor(n));
+}
+
+/** 能力卡黑市是否已解锁（邪恶历史第 30 关） */
+function marketUnlocked(){
+  return marketBestEvilStage() >= ((MARKET_CONFIG && MARKET_CONFIG.unlockEvilStage) || 30);
+}
+
+/** MC 摊位基础产速：1 + floor(max(0, 邪恶最高关 - 29) × 0.4) / 分钟（30 关 = 1，50 关 = 9） */
+function marketMcBasePerMin(){
+  var cfg = MARKET_CONFIG || {};
+  var base = cfg.baseRate || 1;
+  var stageMin = cfg.stageMin || 30;
+  var step = (typeof cfg.stageStep === 'number') ? cfg.stageStep : 0.4;
+  return base + Math.floor(Math.max(0, marketBestEvilStage() - (stageMin - 1)) * step);
+}
+
+function marketCardMcMul(){ return 1 + 0.25 * marketCardActiveLv('mc_mike'); }
+function marketCardDropMul(){ return 1 + 0.15 * marketCardActiveLv('mc_mike'); }
+function marketCardBloodMul(){ return 1 + 0.30 * marketCardActiveLv('mc_takane'); }
+function marketCardEvilBasicMul(){ return 1 + 0.30 * marketCardActiveLv('mc_takane'); }
+function marketCardQpMul(){ return 1 + 0.25 * marketCardActiveLv('mc_sannyo'); }
+function marketCardExpMul(){ return 1 + 0.20 * marketCardActiveLv('mc_sannyo'); }
+function marketCardMisumaruMul(){ return 1 + 0.35 * marketCardActiveLv('mc_misumaru'); }
+function marketCardChimataMul(){ return 1 + 0.30 * marketCardActiveLv('mc_chimata'); }
+function marketCardNguPct(){ return 50 * marketCardActiveLv('mc_tsukasa'); }
+function marketCardEvilNguPct(){ return 30 * marketCardActiveLv('mc_tsukasa'); }
+function marketCardFaithPct(){ return 30 * marketCardActiveLv('mc_megumu'); }
+function marketCardEvilHackSpeedMul(){ return 1 + 0.25 * marketCardActiveLv('mc_megumu'); }
+function marketCardTitanCdMul(){ return Math.max(0.5, 1 - 0.02 * marketCardActiveLv('mc_momoyo')); }
+function marketCardStonePct(){ return 15 * marketCardActiveLv('mc_momoyo'); }
+function marketCardCookingCpPct(){ return 30 * marketCardActiveLv('mc_mystia'); }
+function marketCardCookingSpeedMul(){ return 1 + 0.05 * marketCardActiveLv('mc_mystia'); }
+function marketCardDustMul(){ return 1 + 0.25 * marketCardActiveLv('mc_okina'); }
+function marketCardWishSpeedMul(){ return 1 + 0.25 * marketCardActiveLv('mc_okina'); }
+
+/** evil_misc2 毕业「彩虹市场永久股东」：黑市 MC 产速 ×2.0（独立乘区；无装挑战屏蔽） */
+function marketSetMcMul(){
+  if (marketGearBlocked()) return 1;
+  return (gameState.setBonus && gameState.setBonus.evil_misc2) ? 2.0 : 1;
+}
+
+/** 黑市 MC 每分钟产出 = 基础速率 × (1 + 装备 mcPct/100) × evil_misc2 ×2.0 × 招财猫卡；装备与套装在无装挑战下自动归零 */
+function marketMcPerMin(){
+  var base = marketMcBasePerMin();
+  var eqPct = 0;
+  if (typeof equipBonus === 'function'){
+    var eq = equipBonus();
+    if (eq && isFinite(eq.mcPct) && eq.mcPct > 0) eqPct = eq.mcPct;
+  }
+  var m = base * (1 + eqPct / 100) * marketSetMcMul() * marketCardMcMul();
+  return (isFinite(m) && m > 0) ? m : 0;
+}
+
 /** NGU 速度加成（装备词条 + 魔法森林藏品满级 +25%） */
 function nguSpeedBonus(){
   var cbN = challengeBonus();
@@ -246,6 +361,7 @@ function nguSpeedBonus(){
   b += bloodPerkEffects().nguSpeedPct;   // 红雾科技：血雾反哺 NGU
   b += wishNguPct();                     // 祈愿增幅 NGU
   b += (hackMul('h_ngu') - 1) * 100;     // 境界·数值加速
+  b += marketCardNguPct();               // v0.26.0：管狐的耳边吹风（普通 NGU 速度 +50%/级）
   /* v0.24.0：邪恶断网修行奖励「普通与邪恶 NGU 全局速度 +25%/次」（加算，双向永久） */
   if (typeof evilChalStat === 'function') b += evilChalStat('allNguSpeedPct');
   /* v0.21.0：付丧灵气 · 茶杯之魂（乘在最终速度上，所以换算成「等效百分比」） */
@@ -507,13 +623,15 @@ function adventureDropModifiers(eq, ngu){
      于是「数值明细 / 冒险页」显示的总倍率比真正结算的高一点点——加成只写在屏幕上。 */
   /* v0.25.0：成就奖杯墙每点掉率 +1.0%（独立乘区，60 点满 ×1.60） */
   var trophy = (typeof trophyDropMul === 'function') ? trophyDropMul() : 1;
-  var factor = (1 + ngu.luckPct / 100) * (1 + (eq.dropPct + set) / 100) * perk * mac * loot * tsukuMul('mallet') * cardMul('luck') * trophy;
+  /* v0.26.0：招财猫的开运小判（装备掉落率 +15%/级，独立乘区） */
+  var market = marketCardDropMul();
+  var factor = (1 + ngu.luckPct / 100) * (1 + (eq.dropPct + set) / 100) * perk * mac * loot * tsukuMul('mallet') * cardMul('luck') * trophy * market;
   var points = achievement + sakura + blood + digger;   // 这些来源按「百分点」折算成倍率
   /* 纯乘算：实际掉率 = 基础掉率 × factor × (1 + points/100)，最高 100% */
   var total = factor * (1 + points / 100);
   if (!isFinite(total) || total < 0) total = 0;
   return { set: set, sakura: sakura, blood: blood, achievement: achievement, digger: digger, mac: mac,
-           perk: perk, loot: loot, trophy: trophy, factor: factor, points: points, total: total };
+           perk: perk, loot: loot, trophy: trophy, market: market, factor: factor, points: points, total: total };
 }
 
 /** 掉落总倍率（已含加点折算）：界面显示用。
@@ -771,10 +889,12 @@ function evilChalStat(key){
   return 0;
 }
 
-/** 炖煮时长：7200 秒（120 分钟），猛火灶每级 -4%，满级 15 级 → 2880 秒（48 分钟） */
+/** 炖煮时长：7200 秒（120 分钟），猛火灶每级 -4%，满级 15 级 → 2880 秒（48 分钟）；v0.26.0 烧烤许可证再按速度 +5%/级 缩短 */
 function getCookingDurationSec(){
   var lv = cookingUpgradeLv('fast_fire');
-  var sec = Math.round(7200 * (1 - 0.04 * lv));
+  var speed = (typeof marketCardCookingSpeedMul === 'function') ? marketCardCookingSpeedMul() : 1;
+  if (!(speed > 0) || !isFinite(speed)) speed = 1;
+  var sec = Math.round(7200 * (1 - 0.04 * lv) / speed);
   return Math.max(600, sec);
 }
 
@@ -804,13 +924,19 @@ function getCookingFlavorInfo(){
   };
 }
 
-/** CP 倍率 = (1 + 0.2 × 回头客小费罐 + 0.20 × 夜雀连锁分店) × (1 + 0.25 × 邪恶极简修行完成次数) × 邪恶微调 · 夜雀火候 */
+/** CP 倍率 = (1 + 0.2 × 回头客小费罐 + 0.20 × 夜雀连锁分店 + 装备食堂CP + 0.30 × 烧烤许可证) × (1 + 0.25 × 邪恶极简修行完成次数) × 邪恶微调 · 夜雀火候 */
 function getCookingCPMult(){
   var cpBoost = cookingUpgradeLv('cp_boost');
   var basicRuns = (typeof challengeRuns === 'function') ? Math.max(0, Math.floor(numOr(challengeRuns('evil_basic'), 0))) : 0;
   var ewPct = (typeof evilWishCookingPct === 'function') ? evilWishCookingPct() : 0;
   var ehCook = (typeof evilHackMul === 'function') ? evilHackMul('eh_cook') : 1;
-  var m = (1 + 0.2 * cpBoost + ewPct / 100) * (1 + 0.25 * basicRuns) * ehCook;
+  var eqCook = 0;
+  if (typeof equipBonus === 'function'){
+    var eq = equipBonus();
+    if (eq && isFinite(eq.cookCpPct) && eq.cookCpPct > 0) eqCook = eq.cookCpPct;
+  }
+  var cardCook = (typeof marketCardCookingCpPct === 'function') ? marketCardCookingCpPct() : 0;
+  var m = (1 + 0.2 * cpBoost + ewPct / 100 + eqCook / 100 + cardCook / 100) * (1 + 0.25 * basicRuns) * ehCook;
   return (isFinite(m) && m > 0) ? m : 1;
 }
 
@@ -1013,7 +1139,8 @@ function qpGainMul(){
   /* v0.25.0：邪恶微调 · 异变悬赏倍率 + 邪恶奇迹 · 三币大丰收（QP +12%/级） */
   var ehQp = (typeof evilHackMul === 'function') ? evilHackMul('eh_qp') : 1;
   var ewQp = (typeof evilWishQpMul === 'function') ? evilWishQpMul() : 1;
-  return (1 + pct / 100) * cardMul('luck') * evilQp * cookMayo * ehQp * ewQp;
+  /* v0.26.0：红烟太夫的赌桌筹码（委托 QP +25%/级） */
+  return (1 + pct / 100) * cardMul('luck') * evilQp * cookMayo * ehQp * ewQp * marketCardQpMul();
 }
 
 function stepMoney(dt){
@@ -1405,7 +1532,9 @@ function getNumberMult(){
   var n = 1;
   if (gameState.rebirth && isFinite(gameState.rebirth.number)) n *= Math.max(1, gameState.rebirth.number);
   if (gameState.incursion && isFinite(gameState.incursion.numberMult)) n *= Math.max(1, gameState.incursion.numberMult);
+  /* v0.26.0：山童的精算算盘「红雾科技倍率 +30%/级」乘在血月增幅倍率上（进 Number） */
   if (gameState.blood && isFinite(gameState.blood.numberMult)) n *= Math.max(1, gameState.blood.numberMult);
+  n *= marketCardBloodMul();
   if (gameState.sakura && isFinite(gameState.sakura.voidMult)) n *= Math.max(1, gameState.sakura.voidMult);
   /* v0.21.0：付丧灵气 · 魔导书之魂（Number 额外乘区） */
   n *= tsukuMul('grimoire');
@@ -1437,15 +1566,18 @@ function getTotals(){
   if (evilModeOn()){
     var basicTrainMul = evilChalStat('evilBasicTrainMul');
     if (!(basicTrainMul > 0) || !isFinite(basicTrainMul)) basicTrainMul = 1;
-    rawAtk *= 1e6 * basicTrainMul;
-    rawDef *= 1e6 * basicTrainMul;
+    /* v0.26.0：山童的精算算盘「邪恶基础修行收益 +30%/级」 */
+    var basicTrainCard = marketCardEvilBasicMul();
+    rawAtk *= 1e6 * basicTrainMul * basicTrainCard;
+    rawDef *= 1e6 * basicTrainMul * basicTrainCard;
   }
 
   var num = getNumberMult();
   /* v0.24.0：邪恶极简修行限制 —— 红雾科技（血月增幅 blood.numberMult）与付丧灵气（魔导书之魂）
      对主线攻防的倍率强制锁定为 1：直接从 Number 乘积里除掉这两项（其余乘区不动）。 */
   if (cb.evilBasicLock){
-    var bNum = (gameState.blood && isFinite(gameState.blood.numberMult)) ? Math.max(1, gameState.blood.numberMult) : 1;
+    /* v0.26.0：红雾科技倍率（血月增幅 × 算盘卡）随红雾科技一并封印 */
+    var bNum = ((gameState.blood && isFinite(gameState.blood.numberMult)) ? Math.max(1, gameState.blood.numberMult) : 1) * marketCardBloodMul();
     if (bNum > 1) num /= bNum;
     if (typeof tsukuMul === 'function'){
       var tGrim = tsukuMul('grimoire');
@@ -1468,6 +1600,8 @@ function getTotals(){
   coreMul *= misc8Mul(4) * misc9Mul(5) * qpStatsMul();          // v0.21.3 QP 商店全攻防乘区；v0.22.0 misc9 ×5
   /* v0.23.0：evil_misc1 毕业「畜生界强权法则」全攻防 ×6.0（函数定义在 js/adventure.js） */
   if (typeof evilMisc1Mul === 'function') coreMul *= evilMisc1Mul(6);
+  /* v0.26.0：evil_misc2 毕业「彩虹市场永久股东」全攻防 ×8.0 */
+  if (typeof evilMisc2Mul === 'function') coreMul *= evilMisc2Mul(8);
   coreMul *= diggerStatsMul();                    // 寻宝队：毗沙门攻防炉
   coreMul *= macMul('red');                       // 小神灵：赤欲（攻防）
   var cardAtk = cardMul('atk');
@@ -1475,10 +1609,12 @@ function getTotals(){
   var evilStatsMul = evilAllStatsMul();
   /* v0.25.0：成就奖杯墙每点主线与冒险全攻防 +2.0%（独立乘区，60 点满 ×2.20） */
   var trophyMain = (typeof trophyMainMul === 'function') ? trophyMainMul() : 1;
+  /* v0.26.0：能力卡 · 原厂阴阳玉蓝图（主线攻防 ×(1+0.35lv)）× 图鉴收藏被动（每买断 1 张 +10%） */
+  var marketMain = marketCardMisumaruMul() * marketCollectionMul();
   var atkMul = (1 + ngu.atkPct / 100) * (1 + (eq.mainAtkPct + cb.mainAtkPct) / 100) * wishA *
-               (1 + wealthAtkPct() / 100) * coreMul * tsukuGohei * cardAtk * evilStatsMul * cookMain * trophyMain;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防；v0.24.0 夜雀食堂光环；v0.25.0 成就奖杯
+               (1 + wealthAtkPct() / 100) * coreMul * tsukuGohei * cardAtk * evilStatsMul * cookMain * trophyMain * marketMain;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防；v0.24.0 夜雀食堂光环；v0.25.0 成就奖杯；v0.26.0 能力卡黑市
   var defMul = (1 + ngu.atkPct / 100) * (1 + (eq.mainDefPct + cb.mainDefPct) / 100) * wishA *
-               (1 + wealthDefPct() / 100) * coreMul * tsukuGohei * cardAtk * evilStatsMul * cookMain * trophyMain;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防；v0.24.0 夜雀食堂光环；v0.25.0 成就奖杯
+               (1 + wealthDefPct() / 100) * coreMul * tsukuGohei * cardAtk * evilStatsMul * cookMain * trophyMain * marketMain;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防；v0.24.0 夜雀食堂光环；v0.25.0 成就奖杯；v0.26.0 能力卡黑市
   return {
     rawAtk: rawAtk,
     rawDef: rawDef,
@@ -1523,7 +1659,7 @@ function multRows(totals){
   function row(label, parts, factor, note, digger, points, mac){
     parts[10] = digger || 0;
     parts[11] = mac || 0;
-    for (var mz = 15; mz <= 17; mz++) if (typeof parts[mz] !== 'number') parts[mz] = 0;
+    for (var mz = 15; mz <= 18; mz++) if (typeof parts[mz] !== 'number') parts[mz] = 0;
     return { label: label, parts: parts, factor: factor, note: note || '', points: points };
   }
   /* misc4 ×2.5 / misc6 ×3.0 / misc7 ×3.5 / misc5 ×2.5：与 getTotals 的 coreMul 同口径，
@@ -1531,7 +1667,8 @@ function multRows(totals){
   var atkSetMul = (sb.misc4 && !cb.gearDisabled ? 2.5 : 1) *
                   (sb.misc6 && !cb.gearDisabled ? 3.0 : 1) *
                   (sb.misc7 && !cb.gearDisabled ? 3.5 : 1) *
-                  misc5Mul(2.5) * misc8Mul(4) * misc9Mul(5);
+                  misc5Mul(2.5) * misc8Mul(4) * misc9Mul(5) *
+                  evilMisc1Mul(6) * evilMisc2Mul(8);
   var combatSet = pct(atkSetMul);
   var nguParts = cb.nguDisabled ? [] : [eq.nguSpeedPct, setNgu, 0, 0, 0, perkNgu, cb.nguSpeedPct, wNguPct, hNguPct];
   /* v0.24.0：夜雀食堂 / 邪恶挑战们的独立乘区（第 15 列「夜雀食堂」与挑战列展示用） */
@@ -1551,6 +1688,25 @@ function multRows(totals){
   var ewCardDust = evilWishCardDustMul(), ewCardWeight = evilWishCardWeightMul();
   var ewTitanPct = evilWishTitanCdPct();
   var ewExp = evilWishExpMul(), ewAp = evilWishApMul(), ewQp = evilWishQpMul();
+
+  /* v0.26.0：能力卡黑市（第 19 列） */
+  var mkMain = marketCardMisumaruMul() * marketCollectionMul();
+  var mkChimata = marketCardChimataMul();
+  var mkCollection = marketCollectionMul();
+  var mkDrop = marketCardDropMul();
+  var mkExp = marketCardExpMul();
+  var mkNguPct = marketCardNguPct();
+  var mkFaithPct = marketCardFaithPct();
+  var mkWish = marketCardWishSpeedMul();
+  var mkDust = marketCardDustMul();
+  var mkCookPct = marketCardCookingCpPct();
+  var mkCookSpeed = marketCardCookingSpeedMul();
+  var mkBlood = marketCardBloodMul();
+  var mkBasic = marketCardEvilBasicMul();
+  var mkEvilHack = marketCardEvilHackSpeedMul();
+  var mkTitanCd = marketCardTitanCdMul();
+  var mkStonePct = marketCardStonePct();
+  var mkMc = marketCardMcMul();
 
   var LIST = [
     row('主线攻击',
@@ -1598,8 +1754,8 @@ function multRows(totals){
       [0, advSetPct, ngu.advPct, 0, 0, 0, pct(evilAll * chalAdv), wAdvPct, hAdvPct],
       (1 + (ngu.advPct || 0) / 100) * (sb.ice ? 1.2 : 1) * (sb.youmu ? 1.25 : 1) *
         wishAdvMul() * hackMul('h_adv') * diggerAdvMul() * tsukuMul('broom') *   /* 付丧灵气：扫帚之魂（同 adventureStats） */
-        evilAll * chalAdv * cookAdv * ehAdv * ewAdv * tro.advMul,
-      '冰之妖精与幽幽子套装分别相乘；含夜雀食堂冒险光环、邪恶挑战、邪恶微调 / 奇迹与成就奖杯', pct(diggerAdvMul()), undefined, pct(macMul('white'))),
+        evilAll * chalAdv * cookAdv * ehAdv * ewAdv * tro.advMul * evilMisc2Mul(8) * mkChimata * mkCollection,
+      '冰之妖精与幽幽子套装分别相乘；含夜雀食堂冒险光环、邪恶挑战、邪恶微调 / 奇迹、成就奖杯、evil_misc2 ×8、能力卡与图鉴收藏被动', pct(diggerAdvMul()), undefined, pct(macMul('white'))),
 
     row('冒险生命回复',
       [eq.hpRegenPct, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -1683,6 +1839,20 @@ function multRows(totals){
     /* v0.25.0：成就奖杯墙（第 18 列） */
     (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[17] = pct(tro.mainMul); return row('成就奖杯·主线与冒险', p, tro.mainMul, '每 1 成就点主线与冒险全攻防 +2.0%（独立乘区；60 点满 ×2.20）'); })(),
     (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[17] = pct(tro.expMul); return row('成就奖杯·EXP 与掉率', p, tro.expMul, '每 1 成就点 EXP +1.5%（60 点满 ×1.90）；掉率独立乘区 ×' + tro.dropMul.toFixed(2) + '（每点 +1.0%，60 点满 ×1.60）'); })(),
+
+    /* v0.26.0：能力卡黑市（第 19 列） */
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[18] = pct(mkMain); return row('能力卡·主线与冒险', p, mkMain, '原厂阴阳玉蓝图 ×(1 + 0.35 × 等级) × 图鉴收藏被动（每买断 1 张 +10% 全攻防；10 张 ×2.0）'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[18] = pct(mkChimata); return row('能力卡·冒险生存法则', p, mkChimata, '市场之神的无主契约：冒险力量 / 韧性 / 血量 ×(1 + 0.30 × 等级)（独立乘区）'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[18] = pct(mkBlood); return row('能力卡·红雾科技倍率', p, mkBlood, '山童的精算算盘：乘在血月增幅 blood.numberMult 上（进 Number）；邪恶极简修行下随红雾科技一并封印'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[18] = pct(mkBasic); return row('能力卡·邪恶基础修行', p, mkBasic, '山童的精算算盘：作用于邪恶难度基础修行攻防收益 ×1e6 之上（仅邪恶难度生效）'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[18] = mkFaithPct; return row('能力卡·信仰上限与恢复', p, 1 + mkFaithPct / 100, '大天狗的垄断特许证：每级信仰上限与恢复 +30%（加算进上限 / 恢复百分点，不影响信仰功率）'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[18] = mkCookPct; return row('能力卡·夜雀食堂 CP', p, 1 + ((eq.cookCpPct || 0) + mkCookPct) / 100, '黑市深夜烧烤许可证：CP 与美味值 +30%/级（加算）；装备「夜雀食堂 CP」词条同桶'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[18] = pct(mkCookSpeed); return row('能力卡·炖煮速度', p, mkCookSpeed, '黑市深夜烧烤许可证：炖煮速度 +5%/级（炖煮时长 ÷ 本系数，再与猛火灶相乘）'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[18] = pct(mkDust); return row('能力卡·四季魔尘', p, mkDust, '后户四季万能通票：四季魔尘产速 +25%/级（独立乘区）'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[1] = (eq.evilHackPct || 0); p[18] = pct(mkEvilHack); return row('能力卡·邪恶微调速度', p, (1 + (eq.evilHackPct || 0) / 100) * mkEvilHack, '管狐的耳边吹风：邪恶微调速度 +25%/级（独立乘区）；evil_misc2 的 +60% 计入套装列，仅作用于邪恶微调'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[0] = (eq.mcPct || 0); p[1] = (sb.evil_misc2 && !cb.gearDisabled) ? 100 : 0; p[18] = pct(mkMc); return row('能力卡·黑市 MC 产速', p, (1 + (eq.mcPct || 0) / 100) * marketSetMcMul() * mkMc, '基础速率 = 1 + floor(max(0, 邪恶最高关 - 29) × 0.4) MC / 分钟（30 关 1 → 50 关 9）；evil_misc2 的 MC ×2.0 计入套装列'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[18] = (1 - mkTitanCd) * 100; return row('能力卡·泰坦冷却', p, mkTitanCd, '食龙大蜈蚣的矿镐：每级全部泰坦冷却 -2%（本卡系数保底 50%，与邪恶奇迹 / 魔力 NGU / 挑战减免相乘）'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[18] = mkStonePct; return row('能力卡·灵石强化效率', p, 1 + mkStonePct / 100, '食龙大蜈蚣的矿镐：灵石固定值与百分比保底增益 +15%/级（加算进 boostGainMul）'); })(),
   ];
 
   /* v0.21.2：第 13 列「付丧灵气」——只列真正参与该行公式的乘区。
@@ -1767,6 +1937,33 @@ function multRows(totals){
     LIST[li4].parts[15] = (typeof ev1 === 'number' && isFinite(ev1)) ? ev1 : 0;
     LIST[li4].parts[16] = (typeof ev2 === 'number' && isFinite(ev2)) ? ev2 : 0;
     LIST[li4].parts[17] = (typeof ev3 === 'number' && isFinite(ev3)) ? ev3 : 0;
+  }
+  /* v0.26.0：第 19 列「能力卡黑市」 */
+  var mkByLabel = {
+    '主线攻击': pct(mkMain),
+    '主线防御': pct(mkMain),
+    '冒险掉率': pct(mkDrop),
+    'EXP 获取': pct(mkExp),
+    '灵力 NGU 速度': mkNguPct,
+    '魔力 NGU 速度': mkNguPct,
+    '冒险力量 / 韧性': pct(mkChimata * mkCollection),
+    '奇迹研发速度': pct(mkWish),
+    '能力卡·主线与冒险': pct(mkMain),
+    '能力卡·冒险生存法则': pct(mkChimata),
+    '能力卡·红雾科技倍率': pct(mkBlood),
+    '能力卡·邪恶基础修行': pct(mkBasic),
+    '能力卡·信仰上限与恢复': mkFaithPct,
+    '能力卡·夜雀食堂 CP': mkCookPct,
+    '能力卡·炖煮速度': pct(mkCookSpeed),
+    '能力卡·四季魔尘': pct(mkDust),
+    '能力卡·邪恶微调速度': pct(mkEvilHack),
+    '能力卡·黑市 MC 产速': pct(mkMc),
+    '能力卡·泰坦冷却': (1 - mkTitanCd) * 100,
+    '能力卡·灵石强化效率': mkStonePct
+  };
+  for (var li5 = 0; li5 < LIST.length; li5++){
+    var mkv = mkByLabel[LIST[li5].label];
+    LIST[li5].parts[18] = (typeof mkv === 'number' && isFinite(mkv)) ? mkv : 0;
   }
   return LIST;
 }

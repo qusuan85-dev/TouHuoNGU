@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#121114" />
 <title>幻想乡 NGU · 灵力修行</title>
 <!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
-  <link rel="stylesheet" href="css/base.css?v=0.25.0">
-  <link rel="stylesheet" href="css/panels.css?v=0.25.0">
-  <link rel="stylesheet" href="css/mobile.css?v=0.25.0">
+  <link rel="stylesheet" href="css/base.css?v=0.26.0">
+  <link rel="stylesheet" href="css/panels.css?v=0.26.0">
+  <link rel="stylesheet" href="css/mobile.css?v=0.26.0">
 </head>
 <body>
 <div class="app">
@@ -124,7 +124,7 @@
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
       <span class="evil-badge" id="evil-badge" hidden>【邪恶难度】</span>
-      <div class="ver">v0.25.0 · 幻想乡 NGU</div>
+      <div class="ver">v0.26.0 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -1014,7 +1014,36 @@
       </section>
 
 
-      <!-- ---------------- 幻想乡成就奖杯墙（v0.25.0） ---------------- -->
+        <!-- ---------------- 能力卡黑市（v0.26.0） ---------------- -->
+        <section class="view" id="view-market" hidden>
+          <div class="panel">
+            <div class="block-title">
+              <span class="bt-main">能力卡黑市</span>
+              <span class="block-sum" id="market-sum">虹龙币 0 MC</span>
+            </div>
+            <div class="market-lock" id="market-lock" hidden></div>
+            <div class="market-main" id="market-main">
+              <div class="market-hero">
+                <div class="market-stat"><span>虹龙币（MC）</span><b id="market-mc">0</b></div>
+                <div class="market-stat"><span>摊位分红</span><b id="market-rate">0 MC / 分钟</b></div>
+                <div class="market-stat"><span>图鉴收藏被动</span><b id="market-collect">0 / 10 · 全攻防 ×1.00</b></div>
+                <div class="market-stat"><span>卡槽</span><b id="market-slots">0 / 3</b></div>
+              </div>
+              <div class="market-bar">
+                <div class="market-active" id="market-active"></div>
+                <div class="market-acts">
+                  <button class="btn btn-mini" id="btn-market-slot4">扩第 4 槽 · 800 MC</button>
+                  <button class="btn btn-mini" id="btn-market-slot5">扩第 5 槽 · 3,500 MC</button>
+                  <button class="btn btn-mini" id="btn-market-unequip">全部卸下</button>
+                </div>
+              </div>
+              <div class="market-hint" id="market-hint"></div>
+              <div class="market-cards" id="market-cards"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ---------------- 幻想乡成就奖杯墙（v0.25.0） ---------------- -->
       <section class="view" id="view-trophies" hidden>
         <div class="block-title">
           <span>幻想乡成就奖杯墙</span>
@@ -1126,7 +1155,7 @@
 
                 <div class="card">
                   <h2 class="card-title">游戏信息</h2>
-                  <div class="kv"><span>版本</span><b>v0.25.0 信仰邪恶扩容与幻想乡成就奖杯墙</b></div>
+                  <div class="kv"><span>版本</span><b>v0.26.0 虹龙洞篇与能力卡黑市</b></div>
                   <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
                   <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
                   <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
@@ -1472,18 +1501,18 @@
 </div>
 
 <!-- 静态配置数据（挂载到 window.GAME_DATA） -->
-  <script src="data/core.js?v=0.25.0"></script>
-  <script src="data/stages.js?v=0.25.0"></script>
-  <script src="data/adventure.js?v=0.25.0"></script>
-  <script src="data/systems.js?v=0.25.0"></script>
+  <script src="data/core.js?v=0.26.0"></script>
+  <script src="data/stages.js?v=0.26.0"></script>
+  <script src="data/adventure.js?v=0.26.0"></script>
+  <script src="data/systems.js?v=0.26.0"></script>
 
   <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
-  <script src="js/state.js?v=0.25.0"></script>
-  <script src="js/formulas.js?v=0.25.0"></script>
-  <script src="js/training.js?v=0.25.0"></script>
-  <script src="js/adventure.js?v=0.25.0"></script>
-  <script src="js/systems.js?v=0.25.0"></script>
-  <script src="js/info_shop.js?v=0.25.0"></script>
-  <script src="js/main.js?v=0.25.0"></script>
+  <script src="js/state.js?v=0.26.0"></script>
+  <script src="js/formulas.js?v=0.26.0"></script>
+  <script src="js/training.js?v=0.26.0"></script>
+  <script src="js/adventure.js?v=0.26.0"></script>
+  <script src="js/systems.js?v=0.26.0"></script>
+  <script src="js/info_shop.js?v=0.26.0"></script>
+  <script src="js/main.js?v=0.26.0"></script>
 </body>
 </html>

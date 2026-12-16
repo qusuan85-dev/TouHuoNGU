@@ -24,7 +24,9 @@
     { tier:11, base:100000, name:'Ⅺ级灵石', desc:'赫卡提亚把地球、月球与异界三颗星球摆成三角时压出来的界外灵石，握在手里能听见三种地狱同时回声。她说这是“欢迎光临”的伴手礼，你决定不追问价格。' },
     { tier:12, base:300000, name:'Ⅻ级灵石', desc:'摩多罗隐岐奈打开后户之门时从四季夹缝里掉出来的秘神结晶，四种季节在石头里同时流转。她说这是通关普通难度的终极伴手礼——至于邪恶难度能拍出什么颜色，得你自己去问。' },
     { tier:13, base:1000000, name:'ⅩⅢ级灵石', desc:'灵长园地底压了几百年的万灵结晶，埴轮、偶像和野猪的执念在里面排队打转。造形神袿姬说这是“畜生界土特产”，你掂了掂，发现它比整座灵长园的陶土还沉。' },
-    { tier:14, base:3000000, name:'ⅩⅣ级灵石', desc:'劲牙组演武场的地脉被骊驹早鬼的无双脚力踩了千百遍，终于凝成这颗马鬃色的极灵石。握紧它，你能听见整座畜生界在蹄声里发抖——拍上去会怎样？早鬼说：试试就知道了。' }
+    { tier:14, base:3000000, name:'ⅩⅣ级灵石', desc:'劲牙组演武场的地脉被骊驹早鬼的无双脚力踩了千百遍，终于凝成这颗马鬃色的极灵石。握紧它，你能听见整座畜生界在蹄声里发抖——拍上去会怎样？早鬼说：试试就知道了。' },
+    { tier:15, base:10000000, name:'ⅩⅤ级灵石', desc:'天狗财团虹龙矿道深处挖出的虹色原矿，每一颗都像把一小段霓虹灯管封进了石头里。饭纲丸龙说这是“上市公司级别的固定资产”，菅牧典说这是“姐姐大人赏你的零花钱”——反正拍进装备里，攻防数字会替她们把话说完。' },
+    { tier:16, base:30000000, name:'ⅩⅥ级灵石', desc:'虹龙洞最底层、食龙大蜈蚣啃剩下的龙珠矿脉结晶。整块石头里流转着七色虹光，握久了甚至能听见百百世在耳边喊“这矿是老娘的”。把它拍进装备，你就是虹龙洞矿权的另一位联合持有人。' }
   ];
 
 /* v0.20.14：所有定时泰坦的「自动退治」前置手动击杀次数统一为 2 杀（攻防门槛不变）
@@ -170,8 +172,22 @@ var TITANS = [
       skillLog:'「蹴弹·无双脚力！」早鬼的马靴破空而来，整座演武场都跟着震了三震。',
       autoKills:TITAN_AUTO_KILLS, autoPower:1.17e46, autoTough:9.36e45,
       expBase:1200, expStep:60, expCap:1200,
-      dropRate:0.12, setKey:'saki', ap:55, unlockEvilStage:25,
+      dropRate:0.12, setKey:'saki', ap:55, unlockEvilStage:25, mcReward:40,
       awayText:'骊驹早鬼收起套索，回劲牙组演武场调教烈马去了'
+    },
+    {
+      /* v0.26.0：12 号泰坦（虹龙洞篇 · 第 36 号泰坦图「虹龙洞最深矿坑」）
+         设计稿只给了 HP 2.0e53 / 攻 5.50e52 / 韧 4.40e52 / CD 110 分钟 / 自动门槛 9.90e52 & 7.92e52 / 2 杀 / 掉率 12% / +100 MC；
+         经验与 AP 沿用 11 号泰坦同阶梯自定（expBase 1500 / expStep 80 / expCap 1500 / ap 65），见实装记录。 */
+      id:'momoyo', zone:36, name:'姬虫百百世', title:'食龙大蜈蚣 · 虹龙洞最深矿坑霸主',
+      hp:2.0e53, power:5.50e52, toughness:4.40e52,
+      cooldown:110 * 60,
+      skillEvery:4, skillMult:2.4, skillHeal:0.04,
+      skillLog:'「大蜈蚣的贪婪吞噬！」漆黑蜈蚣虚影张开巨颚，碎石与紫红毒雾一起压了下来。',
+      autoKills:TITAN_AUTO_KILLS, autoPower:9.90e52, autoTough:7.92e52,
+      expBase:1500, expStep:80, expCap:1500,
+      dropRate:0.12, setKey:'momoyo', ap:65, unlockEvilStage:50, mcReward:100,
+      awayText:'姬虫百百世扛着矿镐回最深矿坑继续啃龙珠去了'
     }
   ];
 
@@ -590,6 +606,41 @@ var TITANS = [
         { id:'keiki_apron', name:'造形神的工作围裙', short:'工作围裙', slot:'body', zone:32, base:{ power: 4.2e42, toughness: 5.8e42 }, gb:{ mainDefPct:58.0, hpMaxPct:46.0, advToughPct:40.0, allCapPct:38.0 }, desc:'袿姬做偶像时系的那条工作围裙，口袋里塞满半成品埴轮和吃剩的午饭。系上它你就成了造形神的下手，挨打时围裙会先替你挡一下，顺便把血线和资源上限都撑得鼓鼓的。' },
         { id:'idol_crown', name:'灵长园守护冠', short:'守护冠', slot:'head', zone:32, base:{ power: 4.8e42, toughness: 4.6e42 }, gb:{ cardSpeedPct:48.0, cardDustPct:48.0, expPct:44.0, wishPct:38.0 }, desc:'灵长园里供着的守护冠，冠沿一圈全是小动物形状的埴轮。戴上它就像被整座园子罩着：卡牌凝聚得飞快，四季魔尘自己往兜里掉，连守矢的奇迹都来凑热闹。' }
       ]
+    },
+    /* ---- v0.26.0：虹龙洞篇（Zone 34~36）· 市场套 / 天狗财团套 / 百百世矿工套 / evil_misc2 收集套 ----
+       不改动 misc ~ misc9 与 evil_misc1；evil_misc2 是独立收集套装（四件靠 zone 34 / 35 混入掉落池）。
+       新词条：mcPct（黑市 MC 产速 +%）、allAtkPct（全攻防 +%，主攻/主防/冒险力量/韧性同吃）、cookCpPct（夜雀食堂 CP +%）。 */
+    market: {
+      name:'暗黑自由市场套', zone:34,
+      items:[
+        { id:'mike_koban', name:'三花的开运大判', short:'开运大判', slot:'trinket', base:{ power: 2.8e47, toughness: 4.6e47 }, gb:{ dropPct:60.0, mcPct:45.0, capPct:40.0 }, desc:'豪德寺三花挂在摊位最显眼处的那枚巨大金色小判，边缘被摸得发亮。据说只要带着它，连毛玉都会忍不住多掉两件装备，黑市摊位上的虹龙币也会自己往你兜里滚。' },
+        { id:'takane_backpack', name:'山童的迷彩工具包', short:'迷彩工具包', slot:'body', base:{ power: 2.6e47, toughness: 5.0e47 }, gb:{ mainDefPct:70.0, hpMaxPct:55.0, hackPct:50.0 }, desc:'山城高岭跑业务时背的迷彩工具包，里面塞满了算盘、收款码和备用迷彩服。背在背上像多了一层山童工事，防御与血线一起厚实起来，连隙间微调都像拨算盘一样噼啪加速。' }
+      ]
+    },
+    tengu: {
+      name:'天狗财团套', zone:35,
+      items:[
+        { id:'tsukasa_tube', name:'菅牧典的挑拨竹筒', short:'挑拨竹筒', slot:'trinket', base:{ power: 2.2e49, toughness: 3.8e49 }, gb:{ evilNguPct:60.0, cardDustPct:55.0, magicCapPct:50.0 }, desc:'菅牧典凑在饭纲丸龙耳边吹风时攥着的那根竹筒。筒口还残留着挑拨离间的妖气——戴上它，邪恶 NGU 转得飞快，四季魔尘像被吹了耳边风一样往兜里落，连魔力上限都跟着胀了一圈。' },
+        { id:'megumu_wings', name:'大天狗的垄断羽翼', short:'垄断羽翼', slot:'body', base:{ power: 2.1e49, toughness: 4.0e49 }, gb:{ mainDefPct:85.0, faithCapPct:65.0, wishPct:60.0 }, desc:'饭纲丸龙披在肩上的那对华贵天狗羽翼，每一根羽毛都写着“虹龙矿道独家开采权”。披上它，防御高得像上市公司资产负债表，信仰上限与守矢奇迹研究速度也一起被资本推高。' }
+      ]
+    },
+    momoyo: {
+      name:'百百世矿工套', zone:36,
+      items:[
+        { id:'momoyo_helmet', name:'虹龙矿工安全帽', short:'矿工安全帽', slot:'head', base:{ power: 2.9e52, toughness: 5.4e52 }, gb:{ allCapPct:70.0, hackPct:65.0, expPct:65.0 }, desc:'姬虫百百世下矿时扣在头上的安全帽，帽檐上还卡着半截没啃完的龙珠。戴上它，灵力 / 魔力 / 信仰上限一起被矿灯照亮，邪恶微调与 EXP 加成也像矿车一样沿着铁轨狂飙。' },
+        { id:'momoyo_shell', name:'食龙蜈蚣漆黑甲壳', short:'漆黑甲壳', slot:'body', base:{ power: 2.8e52, toughness: 5.6e52 }, gb:{ mainDefPct:100.0, advToughPct:80.0, hpMaxPct:75.0 }, desc:'百百世蜕下来的漆黑甲壳，硬到连龙牙都咬不出印子。披在身上就像把虹龙洞最深矿坑搬来当护甲，防御、冒险韧性与血量上限全都厚得离谱。' },
+        { id:'momoyo_pickaxe', name:'百百世的碎龙神镐', short:'碎龙神镐', slot:'weapon', base:{ power: 5.6e52, toughness: 3.2e52 }, gb:{ mainAtkPct:110.0, advPowerPct:85.0, evilNguPct:80.0 }, desc:'百百世用来挖龙珠、顺便砸龙的那把巨型矿镐，镐尖永远带着新鲜龙鳞。挥起来连市场之神的彩虹弹幕都能凿穿，主线攻击、冒险力量与邪恶 NGU 速度一起暴涨。' },
+        { id:'momoyo_gem', name:'七彩虹龙珠原石', short:'虹龙珠原石', slot:'trinket', base:{ power: 3.2e52, toughness: 5.0e52 }, gb:{ allAtkPct:70.0, mcPct:70.0, cardDustPct:65.0, qpPct:65.0 }, desc:'虹龙洞最底层矿脉里凝结出的七色龙珠原石，百百世本来打算拿它当饭后甜点。握在手里，全攻防、黑市虹龙币、四季魔尘与委托 QP 会同时泛起虹光。' }
+      ]
+    },
+    evil_misc2: {
+      name:'虹龙洞收集套装', zone:0,
+      items:[
+        { id:'sannyo_pipe', name:'山如的紫烟长烟斗', short:'紫烟长烟斗', slot:'weapon', zone:34, base:{ power: 5.0e47, toughness: 3.0e47 }, gb:{ mainAtkPct:65.0, qpPct:55.0, cookCpPct:50.0 }, desc:'驹草山如坐镇高山地下赌场时从不离手的长烟斗，烟锅里还残留着能把人熏进赌局的紫烟。挥舞它既能砸人，也能让委托板多吐 QP、让夜雀食堂的锅气更旺。' },
+        { id:'misumaru_magatama', name:'魅须丸的原厂勾玉冠', short:'原厂勾玉冠', slot:'head', zone:34, base:{ power: 2.7e47, toughness: 4.8e47 }, gb:{ mainDefPct:55.0, advPowerPct:50.0, evilNguPct:50.0 }, desc:'玉造魅须丸亲手打磨的原厂正品勾玉冠，六颗勾玉呈环形缓缓转动，还附赠一万年终身质保。戴上它，防御与冒险力量获得原厂质检认证，邪恶 NGU 也像上了润滑油。' },
+        { id:'chimata_cloak', name:'千亦的彩虹斗篷', short:'彩虹斗篷', slot:'head', zone:35, base:{ power: 2.2e49, toughness: 3.9e49 }, gb:{ allAtkPct:55.0, mcPct:55.0, expPct:55.0 }, desc:'天弓千亦披在肩上的七彩虹光斗篷，每一道褶子都代表一条市场法则。披上它，全攻防与 EXP 一起被市场繁荣抬升，黑市摊位上的虹龙币也会像流水一样涌来。' },
+        { id:'chimata_ring', name:'市场之神的虹光权杖', short:'虹光权杖', slot:'weapon', zone:35, base:{ power: 4.0e49, toughness: 2.4e49 }, gb:{ mainAtkPct:100.0, advPowerPct:65.0, dropPct:65.0 }, desc:'千亦用来标定万物所有权的虹光权杖，杖头嵌着一枚不断旋转的七色光环。它既是海量攻击的源头，也能替你把敌人掉落的战利品“合法征收”回来。' }
+      ]
     }
   });
 
@@ -758,6 +809,23 @@ var TITANS = [
       hp:[2.5e46, 2.5e46], power:[6.5e45, 6.5e45], tough:[5.2e45, 5.2e45],
       monsters:['骊驹早鬼'],
       setKey:'saki', dropRate:0.12, unlockStage:250, unlockEvilStage:25, stoneTier:14 }
+  ]);
+
+  /* v0.26.0：第 34~36 号冒险图（虹龙洞篇：暗黑自由市场 / 虹龙矿道 / 虹龙洞最深矿坑），接在 33 号泰坦图之后
+     解锁按邪恶关卡：unlockEvilStage = 32 / 40 / 50；普通难度一律不可进入；unlockStage:250 仅作旧代码兜底。 */
+  ZONES.push.apply(ZONES, [
+    { id:34, name:'妖怪之山·暗黑自由市场', sub:'山腰洞窟里灯火通明的黑市，能力卡与假货齐飞', safe:false,
+      hp:[1.2e48, 2.4e49], power:[4.0e47, 8.0e48], tough:[4.0e47, 8.0e48],
+      monsters:['地推广告毛玉', '招财猫推销员', '黑市山童', '紫烟赌徒'],
+      setKey:'market', dropRate:0.0009, unlockStage:250, unlockEvilStage:32, stoneTier:14 },
+    { id:35, name:'天狗财团·虹龙矿道', sub:'铺着铁轨、霓虹闪烁的天狗财团核心矿道', safe:false,
+      hp:[1.0e50, 2.0e51], power:[3.5e49, 7.0e50], tough:[3.5e49, 7.0e50],
+      monsters:['武装安保无人机', '天狗矿工', '管狐监工', '虹龙矿车'],
+      setKey:'tengu', dropRate:0.0008, unlockStage:250, unlockEvilStage:40, stoneTier:15 },
+    { id:36, name:'虹龙洞最深矿坑 · 泰坦', sub:'食龙大蜈蚣姬虫百百世的矿坑，每 110 分钟开一场', safe:false, titan:true,
+      hp:[2.0e53, 2.0e53], power:[5.50e52, 5.50e52], tough:[4.40e52, 4.40e52],
+      monsters:['姬虫百百世'],
+      setKey:'momoyo', dropRate:0.12, unlockStage:250, unlockEvilStage:50, stoneTier:16 }
   ]);
 
   /* ---- ADV_SKILLS ---- */

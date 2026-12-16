@@ -1244,7 +1244,12 @@ var TIP_SET_BONUS = {
   sanzu:  '全满奖励：一次性 6,500 EXP',
   primate:'全满奖励：一次性 7,500 EXP',
   saki:   '全满奖励：一次性 9,000 EXP',
-  evil_misc1:'全满激活「畜生界强权法则」：全攻防 ×6.0 · 邪恶 NGU 速度 ×2.0 · 四季魔尘与 QP +50% · 一次性 10,000 EXP'
+  evil_misc1:'全满激活「畜生界强权法则」：全攻防 ×6.0 · 邪恶 NGU 速度 ×2.0 · 四季魔尘与 QP +50% · 一次性 10,000 EXP',
+  /* v0.26.0：虹龙洞篇 */
+  market: '全满奖励：一次性 10,500 EXP',
+  tengu:  '全满奖励：一次性 12,000 EXP',
+  momoyo: '全满奖励：一次性 15,000 EXP',
+  evil_misc2:'全满激活「彩虹市场永久股东」：全攻防 ×8.0 · 黑市 MC 产速 ×2.0 · 信仰上限与邪恶微调速度 +60% · 一次性 25,000 EXP'
 };
 
 function tipLine(label, value){
@@ -2248,6 +2253,7 @@ function statsRowDefs(){
     { k:'wish',    label:'守矢奇迹总等级',     val:function(){ return String(wishLevelSum()) + '（普通）+ ' + String(evilWishLevelSum()) + '（邪恶）'; } },
     { k:'hack',    label:'隙间微调总等级',     val:function(){ return String(hackLevelSum()) + '（普通）+ ' + String(evilHackLevelSum()) + '（邪恶）'; } },
     { k:'tro',     label:'成就奖杯墙',         val:function(){ var t = trophyStats(); return t.count + ' / ' + t.total + ' 项 · ' + t.points + ' / ' + t.maxPoints + ' 点 · ' + t.ap + ' AP'; } },
+    { k:'market',  label:'能力卡黑市',         val:function(){ var m = marketEnsure(); return fmt(marketMcFloor()) + ' MC · 买断 ' + marketBoughtCount() + ' / ' + MARKET_CARDS.length + ' · 卡槽 ' + m.slots; } },
     { k:'seeds',   label:'樱之种子存量',       val:function(){ return fmt(gameState.sakura.seeds); } },
     { k:'macCur',  label:'小神灵本轮总等级',   val:function(){ var n = 0; for (var i = 0; i < MACGUFFIN_DEFS.length; i++) n += intOf(macState(MACGUFFIN_DEFS[i].id).cur); return String(n); } },
     { k:'macPerm', label:'小神灵永久总等级',   val:function(){ var n = 0; for (var i = 0; i < MACGUFFIN_DEFS.length; i++) n += intOf(macState(MACGUFFIN_DEFS[i].id).perm); return String(n); } },
@@ -2839,7 +2845,7 @@ var INFO_PAGES = ['author', 'ach', 'stats', 'settings', 'guide', 'log', 'detail'
 
 var infoPage = 'author';
 
-var INFO_DETAIL_SRC = ['装备', '套装', 'NGU', '成就', '西行妖', '红雾', '挑战', '奇迹', '微调', '特殊', '寻宝队', '小神灵', '付丧灵气', '四季卡牌', '夜雀食堂', '邪恶微调', '邪恶奇迹', '成就奖杯'];
+var INFO_DETAIL_SRC = ['装备', '套装', 'NGU', '成就', '西行妖', '红雾', '挑战', '奇迹', '微调', '特殊', '寻宝队', '小神灵', '付丧灵气', '四季卡牌', '夜雀食堂', '邪恶微调', '邪恶奇迹', '成就奖杯', '能力卡黑市'];
 
 var infoRefs = { detailRefs:[], quip:'' };
 
