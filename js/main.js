@@ -49,6 +49,11 @@ function reconcileAway(seconds){
         appliedSplit += runStepCatchUp(rest);
       }
     }
+    /* v0.25.0：整段后台离开 >1 小时并成功结算 → 成就奖杯「摸鱼也能变强」计数（挑战段 + 离线余段合计） */
+    if (sec >= 3600 && gameState.stats){
+      gameState.stats.maxOfflineSec = Math.max(numOr(gameState.stats.maxOfflineSec, 0), sec);
+      if (typeof markAchFlag === 'function') markAchFlag('offlineHour');
+    }
     gameState.meta.playTime += appliedSplit;
     return appliedSplit;
   }
@@ -365,6 +370,15 @@ function buildNav(){
     label.textContent = item.label;
     node.appendChild(label);
 
+    /* v0.25.0：成就奖杯页签的完成度角标（如 12/36） */
+    if (item.id === 'trophies'){
+      var badge = document.createElement('i');
+      badge.className = 'nav-badge';
+      badge.id = 'nav-trophy-badge';
+      badge.textContent = '0/36';
+      node.appendChild(badge);
+    }
+
     /* 右上角动态提醒点（红=泰坦苏醒 / 绿=果实成熟 / 黄=新掉落） */
     var dot = document.createElement('i');
     dot.className = 'nav-dot';
@@ -431,6 +445,11 @@ var navDotRefs = [];   // buildNav 时缓存，避免每 tick 重新 querySelect
 
 function updateNavDots(){
   if (!navDotRefs.length) return;
+  var ntb = E('nav-trophy-badge');
+  if (ntb && typeof trophyStats === 'function'){
+    var tst = trophyStats();
+    setText(ntb, tst.count + '/' + tst.total);
+  }
 
   var state = {
     adventure: titanDotOn() ? 'green' : '',
@@ -651,6 +670,7 @@ function updateUI(){
   else if (view === 'cards') updateCardsView();
   else if (view === 'wish') updateWishView();
   else if (view === 'cooking'){ if (typeof updateCookingView === 'function') updateCookingView(); }
+  else if (view === 'trophies'){ if (typeof updateTrophyView === 'function') updateTrophyView(); }
   else if (view === 'info') updateInfoView();
 
   /* 左栏推图信息块 + 泰坦状态 */
@@ -664,7 +684,8 @@ function updateUI(){
   /* 成就检测：每秒最多一次 */
   if (Date.now() - achCheckAt > 1000){
     achCheckAt = Date.now();
-    checkAchievements(false);
+    if (typeof checkLegacyAchievements === 'function') checkLegacyAchievements(false);
+    if (typeof checkAchievements === 'function') checkAchievements(false);
   }
 
   /* 移动端 HUD 复用本帧已算好的派生值（桌面端 updateMobileUI 会直接返回） */
@@ -974,6 +995,7 @@ function showView(name){
   if (VIEW_IDS.indexOf(name) < 0 || isNavLocked(name)) name = 'training';
   /* v0.24.0：夜雀食堂面板首次进入时动态创建（避免把大段 HTML 写死进 index.html） */
   if (name === 'cooking' && typeof buildCookingUI === 'function') buildCookingUI();
+  if (name === 'trophies' && typeof buildTrophyUI === 'function') buildTrophyUI();
   closeMobileOverlays();       // 切页时收起抽屉 / 遮罩 / 气泡 / 浮窗
   gameState.ui.view = name;
 
@@ -1005,6 +1027,7 @@ if (name === 'tsuku') updateTsukuView();
   if (name === 'cards') updateCardsView();
   if (name === 'wish') updateWishView();
   if (name === 'cooking' && typeof updateCookingView === 'function') updateCookingView();
+  if (name === 'trophies' && typeof updateTrophyView === 'function') updateTrophyView();
   if (name === 'rebirth'){ buildChallengeUI(); updateRebirthView(); updateChallengeUI(); }
   updateNavDots();
   tutMarkSeenForView(name);
@@ -1245,6 +1268,7 @@ function allocRowOf(btn){
 
   var hackRow = btn.closest('.wish-row');
   if (hackRow && hackRow.dataset.hack && btn.dataset.hackAct) return { kind:'hack', key: hackRow.dataset.hack };
+  if (hackRow && hackRow.dataset.evilhack && btn.dataset.evilhackAct) return { kind:'evilhack', key: hackRow.dataset.evilhack };
 
   return null;
 }
@@ -1259,6 +1283,7 @@ function allocFillMax(row){
     case 'money':    moneyCap(row.key); break;
     case 'wishpool': wishPoolAct(row.key, 'cap'); break;
     case 'hack':     hackCap(row.key); break;
+    case 'evilhack': evilHackCap(row.key); break;
   }
   updateUI();
 }
@@ -1311,6 +1336,12 @@ function allocClearAll(row){
       refreshFaithIdle();
       break;
     }
+    case 'evilhack': {
+      cleared = evilHackAllocLv(row.key);
+      if (gameState.evilHacks && gameState.evilHacks.allocated) gameState.evilHacks.allocated[row.key] = 0;
+      refreshFaithIdle();
+      break;
+    }
   }
   if (cleared > 0) toast('已清空 ' + fmt(cleared) + ' 点分配');
   else toast('这一项本来就没有分配');
@@ -1319,7 +1350,7 @@ function allocClearAll(row){
 
 function bindAllocRightClick(){
   document.addEventListener('contextmenu', function(ev){
-    var btn = ev.target.closest('button[data-act="add"], button[data-act="sub"], button[data-money-act], button[data-pool-act], button[data-hack-act]');
+    var btn = ev.target.closest('button[data-act="add"], button[data-act="sub"], button[data-money-act], button[data-pool-act], button[data-hack-act], button[data-evilhack-act]');
     if (!btn) return;
     if (isTypingTarget(ev.target)) return;
 
@@ -1328,7 +1359,7 @@ function bindAllocRightClick(){
     ev.preventDefault();
 
     var isAdd = (btn.dataset.act === 'add' || btn.dataset.moneyAct === 'add' ||
-                 btn.dataset.poolAct === 'add' || btn.dataset.hackAct === 'add');
+                 btn.dataset.poolAct === 'add' || btn.dataset.hackAct === 'add' || btn.dataset.evilhackAct === 'add');
     if (isAdd) allocFillMax(row);
     else allocClearAll(row);
   });
@@ -1735,6 +1766,13 @@ function bindEvents(){
     if (!btn) return;
     wishToggle(btn.dataset.wishToggle);
   });
+  /* v0.25.0：邪恶守矢奇迹列表的激活 / 停研 */
+  var evilWishListEl = E('evil-wish-list');
+  if (evilWishListEl) evilWishListEl.addEventListener('click', function(ev){
+    var btn = ev.target.closest('button[data-wish-toggle]');
+    if (!btn) return;
+    wishToggle(btn.dataset.wishToggle);
+  });
 
   var hackListEl = E('hack-list');
   if (hackListEl) hackListEl.addEventListener('click', function(ev){
@@ -1748,9 +1786,32 @@ function bindEvents(){
     updateUI();
   });
 
+  /* v0.25.0：邪恶微调列表（- / + / 上限） */
+  var evilHackListEl = E('evil-hack-list');
+  if (evilHackListEl) evilHackListEl.addEventListener('click', function(ev){
+    var btn = ev.target.closest('button[data-evilhack-act]');
+    if (!btn) return;
+    var row = btn.closest('[data-evilhack]');
+    if (!row) return;
+    var act = btn.dataset.evilhackAct;
+    if (act === 'reclaim') evilHackReclaim(row.dataset.evilhack);
+    else if (act === 'cap') evilHackCap(row.dataset.evilhack);
+    else evilHackAllocAdd(row.dataset.evilhack, act === 'add' ? 1 : -1);
+    updateUI();
+  });
+
   var wishTabs = document.querySelectorAll('[data-wish-tab]');
   for (var wt = 0; wt < wishTabs.length; wt++){
     wishTabs[wt].addEventListener('click', function(){ wishTabSwitch(this.dataset.wishTab); });
+  }
+  /* v0.25.0：守矢奇迹 / 隙间微调面板内的子树切页 */
+  var wishTreeTabs = document.querySelectorAll('[data-wish-tree]');
+  for (var wtt = 0; wtt < wishTreeTabs.length; wtt++){
+    wishTreeTabs[wtt].addEventListener('click', function(){ wishTreeSwitch(this.dataset.wishTree); });
+  }
+  var hackTabs = document.querySelectorAll('[data-hack-tab]');
+  for (var htt = 0; htt < hackTabs.length; htt++){
+    hackTabs[htt].addEventListener('click', function(){ hackTabSwitch(this.dataset.hackTab); });
   }
 
   var autoKillBox4 = E('adv-autokill4');
@@ -2077,6 +2138,15 @@ function bindEvents(){
     if (tutBannerCur) markTutSeen(tutBannerCur.key);
   });
 
+  /* v0.25.0：点击任意绿色 [该怎么做?] / 帮助按钮 → 成就奖杯彩蛋「认真看说明书的好孩子」 */
+  document.addEventListener('click', function(ev){
+    var anyHelp = ev.target.closest('.tk-help-btn, .cook-help-btn, #evil-ngu-help-btn, [data-cook-help-btn], .btn-help');
+    if (anyHelp && gameState.stats){
+      gameState.stats.helpClicks = Math.min(9007199254740991, Math.max(0, intOf(gameState.stats.helpClicks)) + 1);
+      if (typeof markAchFlag === 'function') markAchFlag('openedHelp');
+    }
+  }, true);
+
   /* [?] 浮窗 */
   document.addEventListener('click', function(ev){
     var hb = ev.target.closest('.btn-help');
@@ -2221,7 +2291,11 @@ function bindEvents(){
   });
 
   var saveBtn = E('btn-save-quick');
-  if (saveBtn) saveBtn.addEventListener('click', function(){ saveGame(false); });
+  if (saveBtn) saveBtn.addEventListener('click', function(){
+    if (gameState.stats) gameState.stats.manualSaves = Math.min(9007199254740991, Math.max(0, intOf(gameState.stats.manualSaves)) + 1);
+    if (typeof markAchFlag === 'function') markAchFlag('savedOnce');
+    saveGame(false);
+  });
 
   var loadBtn = E('btn-load-export');
   if (loadBtn) loadBtn.addEventListener('click', function(){
@@ -2230,6 +2304,8 @@ function bindEvents(){
   });
 
   E('btn-save').addEventListener('click', function(){
+    if (gameState.stats) gameState.stats.manualSaves = Math.min(9007199254740991, Math.max(0, intOf(gameState.stats.manualSaves)) + 1);
+    if (typeof markAchFlag === 'function') markAchFlag('savedOnce');
     saveGame(false);
   });
 
@@ -2401,6 +2477,7 @@ var M_MORE_ITEMS = [
   { id:'wish',      label:'信仰与奇迹' },
   { id:'expShop',   label:'经验商店' },
   { id:'sellout',   label:'AP 商店' },
+  { id:'trophies',  label:'成就奖杯' },
   { id:'rebirth',   label:'异变轮回' },
   { id:'challenge', label:'挑战模式', view:'rebirth', scroll:'challenge-card' },
   { id:'info',      label:'游戏信息' }
@@ -2740,7 +2817,8 @@ function init(){
   try {
   loadGame();
   enforceAllocCaps();   // v0.20.10：旧档超出硬上限的分配与积压进度先收回来
-  checkAchievements(true);   // 旧档补发成就（静默，不刷屏）
+  if (typeof checkLegacyAchievements === 'function') checkLegacyAchievements(true);   // 旧 31 项成就：旧档补发（静默，不刷屏）
+  if (typeof checkAchievements === 'function') checkAchievements(true);   // v0.25.0：36 项奖杯墙：旧档追溯点亮并补发 AP
   assertDataTables();        // 成就/判定表对齐检查（开发期发现问题，正式运行只打日志）
 
   buildNav();
@@ -2757,6 +2835,7 @@ function init(){
   buildPerkUI();
   buildSakuraUI();
   buildAchievementsUI();
+  if (typeof buildTrophyUI === 'function') buildTrophyUI();
   buildChallengeUI();
   bindEvents();
   bindGlobalHotkeys();
@@ -2807,6 +2886,16 @@ function assertDataTables(){
     }
     if (missing.length && window.console && console.warn){
       console.warn('[achievements] 缺少判定函数：' + missing.join(', '));
+    }
+    /* v0.25.0：奖杯墙 36 项必须逐项有判定函数，否则永远点不亮 */
+    if (typeof TROPHIES !== 'undefined' && typeof TROPHY_CHECKS !== 'undefined'){
+      var troMissing = [];
+      for (var j = 0; j < TROPHIES.length; j++){
+        if (!TROPHY_CHECKS[TROPHIES[j].id]) troMissing.push(TROPHIES[j].id);
+      }
+      if (troMissing.length && window.console && console.warn){
+        console.warn('[trophies] 缺少判定函数：' + troMissing.join(', '));
+      }
     }
   } catch (e){ /* 检查本身不该影响启动 */ }
 }

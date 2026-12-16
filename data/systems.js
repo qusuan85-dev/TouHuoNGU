@@ -610,6 +610,210 @@
       effect:'每级四季魔尘产速与 QP 获取 +10%（加算：1 + 0.1 × 等级）' }
   ];
 
+  /* =========================================================
+     v0.25.0：信仰（R3）邪恶扩容 · 邪恶隙间微调（Evil Hacks）
+     解锁：邪恶难度历史最高击败第 15 关；仅在邪恶难度下可投入信仰；
+     等级 / 进度 / 倍率跨重生、挑战重置、难度切换 100% 永久保留，全难度双向生效。
+     单级进度成本：baseCost × 1.012^lv；baseCost = 普通隙间微调初始成本 40,000 × 500。
+     倍率：linear = 1 + rate × lv；milestones = floor(lv / milestoneStep)；
+           totalMul = linear × 1.25^milestones（每档 100 级；紫妈的隙间批处理满级缩到 75 级）。
+     ========================================================= */
+  var EVIL_HACK_CONFIG = {
+    unlockEvilStage: 15,
+    maxLevel: 2000,
+    costBase: 40000 * 500,       // 20,000,000：普通隙间微调初始成本 40,000 × 500
+    costGrowth: 1.012,
+    milestoneStep: 100,
+    milestoneMinStep: 75,        // ew_hack_milestone 每级 -5（满级 5 → 75）
+    milestoneMul: 1.25
+  };
+  var EVIL_HACKS = [
+    { id:'eh_adv',   name:'邪恶冒险潜能微调', rate:0.025, maxLv:2000, tag:'冒险',   desc:'冒险全攻防与血量线性 +2.5% / 级，每档里程碑 ×1.25' },
+    { id:'eh_engu',  name:'邪恶 NGU 回路超频', rate:0.030, maxLv:2000, tag:'邪恶 NGU', desc:'邪恶 NGU 速度线性 +3.0% / 级，每档里程碑 ×1.25' },
+    { id:'eh_cook',  name:'夜雀火候微调',     rate:0.025, maxLv:2000, tag:'夜雀食堂', desc:'夜雀食堂 CP 与美味值线性 +2.5% / 级，每档里程碑 ×1.25' },
+    { id:'eh_card',  name:'四季魔尘共振',     rate:0.020, maxLv:2000, tag:'四季卡牌', desc:'四季魔尘与卡牌产速线性 +2.0% / 级，每档里程碑 ×1.25' },
+    { id:'eh_qp',    name:'异变悬赏倍率',     rate:0.020, maxLv:2000, tag:'委托',   desc:'委托 QP 获取线性 +2.0% / 级，每档里程碑 ×1.25' },
+    { id:'eh_faith', name:'信仰裂变循环',     rate:0.030, maxLv:2000, tag:'信仰',   desc:'信仰上限与恢复线性 +3.0% / 级，每档里程碑 ×1.25' }
+  ];
+
+  /* =========================================================
+     v0.25.0：信仰（R3）邪恶扩容 · 邪恶守矢奇迹高阶树（Evil Wishes）
+     解锁：邪恶难度历史最高击败第 18 关；与普通奇迹共享研究池与槽位（第 4 槽由 ew_wish_slot 解锁）；
+     推进指数：Math.pow(E, 0.14) × Math.pow(M, 0.14) × Math.pow(R3, 0.24) × 3（三池齐投再 ×1.5）。
+     设计稿未给邪恶奇迹的成本曲线；本版按普通高阶奇迹同一量级 × 邪恶中后期信仰产出设定，
+     统一为 baseCost × growth^lv（可在 costAt 中单独调整）。
+     ========================================================= */
+  var EVIL_WISH_CONFIG = {
+    unlockEvilStage: 18,
+    expE: 0.14, expM: 0.14, expF: 0.24
+  };
+  var EVIL_WISHES = [
+    { id:'ew_wish_slot',     name:'第四奇迹神龛',       maxLv:1,  baseCost:2.0e8, unlockEvilStage:0,  tag:'容量',
+      desc:'守矢奇迹可同时研究的槽位 +1（3 → 4；与普通奇迹共用槽位）',
+      costAt:function(lv){ return 2.0e8; } },
+    { id:'ew_faith_power',   name:'信仰实体化',         maxLv:10, baseCost:1.2e8, unlockEvilStage:0,  tag:'信仰',
+      desc:'每级信仰（R3）上限与功率 +25%（加算：1 + 0.25 × 等级）',
+      costAt:function(lv){ return 1.2e8 * Math.pow(1.65, lv); } },
+    { id:'ew_evil_ngu_cap',  name:'邪恶 NGU 突破协议',  maxLv:10, baseCost:2.0e8, unlockEvilStage:0,  tag:'邪恶 NGU',
+      desc:'每级邪恶 NGU 速度 +20%（加算：1 + 0.20 × 等级）',
+      costAt:function(lv){ return 2.0e8 * Math.pow(1.7, lv); } },
+    { id:'ew_cooking_auto',  name:'夜雀连锁分店',       maxLv:10, baseCost:1.5e8, unlockEvilStage:0,  tag:'夜雀食堂',
+      desc:'每级夜雀食堂 CP 与美味值获取 +20%（加算：1 + 0.20 × 等级）',
+      costAt:function(lv){ return 1.5e8 * Math.pow(1.65, lv); } },
+    { id:'ew_hack_milestone',name:'紫妈的隙间批处理',   maxLv:5,  baseCost:5.0e8, unlockEvilStage:0,  tag:'邪恶微调',
+      desc:'每级邪恶微调速度 +30%，且里程碑间距 -5 级（满级 5 级时每 75 级触发一次 ×1.25）',
+      costAt:function(lv){ return 5.0e8 * Math.pow(2.0, lv); } },
+    { id:'ew_acc_slot',      name:'邪恶第五饰品槽',     maxLv:1,  baseCost:3.0e9, unlockEvilStage:22, tag:'装备',
+      desc:'装备栏饰品槽再 +1（4 → 5 个饰品槽）',
+      costAt:function(lv){ return 3.0e9; } },
+    { id:'ew_card_tier',     name:'高阶卡池校准',       maxLv:10, baseCost:2.0e8, unlockEvilStage:0,  tag:'四季卡牌',
+      desc:'每级四季魔尘产速 +15%（加算），且抽到高稀有度四季卡牌权重每级 +8%',
+      costAt:function(lv){ return 2.0e8 * Math.pow(1.65, lv); } },
+    { id:'ew_titan_cd',      name:'泰坦闹钟加速器',     maxLv:10, baseCost:1.8e8, unlockEvilStage:0,  tag:'泰坦',
+      desc:'每级全部泰坦刷新冷却 -2%（满级 -20%）',
+      costAt:function(lv){ return 1.8e8 * Math.pow(1.6, lv); } },
+    { id:'ew_adv_power',     name:'畜生界生存法则',     maxLv:15, baseCost:3.0e8, unlockEvilStage:20, tag:'冒险',
+      desc:'每级冒险力量 / 韧性 / 血量 +18%（独立乘区：1.18^等级）',
+      costAt:function(lv){ return 3.0e8 * Math.pow(1.75, lv); } },
+    { id:'ew_exp_ap_qp',     name:'三币大丰收奇迹',     maxLv:10, baseCost:2.5e8, unlockEvilStage:20, tag:'全局',
+      desc:'每级全局 EXP +15%、AP +10%、QP +12%（加算：1 + 0.15/0.10/0.12 × 等级）',
+      costAt:function(lv){ return 2.5e8 * Math.pow(1.7, lv); } }
+  ];
+
+  /* =========================================================
+     v0.25.0：幻想乡成就奖杯墙（36 项 / 6 大类 / 铜银金三档）
+     铜 1 点 +25 AP；银 2 点 +60 AP；金 3 点 +150 AP → 共 60 点、2,070 一次性 AP。
+     每 1 点永久被动（全难度）：主线与冒险全攻防 +2.0%（满 ×2.20）、
+     全局 EXP +1.5%（满 ×1.90）、装备掉落率 +1.0%（满 ×1.60）。
+     ========================================================= */
+  var TROPHY_TIERS = {
+    bronze: { id:'bronze', name:'铜', points:1, ap:25,  color:'#B07A3B' },
+    silver: { id:'silver', name:'银', points:2, ap:60,  color:'#8B93A0' },
+    gold:   { id:'gold',   name:'金', points:3, ap:150, color:'#C9A227' }
+  };
+  var TROPHY_CONFIG = {
+    totalPoints: 60,
+    totalAp: 2070,
+    perPoint: { mainPct: 2.0, advPct: 2.0, expPct: 1.5, dropPct: 1.0 }
+  };
+  var TROPHY_CATS = [
+    { id:'stage',   name:'推图历程' },
+    { id:'rebirth', name:'轮回与修行' },
+    { id:'gear',    name:'装备与泰坦' },
+    { id:'system',  name:'系统大师' },
+    { id:'evil',    name:'邪恶征途' },
+    { id:'egg',     name:'幻想乡彩蛋' }
+  ];
+  var TROPHIES = [
+    /* ① 推图历程 */
+    { id:'ach_stage_1',   cat:'stage', tier:'bronze', name:'红白出击！', cond:'击败普通第 1 关迷路毛玉',
+      flavor:'恭喜，这只是你未来几百小时挂机生涯的第一秒。' },
+    { id:'ach_stage_50',  cat:'stage', tier:'bronze', name:'红魔馆拆迁办', cond:'击败普通第 50 关',
+      flavor:'蕾米莉亚：拆可以，红魔馆的修缮费记你账上。' },
+    { id:'ach_stage_100', cat:'stage', tier:'silver', name:'百关斩将', cond:'击败普通第 100 关',
+      flavor:'一百关砍下来，刀都快卷刃了。' },
+    { id:'ach_stage_175', cat:'stage', tier:'silver', name:'幻想乡老油条', cond:'击败普通第 175 关',
+      flavor:'新来的妖怪见你，都得先递根烟。' },
+    { id:'ach_stage_250', cat:'stage', tier:'gold',   name:'十万円的执念', cond:'击败普通第 250 关，拿到八云紫的漆黑入场券',
+      flavor:'为了十万円，把幻想乡翻了个底朝天。' },
+    { id:'ach_evil_25',   cat:'stage', tier:'gold',   name:'畜生界新老大', cond:'击败邪恶第 25 关骊驹早鬼',
+      flavor:'早鬼：从今天起，畜生界你说了算。' },
+
+    /* ② 轮回与修行 */
+    { id:'ach_rebirth_1',   cat:'rebirth', tier:'bronze', name:'第一次轮回', cond:'完成 1 次异变轮回',
+      flavor:'变强的秘诀就是把今天的一切统统清零。' },
+    { id:'ach_rebirth_25',  cat:'rebirth', tier:'bronze', name:'轮回惯犯', cond:'累计完成 25 次轮回',
+      flavor:'灵梦：又是你？这次连茶都懒得倒了。' },
+    { id:'ach_rebirth_100', cat:'rebirth', tier:'silver', name:'时间循环受害者', cond:'累计完成 100 次轮回',
+      flavor:'咲夜：时停不是让你拿来刷周的。' },
+    { id:'ach_num_1e6',     cat:'rebirth', tier:'bronze', name:'百万大关', cond:'任意难度 Number 达到 1e6',
+      flavor:'一百万对幻想乡来说，也就是个零头。' },
+    { id:'ach_num_1e30',    cat:'rebirth', tier:'silver', name:'天文数字入门', cond:'任意难度 Number 达到 1e30',
+      flavor:'永琳：这个数字，药方上都不敢这么写。' },
+    { id:'ach_evil_googol', cat:'rebirth', tier:'gold',   name:'百位数纪元（Googol）', cond:'击败邪恶第 5 关，正式击穿 1e100 血条',
+      flavor:'1e100 的血条？魔理沙：一发不够就两发。' },
+
+    /* ③ 装备与泰坦 */
+    { id:'ach_lv100_1',  cat:'gear', tier:'bronze', name:'满级强迫症初体验', cond:'拥有任意 1 件 Lv.100 装备',
+      flavor:'满级那一下，比喝到妹红的酒还爽。' },
+    { id:'ach_lv100_25', cat:'gear', tier:'silver', name:'赛钱箱塞不下了', cond:'图鉴累计满级（Lv.100）装备达到 25 件',
+      flavor:'八云紫的隙间都快塞不下你的收藏了。' },
+    { id:'ach_set_3',    cat:'gear', tier:'bronze', name:'套装收藏家', cond:'完成任意 3 套收集套装毕业',
+      flavor:'套装齐了，气质这块拿捏得死死的。' },
+    { id:'ach_titan_1',  cat:'gear', tier:'bronze', name:'泰坦初杀', cond:'击败 1 号泰坦雾雨魔理沙',
+      flavor:'魔理沙：喂，别拿我的帽子当战利品！' },
+    { id:'ach_titan_10', cat:'gear', tier:'silver', name:'后户之神的座上宾', cond:'击败 10 号泰坦摩多罗隐岐奈',
+      flavor:'隐岐奈：后户的门，以后对你常开。' },
+    { id:'ach_titan_11', cat:'gear', tier:'gold',   name:'天马驯服者', cond:'击败 11 号泰坦骊驹早鬼',
+      flavor:'天马：跑得再快，也没快过你的肝。' },
+
+    /* ④ 系统大师 */
+    { id:'ach_ngu_1000', cat:'system', tier:'bronze', name:'NGU 永动机', cond:'任意一项普通 NGU 达到 1,000 级',
+      flavor:'橙：一千级？蓝大人，我也想学。' },
+    { id:'ach_blood_1',  cat:'system', tier:'bronze', name:'鲜红仪式', cond:'累计施放 10 次血魔法法术',
+      flavor:'蕾米莉亚：十次？够我喝一下午了。' },
+    { id:'ach_quest_25', cat:'system', tier:'bronze', name:'幻想乡跑腿王', cond:'累计完成 25 个委托任务',
+      flavor:'茨木华扇：跑腿跑得这么勤，要不要来当仙人？' },
+    { id:'ach_card_25',  cat:'system', tier:'silver', name:'四季打牌王', cond:'累计施放或分解 25 张四季卡牌',
+      flavor:'四季映姬：打牌归打牌，审判可别迟到。' },
+    { id:'ach_wish_10',  cat:'system', tier:'silver', name:'守矢神社金主', cond:'累计完成 10 级守矢奇迹研究',
+      flavor:'早苗：守矢神社的香火钱，就靠你了。' },
+    { id:'ach_acc_5',    cat:'system', tier:'gold',   name:'十指戴满戒指', cond:'解锁全部 5 个饰品装备槽',
+      flavor:'十根手指戴满戒指，抬手就是一道符。' },
+
+    /* ⑤ 邪恶征途 */
+    { id:'ach_evil_enter',    cat:'evil', tier:'bronze', name:'地狱入场券', cond:'首次踏入邪恶难度并击败邪恶第 1 关',
+      flavor:'欢迎来到邪恶难度，这里没有回头路。' },
+    { id:'ach_engu_100',      cat:'evil', tier:'bronze', name:'邪恶回路启动', cond:'任意一项邪恶 NGU 达到 100 级',
+      flavor:'邪气回路嗡嗡作响，还挺上头。' },
+    { id:'ach_cook_1',        cat:'evil', tier:'bronze', name:'夜雀食堂首单', cond:'在夜雀食堂成功端上桌吃掉第 1 锅料理',
+      flavor:'米斯蒂娅：第一单，趁热吃。' },
+    { id:'ach_cook_glow',     cat:'evil', tier:'silver', name:'发光神级大厨', cond:'做出并吃掉 1 锅 100% 发光神级料理',
+      flavor:'锅盖一掀，连幽幽子都探头了。' },
+    { id:'ach_ehack_100',     cat:'evil', tier:'silver', name:'首个 Hack Day', cond:'任意一项邪恶隙间微调达到 100 级触发里程碑暴击',
+      flavor:'紫：修改一点数值而已，别声张。' },
+    { id:'ach_evil_chal_all', cat:'evil', tier:'gold',   name:'地狱卷王认证', cond:'全部 5 项邪恶挑战均达到 3/3 完成',
+      flavor:'五张卷子全交满分，地狱给你盖章。' },
+
+    /* ⑥ 幻想乡彩蛋 */
+    { id:'ach_egg_save',    cat:'egg', tier:'bronze', name:'仓鼠的自我修养', cond:'手动点击一次「导出存档」或「手动保存」',
+      flavor:'真怕浏览器哪天把你这几百小时给清了。' },
+    { id:'ach_egg_help',    cat:'egg', tier:'bronze', name:'认真看说明书的好孩子', cond:'点击任意 1 次绿色的 [该怎么做?] 帮助按钮',
+      flavor:'说明书写得这么明白，点一下不亏。' },
+    { id:'ach_egg_trash',   cat:'egg', tier:'bronze', name:'断舍离巫女', cond:'使用背包垃圾桶清理任意 1 件不需要的物品',
+      flavor:'灵梦：破烂就该痛快地扔。' },
+    { id:'ach_egg_loadout', cat:'egg', tier:'bronze', name:'一键变装秀', cond:'使用一次「一键换装预设」功能',
+      flavor:'咲夜：换装这种事，一秒就够了。' },
+    { id:'ach_egg_cook_50', cat:'egg', tier:'silver', name:'米斯蒂娅的 VIP 金卡', cond:'累计在夜雀食堂吃掉 50 锅料理',
+      flavor:'幽幽子在隔壁桌已经看馋了。' },
+    { id:'ach_egg_offline', cat:'egg', tier:'silver', name:'摸鱼也能变强', cond:'单次离线挂机追赶超过 1 小时并成功结算',
+      flavor:'这才是挂机游戏的究极奥义。' }
+  ];
+
+  /* 奖杯墙：补齐卡片展示 / 数据驱动所需字段（pts / ap / desc / flavor / check） */
+  for (var _ti = 0; _ti < TROPHIES.length; _ti++){
+    var _td = TROPHIES[_ti];
+    var _tt = TROPHY_TIERS[_td.tier] || TROPHY_TIERS.bronze;
+    _td.pts = _tt.points;
+    _td.ap = _tt.ap;
+    _td.desc = _td.desc || _td.cond;
+    _td.flavor = _td.flavor || '';
+  }
+
+  window.GAME_DATA.EVIL_HACK_CONFIG = EVIL_HACK_CONFIG;
+  window.GAME_DATA.EVIL_HACKS = EVIL_HACKS;
+  window.GAME_DATA.EVIL_HACK_DEFS = EVIL_HACKS;   // 兼容别名
+  window.GAME_DATA.EVIL_WISH_CONFIG = EVIL_WISH_CONFIG;
+  window.GAME_DATA.EVIL_WISHES = EVIL_WISHES;
+  window.GAME_DATA.EVIL_WISH_DEFS = EVIL_WISHES;  // 兼容别名
+  window.GAME_DATA.TROPHY_TIERS = TROPHY_TIERS;
+  window.GAME_DATA.TROPHY_CONFIG = TROPHY_CONFIG;
+  window.GAME_DATA.TROPHY_CATS = TROPHY_CATS;
+  window.GAME_DATA.TROPHIES = TROPHIES;
+  /* v0.25.0：新的 36 项「幻想乡成就奖杯墙」占用 GAME_DATA.ACHIEVEMENTS；
+     旧 31 项成就保留在 GAME_DATA.LEGACY_ACHIEVEMENTS（data/core.js 导出） */
+  window.GAME_DATA.ACHIEVEMENTS = TROPHIES;
+
   window.GAME_DATA.NGU_MAGIC_DEFS = NGU_MAGIC_DEFS;
   window.GAME_DATA.COOKING_CONFIG = COOKING_CONFIG;
   window.GAME_DATA.COOKING_MEALS = COOKING_MEALS;

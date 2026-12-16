@@ -309,6 +309,8 @@ function awardBossKill(stage){
     if (evilNow){
       /* evil.bestStage 同步为实时最高关（离开邪恶难度时还会再写回一次） */
       if (inc.bestStageEver > gameState.evil.bestStage) gameState.evil.bestStage = inc.bestStageEver;
+      /* v0.25.0：evilBestStage 镜像同步（邪恶微调 15 关 / 邪恶奇迹 18 关解锁判定） */
+      gameState.evilBestStage = Math.max(numOr(gameState.evilBestStage, 0), gameState.evil.bestStage);
       if (inc.bestStageEver >= 3 && prevBest < 3){
         pushLog('——【邪恶 NGU（Evil NGU）】正式解锁！独立乘区，普通与邪恶难度双向永久生效！', 'good');
         toast('邪恶 NGU 已解锁');
@@ -1043,6 +1045,7 @@ function resetRunState(){
   gameState.faith.current = 0;
   if (gameState.wish){ gameState.wish.eAlloc = 0; gameState.wish.mAlloc = 0; gameState.wish.fAlloc = 0; }
   if (gameState.hack){ for (var hk in gameState.hack.alloc) gameState.hack.alloc[hk] = 0; }
+  if (gameState.evilHacks && gameState.evilHacks.allocated){ for (var ehk in gameState.evilHacks.allocated) gameState.evilHacks.allocated[ehk] = 0; }
   refreshFaithIdle();
   refreshMagicIdle();
 
@@ -1092,6 +1095,7 @@ function switchDifficulty(target){
   if (gameState.difficulty === 'evil'){
     gameState.evil.number = reb.number;
     gameState.evil.bestStage = Math.max(gameState.evil.bestStage, inc.bestStageEver);
+    gameState.evilBestStage = Math.max(numOr(gameState.evilBestStage, 0), gameState.evil.bestStage);
     gameState.evil.stashStage = 1;
   } else {
     gameState.normalStash.number = reb.number;
@@ -1106,6 +1110,7 @@ function switchDifficulty(target){
   if (target === 'evil'){
     reb.number = gameState.evil.number;
     inc.bestStageEver = gameState.evil.bestStage;
+    gameState.evilBestStage = Math.max(numOr(gameState.evilBestStage, 0), gameState.evil.bestStage);
   } else {
     reb.number = gameState.normalStash.number;
     inc.bestStageEver = gameState.normalStash.bestStage;

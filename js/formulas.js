@@ -505,13 +505,15 @@ function adventureDropModifiers(eq, ngu){
   /* v0.21.2：付丧灵气 · 万宝槌余韵直接并进真实掉率。
      以前它只乘在 dropTotalMul()（界面显示）和泰坦掉率上，普通地图的实际掉率并不吃，
      于是「数值明细 / 冒险页」显示的总倍率比真正结算的高一点点——加成只写在屏幕上。 */
-  var factor = (1 + ngu.luckPct / 100) * (1 + (eq.dropPct + set) / 100) * perk * mac * loot * tsukuMul('mallet') * cardMul('luck');
+  /* v0.25.0：成就奖杯墙每点掉率 +1.0%（独立乘区，60 点满 ×1.60） */
+  var trophy = (typeof trophyDropMul === 'function') ? trophyDropMul() : 1;
+  var factor = (1 + ngu.luckPct / 100) * (1 + (eq.dropPct + set) / 100) * perk * mac * loot * tsukuMul('mallet') * cardMul('luck') * trophy;
   var points = achievement + sakura + blood + digger;   // 这些来源按「百分点」折算成倍率
   /* 纯乘算：实际掉率 = 基础掉率 × factor × (1 + points/100)，最高 100% */
   var total = factor * (1 + points / 100);
   if (!isFinite(total) || total < 0) total = 0;
   return { set: set, sakura: sakura, blood: blood, achievement: achievement, digger: digger, mac: mac,
-           perk: perk, loot: loot, factor: factor, points: points, total: total };
+           perk: perk, loot: loot, trophy: trophy, factor: factor, points: points, total: total };
 }
 
 /** 掉落总倍率（已含加点折算）：界面显示用。
@@ -802,11 +804,13 @@ function getCookingFlavorInfo(){
   };
 }
 
-/** CP 倍率 = (1 + 0.2 × 回头客小费罐) × (1 + 0.25 × 邪恶极简修行完成次数) */
+/** CP 倍率 = (1 + 0.2 × 回头客小费罐 + 0.20 × 夜雀连锁分店) × (1 + 0.25 × 邪恶极简修行完成次数) × 邪恶微调 · 夜雀火候 */
 function getCookingCPMult(){
   var cpBoost = cookingUpgradeLv('cp_boost');
   var basicRuns = (typeof challengeRuns === 'function') ? Math.max(0, Math.floor(numOr(challengeRuns('evil_basic'), 0))) : 0;
-  var m = (1 + 0.2 * cpBoost) * (1 + 0.25 * basicRuns);
+  var ewPct = (typeof evilWishCookingPct === 'function') ? evilWishCookingPct() : 0;
+  var ehCook = (typeof evilHackMul === 'function') ? evilHackMul('eh_cook') : 1;
+  var m = (1 + 0.2 * cpBoost + ewPct / 100) * (1 + 0.25 * basicRuns) * ehCook;
   return (isFinite(m) && m > 0) ? m : 1;
 }
 
@@ -866,6 +870,130 @@ function cookingCardMayoMul(){
   return (isFinite(m) && m > 0) ? m : 1;
 }
 
+/* =========================================================
+   v0.25.0：邪恶隙间微调 / 邪恶守矢奇迹 / 成就奖杯墙 —— 纯公式出口
+   所有倍率均为「普通与邪恶双向永久生效」，不读取当前难度；
+   仅邪恶隙间微调的加成与普通隙间微调一样受 ⑨ 挑战（cirnoLock）整体屏蔽。
+   ========================================================= */
+function evilHackDef(id){
+  for (var i = 0; i < EVIL_HACKS.length; i++) if (EVIL_HACKS[i].id === id) return EVIL_HACKS[i];
+  return null;
+}
+
+function evilHackLv(id){
+  var v = (gameState.evilHacks && gameState.evilHacks.levels) ? gameState.evilHacks.levels[id] : 0;
+  if (typeof v !== 'number' || !isFinite(v)) return 0;
+  return Math.max(0, Math.min(EVIL_HACK_MAX_LEVEL, Math.floor(v)));
+}
+
+/** 当前里程碑间距：基础 100 级，紫妈的隙间批处理每级 -5（满级 5 → 75） */
+function getEvilHackMilestoneStep(){
+  var base = (EVIL_HACK_CONFIG && EVIL_HACK_CONFIG.milestoneStep) || 100;
+  var minStep = (EVIL_HACK_CONFIG && EVIL_HACK_CONFIG.milestoneMinStep) || 75;
+  var ew = 0;
+  var v = (gameState.evilWishes && gameState.evilWishes.levels) ? gameState.evilWishes.levels.ew_hack_milestone : 0;
+  if (typeof v === 'number' && isFinite(v)) ew = Math.max(0, Math.min(5, Math.floor(v)));
+  return Math.max(minStep, base - 5 * ew);
+}
+function evilHackMilestoneStep(){ return getEvilHackMilestoneStep(); }
+
+function evilHackMilestones(id){
+  var step = evilHackMilestoneStep();
+  return step > 0 ? Math.floor(evilHackLv(id) / step) : 0;
+}
+
+/** 邪恶微调总倍率 = (1 + rate × lv) × 1.25^里程碑数；⑨ 挑战中与普通微调一样整体屏蔽 */
+function getEvilHackBonus(id){
+  if (typeof challengeBonus === 'function'){
+    var cb = challengeBonus();
+    if (cb && cb.cirnoLock) return 1;
+  }
+  var def = evilHackDef(id);
+  if (!def) return 1;
+  var lv = evilHackLv(id);
+  var msMul = (EVIL_HACK_CONFIG && EVIL_HACK_CONFIG.milestoneMul) || 1.25;
+  var mul = (1 + lv * def.rate) * Math.pow(msMul, evilHackMilestones(id));
+  if (!isFinite(mul) || mul > NUM_MAX) return NUM_MAX;
+  return mul > 0 ? mul : 1;
+}
+function evilHackMul(id){ return getEvilHackBonus(id); }
+
+/* ---------- 邪恶守矢奇迹（Evil Wishes） ---------- */
+function evilWishDef(id){
+  for (var i = 0; i < EVIL_WISHES.length; i++) if (EVIL_WISHES[i].id === id) return EVIL_WISHES[i];
+  return null;
+}
+
+function evilWishLv(id){
+  var def = evilWishDef(id);
+  var maxLv = def ? def.maxLv : 0;
+  var v = (gameState.evilWishes && gameState.evilWishes.levels) ? gameState.evilWishes.levels[id] : 0;
+  if (typeof v !== 'number' || !isFinite(v)) return 0;
+  return Math.max(0, Math.min(maxLv, Math.floor(v)));
+}
+
+function evilWishFaithMul(){ return 1 + 0.25 * evilWishLv('ew_faith_power'); }
+function evilWishNguPct(){ return 20 * evilWishLv('ew_evil_ngu_cap'); }
+function evilWishCookingPct(){ return 20 * evilWishLv('ew_cooking_auto'); }
+function evilWishHackSpeedMul(){ return 1 + 0.30 * evilWishLv('ew_hack_milestone'); }
+function evilWishCardDustMul(){ return 1 + 0.15 * evilWishLv('ew_card_tier'); }
+function evilWishCardWeightMul(){ return 1 + 0.08 * evilWishLv('ew_card_tier'); }
+function evilWishTitanCdPct(){ return 2 * evilWishLv('ew_titan_cd'); }
+function evilWishAdvMul(){
+  var m = Math.pow(1.18, evilWishLv('ew_adv_power'));
+  return (isFinite(m) && m > 0) ? m : 1;
+}
+function evilWishExpMul(){ return 1 + 0.15 * evilWishLv('ew_exp_ap_qp'); }
+function evilWishApMul(){ return 1 + 0.10 * evilWishLv('ew_exp_ap_qp'); }
+function evilWishQpMul(){ return 1 + 0.12 * evilWishLv('ew_exp_ap_qp'); }
+
+/* ---------- 幻想乡成就奖杯墙：点数被动（全难度永久） ---------- */
+function trophyTierOf(def){
+  var t = (def && TROPHY_TIERS) ? TROPHY_TIERS[def.tier] : null;
+  return t || { name:'铜', points:1, ap:25 };
+}
+
+function trophyUnlockedCount(){
+  var u = (gameState.achievements && gameState.achievements.unlocked) ? gameState.achievements.unlocked : {};
+  var n = 0;
+  for (var i = 0; i < TROPHIES.length; i++) if (u[TROPHIES[i].id]) n++;
+  return n;
+}
+
+/** 当前成就点 / 已领 AP / 加成倍率（全部从已点亮表实时汇总，不存冗余字段） */
+function trophyStats(){
+  var u = (gameState.achievements && gameState.achievements.unlocked) ? gameState.achievements.unlocked : {};
+  var n = 0, pts = 0, ap = 0;
+  for (var i = 0; i < TROPHIES.length; i++){
+    var def = TROPHIES[i];
+    if (!u[def.id]) continue;
+    var tier = trophyTierOf(def);
+    n++;
+    pts += tier.points;
+    ap += tier.ap;
+  }
+  var pp = (TROPHY_CONFIG && TROPHY_CONFIG.perPoint) || { mainPct:2.0, advPct:2.0, expPct:1.5, dropPct:1.0 };
+  var maxPoints = (TROPHY_CONFIG && TROPHY_CONFIG.totalPoints) || 60;
+  return {
+    count: n,
+    total: TROPHIES.length,
+    points: pts,
+    maxPoints: maxPoints,
+    ap: ap,
+    totalAp: (TROPHY_CONFIG && TROPHY_CONFIG.totalAp) || 2070,
+    mainMul: 1 + (pp.mainPct / 100) * pts,
+    advMul: 1 + (pp.advPct / 100) * pts,
+    expMul: 1 + (pp.expPct / 100) * pts,
+    dropMul: 1 + (pp.dropPct / 100) * pts
+  };
+}
+
+function trophyPoints(){ return trophyStats().points; }
+function trophyMainMul(){ return trophyStats().mainMul; }
+function trophyAdvMul(){ return trophyStats().advMul; }
+function trophyExpMul(){ return trophyStats().expMul; }
+function trophyDropMul(){ return trophyStats().dropMul; }
+
 /**
  * 委托点数（QP）获取倍率 = (1 + 装备词条 qpPct / 100) × 四季卡牌综合 × 邪恶（难度 1.5 × 邪恶委托直觉）。
  * misc8 毕业的 +35pp 由 js/adventure.js 折进 equipBonus().qpPct，这里只读不重复算；
@@ -882,7 +1010,10 @@ function qpGainMul(){
   var evilQp = evilMul('qp') * (1 + evilPctOf('qpPct') / 100);
   /* v0.24.0：夜雀食堂「四季鲜花拼盘」每级 +10% QP（双向永久） */
   var cookMayo = (typeof cookingCardMayoMul === 'function') ? cookingCardMayoMul() : 1;
-  return (1 + pct / 100) * cardMul('luck') * evilQp * cookMayo;
+  /* v0.25.0：邪恶微调 · 异变悬赏倍率 + 邪恶奇迹 · 三币大丰收（QP +12%/级） */
+  var ehQp = (typeof evilHackMul === 'function') ? evilHackMul('eh_qp') : 1;
+  var ewQp = (typeof evilWishQpMul === 'function') ? evilWishQpMul() : 1;
+  return (1 + pct / 100) * cardMul('luck') * evilQp * cookMayo * ehQp * ewQp;
 }
 
 function stepMoney(dt){
@@ -1257,6 +1388,10 @@ function stepBlood(dt){
     if (!isFinite(gain)) continue;
     b.total += gain;
     b.ever  += gain;
+    /* v0.25.0：累计施放血魔法法术次数（成就奖杯「鲜红仪式」用） */
+    if (gameState.stats){
+      gameState.stats.totalRituals = Math.min(9007199254740991, Math.max(0, intOf(gameState.stats.totalRituals)) + times);
+    }
   }
 }
 
@@ -1338,10 +1473,12 @@ function getTotals(){
   var cardAtk = cardMul('atk');
   /* v0.23.0：邪恶挑战「邪恶无装挑战」每次 +50% 主线与冒险全攻防 */
   var evilStatsMul = evilAllStatsMul();
+  /* v0.25.0：成就奖杯墙每点主线与冒险全攻防 +2.0%（独立乘区，60 点满 ×2.20） */
+  var trophyMain = (typeof trophyMainMul === 'function') ? trophyMainMul() : 1;
   var atkMul = (1 + ngu.atkPct / 100) * (1 + (eq.mainAtkPct + cb.mainAtkPct) / 100) * wishA *
-               (1 + wealthAtkPct() / 100) * coreMul * tsukuGohei * cardAtk * evilStatsMul * cookMain;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防；v0.24.0 夜雀食堂光环
+               (1 + wealthAtkPct() / 100) * coreMul * tsukuGohei * cardAtk * evilStatsMul * cookMain * trophyMain;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防；v0.24.0 夜雀食堂光环；v0.25.0 成就奖杯
   var defMul = (1 + ngu.atkPct / 100) * (1 + (eq.mainDefPct + cb.mainDefPct) / 100) * wishA *
-               (1 + wealthDefPct() / 100) * coreMul * tsukuGohei * cardAtk * evilStatsMul * cookMain;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防；v0.24.0 夜雀食堂光环
+               (1 + wealthDefPct() / 100) * coreMul * tsukuGohei * cardAtk * evilStatsMul * cookMain * trophyMain;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防；v0.24.0 夜雀食堂光环；v0.25.0 成就奖杯
   return {
     rawAtk: rawAtk,
     rawDef: rawDef,
@@ -1386,6 +1523,7 @@ function multRows(totals){
   function row(label, parts, factor, note, digger, points, mac){
     parts[10] = digger || 0;
     parts[11] = mac || 0;
+    for (var mz = 15; mz <= 17; mz++) if (typeof parts[mz] !== 'number') parts[mz] = 0;
     return { label: label, parts: parts, factor: factor, note: note || '', points: points };
   }
   /* misc4 ×2.5 / misc6 ×3.0 / misc7 ×3.5 / misc5 ×2.5：与 getTotals 的 coreMul 同口径，
@@ -1403,6 +1541,16 @@ function multRows(totals){
   var cookAdv = (typeof cookingAdvAuraMul === 'function') ? cookingAdvAuraMul() : 1;
   var cookNgu = (typeof cookingEvilNguSpeedMul === 'function') ? cookingEvilNguSpeedMul() : 1;
   var certOn = (typeof evilKingCertOn === 'function') && evilKingCertOn();
+  /* v0.25.0：邪恶微调 / 邪恶奇迹 / 成就奖杯（第 16~18 列） */
+  var tro = (typeof trophyStats === 'function') ? trophyStats() : { mainMul:1, advMul:1, expMul:1, dropMul:1, points:0 };
+  var ehAdv  = evilHackMul('eh_adv'),  ehEngu = evilHackMul('eh_engu');
+  var ehCook = evilHackMul('eh_cook'), ehCard = evilHackMul('eh_card');
+  var ehQp   = evilHackMul('eh_qp'),   ehFaith = evilHackMul('eh_faith');
+  var ewFaith = evilWishFaithMul(), ewAdv = evilWishAdvMul();
+  var ewNguPct = evilWishNguPct(), ewCookPct = evilWishCookingPct();
+  var ewCardDust = evilWishCardDustMul(), ewCardWeight = evilWishCardWeightMul();
+  var ewTitanPct = evilWishTitanCdPct();
+  var ewExp = evilWishExpMul(), ewAp = evilWishApMul(), ewQp = evilWishQpMul();
 
   var LIST = [
     row('主线攻击',
@@ -1428,7 +1576,7 @@ function multRows(totals){
     (function(){
       var r = row('冒险掉率',
         [eq.dropPct, drop.set, ngu.luckPct, drop.achievement, drop.sakura, drop.blood, 0, 0, 0, pct(drop.perk)],
-        drop.total, '基础掉率 × 全部倍率后，再按百分点线性加算（成就 / 西行妖 / 红雾 / 掉落雷达），最高 100%', drop.digger, drop.points,
+        drop.total, '基础掉率 × 全部倍率后，再按百分点线性加算（成就 / 西行妖 / 红雾 / 掉落雷达），最高 100%；成就奖杯掉率按独立乘区计入', drop.digger, drop.points,
         pct(macMul('rainbow')));
       r.pointsMul = true;   // 最终列直接显示总倍率，不再追加「+N 点」
       return r;
@@ -1450,8 +1598,8 @@ function multRows(totals){
       [0, advSetPct, ngu.advPct, 0, 0, 0, pct(evilAll * chalAdv), wAdvPct, hAdvPct],
       (1 + (ngu.advPct || 0) / 100) * (sb.ice ? 1.2 : 1) * (sb.youmu ? 1.25 : 1) *
         wishAdvMul() * hackMul('h_adv') * diggerAdvMul() * tsukuMul('broom') *   /* 付丧灵气：扫帚之魂（同 adventureStats） */
-        evilAll * chalAdv * cookAdv,
-      '冰之妖精与幽幽子套装分别相乘；含夜雀食堂冒险光环与邪恶挑战冒险攻防奖励', pct(diggerAdvMul()), undefined, pct(macMul('white'))),
+        evilAll * chalAdv * cookAdv * ehAdv * ewAdv * tro.advMul,
+      '冰之妖精与幽幽子套装分别相乘；含夜雀食堂冒险光环、邪恶挑战、邪恶微调 / 奇迹与成就奖杯', pct(diggerAdvMul()), undefined, pct(macMul('white'))),
 
     row('冒险生命回复',
       [eq.hpRegenPct, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -1470,8 +1618,8 @@ function multRows(totals){
 
     row('信仰效率',
       [eq.faithPowerPct, 0, 0, 0, 0, 0, 0, wFaithPct, 0],
-      (1 + (eq.faithPowerPct || 0) / 100) * wishFaithMul(),
-      '信仰每秒恢复 = 效率 × 恢复；奇物志与土著套已计入装备列，赞助徽章只加上限与恢复',
+      (1 + (eq.faithPowerPct || 0) / 100) * wishFaithMul() * ewFaith,
+      '信仰每秒恢复 = 效率 × 恢复；奇物志与土著套已计入装备列，赞助徽章只加上限与恢复；信仰实体化同时加上限与功率',
       undefined, undefined, cb.cirnoLock ? 0 : pct(macMul('purple'))),
 
     row('奇迹研发速度',
@@ -1514,6 +1662,27 @@ function multRows(totals){
       var p = [0, 0, 0, 0, 0, 0, certOn ? 50 : 0, 0, 0, 0];
       return row('地狱卷王认证', p, certOn ? 1.5 : 1, '5 项邪恶挑战全部 3/3（15/15）自动激活：全局 EXP ×1.5 + 食堂美味度保底 +10%');
     })(),
+
+    /* v0.25.0：邪恶隙间微调（第 16 列） */
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[15] = pct(ehAdv); return row('邪恶微调·冒险', p, ehAdv, '邪恶冒险潜能微调：(1 + 0.025 × 等级) × 1.25^里程碑（每 100 级，满缩减后 75 级）'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[15] = pct(ehEngu); return row('邪恶微调·邪恶 NGU 速度', p, ehEngu, '邪恶 NGU 回路超频：独立乘区；与装备 / 邪恶 NGU / 食堂 / 挑战的邪恶 NGU 速度相乘'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[15] = pct(ehCook); return row('邪恶微调·夜雀食堂', p, ehCook, '夜雀火候微调：CP 与美味值同吃，乘在食堂 CP 倍率上'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[15] = pct(ehCard); return row('邪恶微调·卡牌与魔尘', p, ehCard, '四季魔尘共振：四季魔尘产速与卡牌凝聚速度同吃'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[15] = pct(ehQp); return row('邪恶微调·委托 QP', p, ehQp, '异变悬赏倍率：乘在委托 QP 获取倍率上'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[15] = pct(ehFaith); return row('邪恶微调·信仰', p, ehFaith, '信仰裂变循环：信仰上限与恢复（bars）同吃，不改变信仰功率'); })(),
+
+    /* v0.25.0：邪恶守矢奇迹（第 17 列） */
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[16] = pct(ewAdv); return row('邪恶奇迹·冒险', p, ewAdv, '畜生界生存法则：每级 ×1.18（独立乘区），力量 / 韧性 / 血量同吃'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[16] = pct(ewFaith); return row('邪恶奇迹·信仰', p, ewFaith, '信仰实体化：每级信仰上限与功率 +25%（加算）；已并入信仰效率行'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[16] = ewNguPct; return row('邪恶奇迹·邪恶 NGU 速度', p, 1 + ewNguPct / 100, '邪恶 NGU 突破协议：每级 +20%（加算进邪恶 NGU 速度百分点）'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[16] = ewCookPct; return row('邪恶奇迹·夜雀食堂', p, 1 + ewCookPct / 100, '夜雀连锁分店：每级 CP 与美味值 +20%（加算进食堂 CP 倍率的加算项）'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[16] = pct(ewCardDust); return row('邪恶奇迹·卡牌与魔尘', p, ewCardDust, '高阶卡池校准：每级魔尘 +15%（加算），高稀有度卡牌权重 ×' + ewCardWeight.toFixed(2) + '（每级 +8%）'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[16] = ewTitanPct; return row('邪恶奇迹·泰坦冷却', p, 1 - ewTitanPct / 100, '泰坦闹钟加速器：每级全部泰坦刷新冷却 -2%（独立乘在泰坦冷却上）'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[16] = pct(ewExp); return row('邪恶奇迹·三币大丰收', p, ewExp, 'EXP +15% / AP +10% / QP +12% 每级（加算）；本行显示 EXP 乘区，AP ×' + ewAp.toFixed(2) + '、QP ×' + ewQp.toFixed(2)); })(),
+
+    /* v0.25.0：成就奖杯墙（第 18 列） */
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[17] = pct(tro.mainMul); return row('成就奖杯·主线与冒险', p, tro.mainMul, '每 1 成就点主线与冒险全攻防 +2.0%（独立乘区；60 点满 ×2.20）'); })(),
+    (function(){ var p = [0,0,0,0,0,0,0,0,0,0]; p[17] = pct(tro.expMul); return row('成就奖杯·EXP 与掉率', p, tro.expMul, '每 1 成就点 EXP +1.5%（60 点满 ×1.90）；掉率独立乘区 ×' + tro.dropMul.toFixed(2) + '（每点 +1.0%，60 点满 ×1.60）'); })(),
   ];
 
   /* v0.21.2：第 13 列「付丧灵气」——只列真正参与该行公式的乘区。
@@ -1560,6 +1729,44 @@ function multRows(totals){
   for (var li3 = 0; li3 < LIST.length; li3++){
     var fv = cookByLabel[LIST[li3].label];
     LIST[li3].parts[14] = (typeof fv === 'number' && isFinite(fv)) ? fv : 0;
+  }
+  /* v0.25.0：第 16 列「邪恶微调」 / 第 17 列「邪恶奇迹」 / 第 18 列「成就奖杯」 */
+  var ehByLabel = {
+    '冒险力量 / 韧性': pct(ehAdv),
+    '邪恶微调·冒险': pct(ehAdv),
+    '邪恶微调·邪恶 NGU 速度': pct(ehEngu),
+    '邪恶微调·夜雀食堂': pct(ehCook),
+    '邪恶微调·卡牌与魔尘': pct(ehCard),
+    '邪恶微调·委托 QP': pct(ehQp),
+    '邪恶微调·信仰': pct(ehFaith)
+  };
+  var ewByLabel = {
+    '冒险力量 / 韧性': pct(ewAdv),
+    '信仰效率': pct(ewFaith),
+    '邪恶奇迹·冒险': pct(ewAdv),
+    '邪恶奇迹·信仰': pct(ewFaith),
+    '邪恶奇迹·邪恶 NGU 速度': ewNguPct,
+    '邪恶奇迹·夜雀食堂': ewCookPct,
+    '邪恶奇迹·卡牌与魔尘': pct(ewCardDust),
+    '邪恶奇迹·泰坦冷却': ewTitanPct,
+    '邪恶奇迹·三币大丰收': pct(ewExp),
+    'EXP 获取': pct(ewExp)
+  };
+  var troByLabel = {
+    '主线攻击': pct(tro.mainMul),
+    '主线防御': pct(tro.mainMul),
+    '冒险力量 / 韧性': pct(tro.advMul),
+    '冒险掉率': pct(drop.trophy),
+    'EXP 获取': pct(tro.expMul),
+    '成就奖杯·主线与冒险': pct(tro.mainMul),
+    '成就奖杯·EXP 与掉率': pct(tro.expMul)
+  };
+  for (var li4 = 0; li4 < LIST.length; li4++){
+    var lbl = LIST[li4].label;
+    var ev1 = ehByLabel[lbl], ev2 = ewByLabel[lbl], ev3 = troByLabel[lbl];
+    LIST[li4].parts[15] = (typeof ev1 === 'number' && isFinite(ev1)) ? ev1 : 0;
+    LIST[li4].parts[16] = (typeof ev2 === 'number' && isFinite(ev2)) ? ev2 : 0;
+    LIST[li4].parts[17] = (typeof ev3 === 'number' && isFinite(ev3)) ? ev3 : 0;
   }
   return LIST;
 }

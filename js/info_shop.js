@@ -585,10 +585,13 @@ function addAp(n){
   n = Math.floor(n || 0);
   if (n <= 0) return 0;
   /* v0.23.0：邪恶难度全域红利 AP ×1.5（evilMul 定义在 js/formulas.js，普通难度恒为 1） */
-  if (typeof evilMul === 'function'){
-    var m = evilMul('ap');
-    if (isFinite(m) && m > 1) n = Math.floor(n * m);
+  var m = (typeof evilMul === 'function') ? evilMul('ap') : 1;
+  /* v0.25.0：邪恶奇迹「三币大丰收」每级全局 AP +10%（全难度永久；与邪恶难度 ×1.5 相乘） */
+  if (typeof evilWishApMul === 'function'){
+    var ewM = evilWishApMul();
+    if (isFinite(ewM) && ewM > 0) m *= ewM;
   }
+  if (isFinite(m) && m > 1) n = Math.floor(n * m);
   var s = sellout();
   s.ap = apNow() + n;
   return n;
@@ -1914,7 +1917,7 @@ var shopMultMode = 1;   // 1 / 10 / 'max' / 'custom'
 
 /** 成就永久加成（每个成就：EXP +1.5% / 掉率 +1.0%） */
 function achCount(){
-  var a = gameState.achievements || {};
+  var a = gameState.legacyAchievements || {};
   var n = 0;
   for (var k in a){ if (a[k]) n++; }
   return n;
@@ -1931,7 +1934,7 @@ function achBonus(){
 }
 
 function achUnlocked(id){
-  return !!(gameState.achievements && gameState.achievements[id]);
+  return !!(gameState.legacyAchievements && gameState.legacyAchievements[id]);
 }
 
 /* ---------- 达成条件 ---------- */
@@ -1959,6 +1962,7 @@ var ACH_CHECKS = {
   faith_on: function(){ return faithUnlocked(); },
   first_wish: function(){
     for (var wi = 0; wi < WISH_DEFS.length; wi++) if (wishLv(WISH_DEFS[wi].id) >= 1) return true;
+    for (var ew = 0; ew < EVIL_WISHES.length; ew++) if (wishLv(EVIL_WISHES[ew].id) >= 1) return true;
     return false;
   },
   hack_ms: function(){
@@ -2016,9 +2020,10 @@ var ACH_CHECKS = {
   backup: function(){ return gameState.firstExportRewarded === true; }
 };
 
-/** 检查所有成就；silent=true 时不弹提示（读旧档补发用） */
-function checkAchievements(silent){
-  if (!gameState.achievements) gameState.achievements = {};
+/** 检查旧 31 项成就（legacyAchievements）；silent=true 时不弹提示（读旧档补发用）。
+    v0.25.0 起新 36 项奖杯墙的检测走 checkAchievements()（见文件末尾）。 */
+function checkLegacyAchievements(silent){
+  if (!gameState.legacyAchievements) gameState.legacyAchievements = {};
 
   var newly = [];
   for (var i = 0; i < ACHIEVEMENTS.length; i++){
@@ -2030,7 +2035,7 @@ function checkAchievements(silent){
     try { ok = fn ? !!fn() : false; } catch (e){ ok = false; }
     if (!ok) continue;
 
-    gameState.achievements[def.id] = Date.now();
+    gameState.legacyAchievements[def.id] = Date.now();
     newly.push(def);
   }
 
@@ -2240,8 +2245,9 @@ function statsRowDefs(){
     { k:'codexPct',label:'图鉴总进度',         val:function(){ var a = statsAggregates(); return (a.figTotal > 0 ? (a.figSum / (a.figTotal * EQUIP_MAX_LEVEL) * 100).toFixed(1) : '0.0') + '%'; } },
     { k:'chal',    label:'已完成挑战次数',     val:function(){ return String(statsAggregates().chDone); } },
     { k:'fruit',   label:'果实收获次数',       val:function(){ return fmt(gameState.stats.totalFruitsHarvested || 0); } },
-    { k:'wish',    label:'守矢奇迹总等级',     val:function(){ return String(wishLevelSum()); } },
-    { k:'hack',    label:'隙间微调总等级',     val:function(){ return String(hackLevelSum()); } },
+    { k:'wish',    label:'守矢奇迹总等级',     val:function(){ return String(wishLevelSum()) + '（普通）+ ' + String(evilWishLevelSum()) + '（邪恶）'; } },
+    { k:'hack',    label:'隙间微调总等级',     val:function(){ return String(hackLevelSum()) + '（普通）+ ' + String(evilHackLevelSum()) + '（邪恶）'; } },
+    { k:'tro',     label:'成就奖杯墙',         val:function(){ var t = trophyStats(); return t.count + ' / ' + t.total + ' 项 · ' + t.points + ' / ' + t.maxPoints + ' 点 · ' + t.ap + ' AP'; } },
     { k:'seeds',   label:'樱之种子存量',       val:function(){ return fmt(gameState.sakura.seeds); } },
     { k:'macCur',  label:'小神灵本轮总等级',   val:function(){ var n = 0; for (var i = 0; i < MACGUFFIN_DEFS.length; i++) n += intOf(macState(MACGUFFIN_DEFS[i].id).cur); return String(n); } },
     { k:'macPerm', label:'小神灵永久总等级',   val:function(){ var n = 0; for (var i = 0; i < MACGUFFIN_DEFS.length; i++) n += intOf(macState(MACGUFFIN_DEFS[i].id).perm); return String(n); } },
@@ -2833,7 +2839,7 @@ var INFO_PAGES = ['author', 'ach', 'stats', 'settings', 'guide', 'log', 'detail'
 
 var infoPage = 'author';
 
-var INFO_DETAIL_SRC = ['装备', '套装', 'NGU', '成就', '西行妖', '红雾', '挑战', '奇迹', '微调', '特殊', '寻宝队', '小神灵', '付丧灵气', '四季卡牌', '夜雀食堂'];
+var INFO_DETAIL_SRC = ['装备', '套装', 'NGU', '成就', '西行妖', '红雾', '挑战', '奇迹', '微调', '特殊', '寻宝队', '小神灵', '付丧灵气', '四季卡牌', '夜雀食堂', '邪恶微调', '邪恶奇迹', '成就奖杯'];
 
 var infoRefs = { detailRefs:[], quip:'' };
 
@@ -3167,3 +3173,386 @@ function renderInfoDetail(){
     }
   }
 }
+
+/* =========================================================
+   v0.25.0：幻想乡成就奖杯墙（36 项 / 6 大类）
+   · 老档自动追溯：init / 导入 / 首次导出奖励后静默扫描，达标即点亮并补发 AP
+   · 新达成：右上角 3.5 秒复古金色横幅（不阻塞点击）
+   · AP 奖励为固定值（25 / 60 / 150），不吃邪恶难度 AP ×1.5 与三币大丰收，保证总计 2,070
+   ========================================================= */
+function normalBestStageEver(){
+  var ns = gameState.normalStash || {};
+  var n = Math.max(0, Math.floor(numOr(ns.bestStage, 0)));
+  if (!(typeof isEvil === 'function' && isEvil())){
+    n = Math.max(n, Math.floor(numOr(gameState.incursion && gameState.incursion.bestStageEver, 0)));
+  }
+  return n;
+}
+
+function anyNumberEver(){
+  var mx = 1;
+  if (gameState.rebirth) mx = Math.max(mx, numOr(gameState.rebirth.number, 1));
+  if (gameState.normalStash) mx = Math.max(mx, numOr(gameState.normalStash.number, 1));
+  if (gameState.evil) mx = Math.max(mx, numOr(gameState.evil.number, 1));
+  if (gameState.challenge && isFinite(gameState.challenge.savedNumber)) mx = Math.max(mx, numOr(gameState.challenge.savedNumber, 1));
+  if (gameState.stats) mx = Math.max(mx, numOr(gameState.stats.bestNumber, 1));
+  return mx;
+}
+
+function countCollectionLv100(){
+  var col = gameState.collection || {};
+  var n = 0;
+  for (var k in col){
+    if (!Object.prototype.hasOwnProperty.call(col, k)) continue;
+    if (numOr(col[k], 0) >= EQUIP_MAX_LEVEL) n++;
+  }
+  return n;
+}
+
+function hasAnyLv100Equip(){
+  if (countCollectionLv100() > 0) return true;
+  var inv = gameState.inventory;
+  if (!inv) return false;
+  for (var s in inv.equipped){
+    var it = inv.equipped[s];
+    if (it && it.kind !== 'stone' && (it.level | 0) >= EQUIP_MAX_LEVEL) return true;
+  }
+  var bag = inv.bag || [];
+  for (var i = 0; i < bag.length; i++){
+    var b = bag[i];
+    if (b && b.kind !== 'stone' && (b.level | 0) >= EQUIP_MAX_LEVEL) return true;
+  }
+  var ov = inv.overflow || [];
+  for (var o = 0; o < ov.length; o++){
+    var oi = ov[o];
+    if (oi && oi.kind !== 'stone' && (oi.level | 0) >= EQUIP_MAX_LEVEL) return true;
+  }
+  return false;
+}
+
+function countGraduatedSets(){
+  var n = 0;
+  for (var k in gameState.setBonus) if (gameState.setBonus[k] === true) n++;
+  return n;
+}
+
+function titanKillsAt(idx){
+  var t = TITANS[idx];
+  return t ? Math.max(0, intOf(titanState(t).kills)) : 0;
+}
+
+function anyNormalNguLv(need){
+  for (var i = 0; i < NGU_DEFS.length; i++){
+    var st = gameState.ngu && gameState.ngu[NGU_DEFS[i].id];
+    if (st && Math.max(0, intOf(st.level)) >= need) return true;
+  }
+  return false;
+}
+
+function anyEvilNguLv(need){
+  var ev = gameState && gameState.evil;
+  if (!ev || !ev.ngus) return false;
+  var lvMap = ev.ngus.lv || {};
+  for (var id in lvMap){
+    if (!Object.prototype.hasOwnProperty.call(lvMap, id)) continue;
+    if (Math.max(0, intOf(lvMap[id])) >= need) return true;
+  }
+  return false;
+}
+
+function bloodCastCount(){
+  return Math.max(0, intOf(gameState.stats && gameState.stats.totalRituals));
+}
+
+function cardsUsedCount(){
+  var c = gameState.cards || {};
+  return Math.max(0, intOf(c.castCount)) + Math.max(0, intOf(c.yeetCount));
+}
+
+function cookMealsEaten(){
+  return Math.max(0, intOf(gameState.cooking && gameState.cooking.mealsEaten));
+}
+
+function anyEvilHackLv100(){
+  for (var i = 0; i < EVIL_HACKS.length; i++){
+    if (evilHackLv(EVIL_HACKS[i].id) >= 100) return true;
+  }
+  return false;
+}
+
+/* ---------- 36 项成就判定（与 TROPHIES 一一对应） ---------- */
+var TROPHY_CHECKS = {
+  /* ① 推图历程 */
+  ach_stage_1:      function(){ return normalBestStageEver() >= 1; },
+  ach_stage_50:     function(){ return normalBestStageEver() >= 50; },
+  ach_stage_100:    function(){ return normalBestStageEver() >= 100; },
+  ach_stage_175:    function(){ return normalBestStageEver() >= 175; },
+  ach_stage_250:    function(){ return normalBestStageEver() >= 250; },
+  ach_evil_25:      function(){ return evilBestStageHist() >= 25; },
+
+  /* ② 轮回与修行 */
+  ach_rebirth_1:    function(){ return Math.max(0, intOf(gameState.rebirth && gameState.rebirth.count)) >= 1; },
+  ach_rebirth_25:   function(){ return Math.max(0, intOf(gameState.rebirth && gameState.rebirth.count)) >= 25; },
+  ach_rebirth_100:  function(){ return Math.max(0, intOf(gameState.rebirth && gameState.rebirth.count)) >= 100; },
+  ach_num_1e6:      function(){ return anyNumberEver() >= 1e6; },
+  ach_num_1e30:     function(){ return anyNumberEver() >= 1e30; },
+  ach_evil_googol:  function(){ return evilBestStageHist() >= 5; },
+
+  /* ③ 装备与泰坦 */
+  ach_lv100_1:      function(){ return hasAnyLv100Equip(); },
+  ach_lv100_25:     function(){ return countCollectionLv100() >= 25; },
+  ach_set_3:        function(){ return countGraduatedSets() >= 3; },
+  ach_titan_1:      function(){ return titanKillsAt(0) >= 1; },
+  ach_titan_10:     function(){ return titanKillsAt(9) >= 1; },
+  ach_titan_11:     function(){ return titanKillsAt(10) >= 1; },
+
+  /* ④ 系统大师 */
+  ach_ngu_1000:     function(){ return anyNormalNguLv(1000); },
+  ach_blood_1:      function(){ return bloodCastCount() >= 10; },
+  ach_quest_25:     function(){ return Math.max(0, intOf(gameState.quests && gameState.quests.completed)) >= 25; },
+  ach_card_25:      function(){ return cardsUsedCount() >= 25; },
+  ach_wish_10:      function(){ return wishAllLevelSum() >= 10; },
+  ach_acc_5:        function(){ return (typeof trinketSlotCount === 'function') && trinketSlotCount() >= 5; },
+
+  /* ⑤ 邪恶征途 */
+  ach_evil_enter:   function(){ return evilBestStageHist() >= 1; },
+  ach_engu_100:     function(){ return anyEvilNguLv(100); },
+  ach_cook_1:       function(){ return cookMealsEaten() >= 1; },
+  ach_cook_glow:    function(){ return !!achFlag('cookedGlow') || Math.max(0, intOf(gameState.cooking && gameState.cooking.glowMealsEaten)) >= 1; },
+  ach_ehack_100:    function(){ return anyEvilHackLv100(); },
+  ach_evil_chal_all:function(){ return (typeof evilKingCertOn === 'function') && evilKingCertOn(); },
+
+  /* ⑥ 幻想乡彩蛋 */
+  ach_egg_save:     function(){ return !!achFlag('savedOnce') || (gameState.firstExportRewarded === true) || Math.max(0, intOf(gameState.stats && gameState.stats.manualSaves)) >= 1; },
+  ach_egg_help:     function(){ return !!achFlag('openedHelp') || Math.max(0, intOf(gameState.stats && gameState.stats.helpClicks)) >= 1; },
+  ach_egg_trash:    function(){ return !!achFlag('trashedItem') || Math.max(0, intOf(gameState.stats && gameState.stats.trashUsed)) >= 1; },
+  ach_egg_loadout:  function(){ return !!achFlag('usedLoadout') || Math.max(0, intOf(gameState.stats && gameState.stats.loadoutUsed)) >= 1; },
+  ach_egg_cook_50:  function(){ return cookMealsEaten() >= 50; },
+  ach_egg_offline:  function(){ return !!achFlag('offlineHour') || numOr(gameState.stats && gameState.stats.maxOfflineSec, 0) >= 3600; }
+};
+
+/* ---------- 奖杯墙事件埋点 flags ---------- */
+function achFlag(key){
+  var a = gameState && gameState.achievements;
+  return !!(a && a.flags && a.flags[key] === true);
+}
+
+/** 打上一次性彩蛋标记（手动保存 / 帮助按钮 / 垃圾桶 / 一键换装 / 离线 ≥1h / 发光料理） */
+function markAchFlag(key){
+  if (!gameState) return;
+  if (!gameState.achievements || typeof gameState.achievements !== 'object') gameState.achievements = { unlocked:{}, flags:{} };
+  if (!gameState.achievements.flags || typeof gameState.achievements.flags !== 'object') gameState.achievements.flags = {};
+  gameState.achievements.flags[key] = true;
+}
+
+/** 奖杯 AP 固定入账（不吃 AP 倍率，保证 36 项合计恰好 2,070 AP） */
+function grantTrophyApRaw(n){
+  n = Math.floor(numOr(n, 0));
+  if (!(n > 0)) return 0;
+  var s = sellout();
+  s.ap = apNow() + n;
+  return n;
+}
+
+/** 复古金色小横幅：3.5 秒，右上角滑出，不阻塞点击 */
+function trophyToast(def){
+  if (!def) return;
+  var host = E('trophy-toasts');
+  if (!host){
+    host = document.createElement('div');
+    host.id = 'trophy-toasts';
+    host.className = 'trophy-toasts';
+    document.body.appendChild(host);
+  }
+  var tier = trophyTierOf(def);
+  var node = document.createElement('div');
+  node.className = 'trophy-toast tier-' + (def.tier || 'bronze');
+  node.innerHTML =
+    '<span class="tro-toast-tier">' + tier.name + '</span>' +
+    '<span class="tro-toast-main"><b>成就达成</b> · ' + def.name + '</span>' +
+    '<span class="tro-toast-ap">+' + tier.points + ' 点 · +' + tier.ap + ' AP</span>';
+  host.appendChild(node);
+  requestAnimationFrame(function(){ node.classList.add('show'); });
+  setTimeout(function(){
+    node.classList.remove('show');
+    setTimeout(function(){
+      if (node.parentNode) node.parentNode.removeChild(node);
+    }, 500);
+  }, 3500);
+}
+
+/**
+ * 扫描并点亮所有已达标奖杯（v0.25.0 的成就奖杯墙，36 项）。
+ * silent=true 用于读档 / 导入时的老档追溯：不逐项弹横幅，改为一条汇总提示；
+ * silent=false 用于平时（约每秒 / 关键事件后）：新解锁逐项弹 3.5 秒复古金色横幅。
+ */
+function checkAchievements(silent){
+  if (!gameState.achievements || typeof gameState.achievements !== 'object') gameState.achievements = { unlocked:{}, flags:{} };
+  if (!gameState.achievements.unlocked || typeof gameState.achievements.unlocked !== 'object') gameState.achievements.unlocked = {};
+  if (!gameState.achievements.flags || typeof gameState.achievements.flags !== 'object') gameState.achievements.flags = {};
+  var u = gameState.achievements.unlocked;
+  var newly = [], apGain = 0, ptsGain = 0;
+
+  for (var i = 0; i < TROPHIES.length; i++){
+    var def = TROPHIES[i];
+    if (!def || !def.id || u[def.id]) continue;
+    var fn = TROPHY_CHECKS[def.id];
+    if (!fn) continue;
+    var ok = false;
+    try { ok = !!fn(); } catch (e){ ok = false; }
+    if (!ok) continue;
+    u[def.id] = Date.now();
+    var tier = trophyTierOf(def);
+    var got = grantTrophyApRaw(tier.ap);
+    apGain += got;
+    ptsGain += tier.points;
+    newly.push(def);
+  }
+  if (!newly.length) return 0;
+
+  if (silent){
+    if (typeof pushLog === 'function') pushLog('已自动追溯解锁 ' + newly.length + ' 项成就，补发 ' + apGain + ' AP！（+' + ptsGain + ' 成就点）', 'good');
+    /* 不逐项刷屏：延迟一条汇总提示（读档 / 导入完成后才弹） */
+    setTimeout(function(){
+      try { if (typeof toast === 'function') toast('已自动追溯解锁 ' + newly.length + ' 项成就，补发 ' + apGain + ' AP！'); } catch (e){ /* 忽略 */ }
+    }, 900);
+  } else {
+    for (var j = 0; j < newly.length; j++) trophyToast(newly[j]);
+  }
+  return newly.length;
+}
+
+/** 兼容别名（内部旧调用 / 调试用） */
+function checkTrophies(silent){ return checkAchievements(silent); }
+
+/* ---------- 奖杯墙界面 ---------- */
+var TROPHY_REFS = { built:false, cards:{}, cats:{}, filtersBound:false };
+var trophyFilter = 'all';
+
+function setTrophyFilter(f){ trophyFilter = f || 'all'; updateTrophyView(); }
+
+function buildTrophyUI(){
+  var host = E('tro-cats');
+  if (!host) return;
+
+  /* 分类筛选标签：全部 / 6 大分类 */
+  var fHost = E('tro-filters');
+  if (fHost && !fHost.children.length){
+    var fHtml = '<button class="ach-tab on" data-tro-filter="all">全部</button>';
+    for (var fc = 0; fc < TROPHY_CATS.length; fc++){
+      fHtml += '<button class="ach-tab" data-tro-filter="' + TROPHY_CATS[fc].id + '">' + TROPHY_CATS[fc].name + '</button>';
+    }
+    fHost.innerHTML = fHtml;
+  }
+  if (fHost && !TROPHY_REFS.filtersBound){
+    TROPHY_REFS.filtersBound = true;
+    fHost.addEventListener('click', function(ev){
+      var btn = ev.target.closest('button[data-tro-filter]');
+      if (!btn) return;
+      setTrophyFilter(btn.dataset.troFilter);
+    });
+  }
+
+  if (TROPHY_REFS.built && host.children.length) return;
+  host.innerHTML = '';
+  TROPHY_REFS = { built:true, cards:{}, cats:{}, filtersBound:true };
+
+  for (var c = 0; c < TROPHY_CATS.length; c++){
+    var cat = TROPHY_CATS[c];
+    var list = [];
+    for (var i = 0; i < TROPHIES.length; i++) if (TROPHIES[i].cat === cat.id) list.push(TROPHIES[i]);
+
+    var block = document.createElement('div');
+    block.className = 'tro-cat';
+    block.dataset.cat = cat.id;
+    block.innerHTML =
+      '<div class="tro-cat-head"><b>' + cat.name + '</b>' +
+        '<span class="tro-cat-sum"><b data-f="cnt">0</b> / ' + list.length + '</span></div>' +
+      '<div class="tro-cat-bar"><i data-f="fill" style="width:0%"></i></div>' +
+      '<div class="tro-grid"></div>';
+    host.appendChild(block);
+    var grid = block.querySelector('.tro-grid');
+    var catRef = { block: block, cnt: block.querySelector('[data-f="cnt"]'), fill: block.querySelector('[data-f="fill"]'), cards: [] };
+
+    for (var j = 0; j < list.length; j++){
+      (function(def){
+        var tier = trophyTierOf(def);
+        var card = document.createElement('div');
+        card.className = 'tro-card tier-' + def.tier + ' locked';
+        card.dataset.tro = def.id;
+        card.innerHTML =
+          '<div class="tro-card-top">' +
+            '<span class="tro-tier ' + def.tier + '">' + tier.name + '</span>' +
+            '<span class="tro-pts">' + tier.points + ' 点 · ' + tier.ap + ' AP</span>' +
+          '</div>' +
+          '<div class="tro-name">' + def.name + '</div>' +
+          '<div class="tro-cond">' + (def.desc || def.cond) + '</div>' +
+          (def.flavor ? ('<div class="tro-flavor">「' + def.flavor + '」</div>') : '') +
+          '<div class="tro-state" data-f="state">未达成</div>';
+        grid.appendChild(card);
+        var ref = { node: card, state: card.querySelector('[data-f="state"]'), def: def, tier: tier };
+        TROPHY_REFS.cards[def.id] = ref;
+        catRef.cards.push(ref);
+      })(list[j]);
+    }
+    TROPHY_REFS.cats[cat.id] = catRef;
+  }
+}
+
+function updateTrophyView(){
+  if (!E('view-trophies')) return;
+  if (!TROPHY_REFS.built || !E('tro-cats') || !E('tro-cats').children.length) buildTrophyUI();
+  var st = trophyStats();
+  setText(E('tro-points'), String(st.points));
+  setText(E('tro-count'), String(st.count));
+  setText(E('tro-ap'), fmt(st.ap));
+  var pass = E('tro-passives');
+  if (pass){
+    setText(pass,
+      '当前被动（全难度永久）：主线与冒险全攻防 ×' + fmtMult(st.mainMul) +
+      ' · 全局 EXP ×' + fmtMult(st.expMul) +
+      ' · 装备掉落率 ×' + fmtMult(st.dropMul) +
+      ' ｜ 每 1 点：主线与冒险全攻防 +2.0% / EXP +1.5% / 掉率 +1.0%（60 点满：×2.20 / ×1.90 / ×1.60）');
+  }
+
+  var unlockedMap = (gameState.achievements && gameState.achievements.unlocked) ? gameState.achievements.unlocked : {};
+  for (var id in TROPHY_REFS.cards){
+    var ref = TROPHY_REFS.cards[id];
+    var on = !!unlockedMap[id];
+    ref.node.classList.toggle('locked', !on);
+    ref.node.classList.toggle('done', on);
+    setText(ref.state, on ? ('已达成 · +' + ref.tier.ap + ' AP') : '未达成');
+  }
+  for (var cid in TROPHY_REFS.cats){
+    var cat = TROPHY_REFS.cats[cid];
+    cat.block.hidden = (trophyFilter !== 'all' && cid !== trophyFilter);
+    var done = 0;
+    for (var k = 0; k < cat.cards.length; k++) if (unlockedMap[cat.cards[k].def.id]) done++;
+    setText(cat.cnt, String(done));
+    setBar(cat.fill, cat.cards.length ? (done / cat.cards.length * 100) : 0, done >= cat.cards.length);
+  }
+  /* 筛选标签高亮 */
+  var fBtns = document.querySelectorAll('#tro-filters [data-tro-filter]');
+  for (var fb = 0; fb < fBtns.length; fb++) fBtns[fb].classList.toggle('on', fBtns[fb].dataset.troFilter === trophyFilter);
+}
+
+/* 数据驱动收尾：为 36 项奖杯补齐 pts / ap / desc / flavor / check(state)（v0.25.0 实装提示词要求） */
+(function(){
+  for (var i = 0; i < TROPHIES.length; i++){
+    (function(def){
+      var tier = trophyTierOf(def);
+      def.pts = tier.points;
+      def.ap = tier.ap;
+      def.desc = def.desc || def.cond || '';
+      def.flavor = def.flavor || '';
+      def.check = function(state){
+        var fn = TROPHY_CHECKS[def.id];
+        if (!fn) return false;
+        if (!state || state === gameState) return !!fn();
+        var prev = gameState;
+        gameState = state;
+        try { return !!fn(); } catch (e){ return false; } finally { gameState = prev; }
+      };
+    })(TROPHIES[i]);
+  }
+})();

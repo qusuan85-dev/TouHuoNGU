@@ -12,11 +12,12 @@ function bagSize(){
   return Math.max(BAG_MIN, Math.min(bagSizeCap(), Math.floor(n)));
 }
 
-/** 当前饰品槽数（1 ~ 4）。v0.21.3：委托板 QP 商店「额外饰品装备槽」再 +1，硬顶从 3 提到 4 */
+/** 当前饰品槽数（1 ~ 5）。v0.21.3：委托板 QP 商店再 +1；v0.25.0：邪恶奇迹「邪恶第五饰品槽」再 +1，硬顶 5 */
 function trinketSlotCount(){
   var n = (gameState && gameState.inventory) ? gameState.inventory.trinketSlots : 1;
   if (typeof n !== 'number' || !isFinite(n)) n = 1;
   if (typeof qpTrinketSlotUnlocked === 'function' && qpTrinketSlotUnlocked()) n += 1;
+  if (typeof evilWishLv === 'function' && evilWishLv('ew_acc_slot') > 0) n += 1;
   return Math.max(1, Math.min(TRINKET_MAX, Math.floor(n)));
 }
 
@@ -319,6 +320,15 @@ function expGainMul(){
   }
   if (!(isFinite(evilMul) && evilMul > 0)) evilMul = 1;
   mul *= evilMul;
+  /* v0.25.0：成就奖杯墙每点 EXP +1.5%（独立乘区）+ 邪恶奇迹「三币大丰收」每级 EXP +15% */
+  if (typeof trophyExpMul === 'function'){
+    var troExp = trophyExpMul();
+    if (isFinite(troExp) && troExp > 0) mul *= troExp;
+  }
+  if (typeof evilWishExpMul === 'function'){
+    var ewExp = evilWishExpMul();
+    if (isFinite(ewExp) && ewExp > 0) mul *= ewExp;
+  }
   /* 微调 / 寻宝的指数项可能顶到 double 上限：收口到 NUM_MAX，避免奖励算出 Infinity */
   if (!isFinite(mul) || mul > NUM_MAX) return NUM_MAX;
   return mul > 0 ? mul : 1;
@@ -352,13 +362,18 @@ function adventureStats(){
   var cookAdv = (typeof cookingAdvAuraMul === 'function') ? cookingAdvAuraMul() : 1;
   var advAura = evilAll * chalAdv * cookAdv;
   if (!(advAura > 0) || !isFinite(advAura)) advAura = 1;
-  var power = Math.floor((b.power + eq.power) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * cardAdv * evilAdv * (1 + eq.advPowerPct / 100) * advAura);
-  var tough = Math.floor((b.toughness + eq.toughness) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * cardAdv * evilAdv * (1 + eq.advToughPct / 100) * advAura);
+  /* v0.25.0：邪恶微调·冒险 × 邪恶奇迹·畜生界生存法则 × 成就奖杯（三者为独立乘区，全难度永久） */
+  var evilWishAdv = (typeof evilWishAdvMul === 'function') ? evilWishAdvMul() : 1;
+  var troAdv = (typeof trophyAdvMul === 'function') ? trophyAdvMul() : 1;
+  var advMul = (typeof evilHackMul === 'function' ? evilHackMul('eh_adv') : 1) * evilWishAdv * troAdv;
+  if (!(advMul > 0) || !isFinite(advMul)) advMul = 1;
+  var power = Math.floor((b.power + eq.power) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * cardAdv * evilAdv * (1 + eq.advPowerPct / 100) * advAura * advMul);
+  var tough = Math.floor((b.toughness + eq.toughness) * m * nguMul * wMul * dgMul * tkAdv * qpStatsMul() * misc8Mul(4) * cardAdv * evilAdv * (1 + eq.advToughPct / 100) * advAura * advMul);
 
   return {
     power: power,
     toughness: tough,
-    maxHp: Math.floor((b.maxHp * m * advAura + tough * 5) * (1 + eq.hpMaxPct / 100)),
+    maxHp: Math.floor((b.maxHp * m * advAura * advMul + tough * 5) * (1 + eq.hpMaxPct / 100)),
     /* v0.20.5：经验商店「冒险基础生命恢复」直接加在基础恢复层 */
     regen: ((b.regen * m) + shopAdvRegenFlat() + Number((tough * 0.15).toFixed(1))) *
            (1 + (eq.hpRegenPct || 0) / 100)
@@ -2041,6 +2056,9 @@ function destroyItemAt(where, key){
 
   inv.selected = null;
   pushLog('已销毁「' + label + '」', 'warn');
+  /* v0.25.0：成就奖杯「断舍离巫女」计数 */
+  if (gameState.stats) gameState.stats.trashUsed = Math.min(9007199254740991, Math.max(0, intOf(gameState.stats.trashUsed)) + 1);
+  if (typeof markAchFlag === 'function') markAchFlag('trashedItem');
   return label;
 }
 
@@ -2168,7 +2186,10 @@ function bindTrashZone(){
 /** 泰坦冷却实际值（受时间褶皱减免） */
 function titanCooldownEff(def){
   if (!def) return 0;
-  return def.cooldown * (1 - nguMagicEffects().cdPct / 100) * (1 - challengeBonus().titanCdPct / 100);
+  /* v0.25.0：邪恶奇迹「泰坦闹钟加速器」每级全部泰坦刷新冷却 -2% */
+  var ewCd = (typeof evilWishTitanCdPct === 'function') ? evilWishTitanCdPct() : 0;
+  var ewMul = Math.max(0.2, 1 - ewCd / 100);
+  return def.cooldown * (1 - nguMagicEffects().cdPct / 100) * (1 - challengeBonus().titanCdPct / 100) * ewMul;
 }
 
 /* =========================================================
@@ -3589,7 +3610,7 @@ function saveLoadout(idx){
   if (!(idx >= 0 && idx < loadoutSlotCount())) return;
   if (!gameState.inventory.loadouts) gameState.inventory.loadouts = [null, null, null, null, null];
   var eq = gameState.inventory.equipped;
-  var snap = { head:null, body:null, weapon:null, trinket:null, trinket2:null, trinket3:null, trinket4:null };
+  var snap = { head:null, body:null, weapon:null, trinket:null, trinket2:null, trinket3:null, trinket4:null, trinket5:null };
   var any = false;
 
   for (var i = 0; i < EQUIP_SLOT_IDS.length; i++){
@@ -3616,6 +3637,9 @@ function equipLoadout(idx){
   var inv = gameState.inventory;
   var snap = inv.loadouts[idx];
   if (!snap){ toast('方案' + (idx + 1) + ' 还没存过，先点旁边的「存」'); return; }
+  /* v0.25.0：成就奖杯「一键变装秀」——点了有效的换装预设就算使用（当前已穿着同款也算） */
+  if (gameState.stats) gameState.stats.loadoutUsed = Math.max(1, intOf(gameState.stats.loadoutUsed));
+  if (typeof markAchFlag === 'function') markAchFlag('usedLoadout');
 
   var missing = [];
   var changed = 0;

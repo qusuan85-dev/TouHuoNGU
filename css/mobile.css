@@ -301,9 +301,9 @@
   .ach-grid{ grid-template-columns:1fr; }
   .stat-grid{ grid-template-columns:1fr; }
   .mt-row{
-    grid-template-columns:68px repeat(14, minmax(0,1fr)) 44px;
+    grid-template-columns:68px repeat(18, minmax(0,1fr)) 44px;
     font-size:9px;
-    min-width:760px;   /* v0.24.0：14 来源列 + 名称 + 最终，窄屏靠 .mult-table 横向滚动 */
+    min-width:960px;   /* v0.25.0：18 来源列 + 名称 + 最终，窄屏靠 .mult-table 横向滚动 */
   }
   .ach-tab{ min-height:34px; }
   .mult-table{ overflow-x:auto; }
@@ -993,4 +993,22 @@
   .cook-shop-cost{ min-width:0; text-align:left; }
   .cook-stats .cook-stat-aura b{ font-size:10.5px; }
   .cook-stats .mg-stat{ flex:1 1 44%; }
+}
+
+/* v0.25.0：成就奖杯墙 / 邪恶微调窄屏适配 */
+@media (max-width: 860px){
+  .tro-grid{ grid-template-columns:1fr; gap:6px; }
+  .tro-card{ min-height:88px; padding:6px 7px; }
+  .tro-name{ font-size:11px; }
+  .tro-passives{ font-size:10px; }
+  .tro-filters .ach-tab{ min-height:34px; }
+  .trophy-toasts{
+    top:calc(var(--m-hud-h, 0px) + env(safe-area-inset-top, 0px) + 6px);
+    right:6px;
+    left:6px;
+    align-items:stretch;
+  }
+  .trophy-toast{ max-width:100%; font-size:10.5px; padding:6px 9px; }
+  .wish-subtabs .ach-tab{ min-height:34px; }
+  .eh-next{ font-size:9.5px; }
 }

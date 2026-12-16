@@ -1422,6 +1422,8 @@ function spellBloodFind(){
 var WISH_REFS = { research:{}, rows:{}, hackRows:{} };
 
 var wishTab = 'wish';
+var wishTreeTab = 'normal';   // v0.25.0：守矢奇迹面板内的 [普通奇迹] / [邪恶奇迹] 切页
+var hackTab = 'normal';       // v0.25.0：隙间微调面板内的 [普通微调] / [邪恶微调] 切页
 
 function wishTabSwitch(tab){
   wishTab = (tab === 'hack') ? 'hack' : 'wish';
@@ -1430,6 +1432,26 @@ function wishTabSwitch(tab){
   if (b) b.hidden = (wishTab !== 'hack');
   var tabs = document.querySelectorAll('[data-wish-tab]');
   for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].dataset.wishTab === wishTab);
+  updateWishView();
+}
+
+function wishTreeSwitch(tree){
+  wishTreeTab = (tree === 'evil') ? 'evil' : 'normal';
+  var a = E('wish-panel-normal'), b = E('wish-panel-evil');
+  if (a) a.hidden = (wishTreeTab !== 'normal');
+  if (b) b.hidden = (wishTreeTab !== 'evil');
+  var tabs = document.querySelectorAll('[data-wish-tree]');
+  for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].dataset.wishTree === wishTreeTab);
+  updateWishView();
+}
+
+function hackTabSwitch(tab){
+  hackTab = (tab === 'evil') ? 'evil' : 'normal';
+  var a = E('hack-panel-normal'), b = E('hack-panel-evil');
+  if (a) a.hidden = (hackTab !== 'normal');
+  if (b) b.hidden = (hackTab !== 'evil');
+  var tabs = document.querySelectorAll('[data-hack-tab]');
+  for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].dataset.hackTab === hackTab);
   updateWishView();
 }
 
@@ -1534,6 +1556,75 @@ function buildWishUI(){
       })(HACK_DEFS[k]);
     }
   }
+
+  /* v0.25.0：邪恶守矢奇迹列表 */
+  var ewHost = E('evil-wish-list');
+  if (ewHost){
+    ewHost.innerHTML = '';
+    for (var ew = 0; ew < EVIL_WISHES.length; ew++){
+      (function(def){
+        var node = document.createElement('div');
+        node.className = 'wish-row evil-wish-row';
+        node.dataset.wish = def.id;
+        node.innerHTML =
+          '<div class="wish-head"><b>' + def.name + '</b>' +
+            '<span class="wish-lv" data-f="lv">Lv.0 / ' + def.maxLv + '</span></div>' +
+          '<div class="wish-desc">' + def.desc + '</div>' +
+          '<div class="money-bar"><i data-f="fill" style="width:0%"></i></div>' +
+          '<div class="wish-foot">' +
+            '<span data-f="cost">—</span>' +
+            '<button class="btn btn-mini" data-wish-toggle="' + def.id + '">激活研究</button>' +
+          '</div>';
+        ewHost.appendChild(node);
+        WISH_REFS.rows[def.id] = {
+          node: node,
+          lv: node.querySelector('[data-f="lv"]'),
+          fill: node.querySelector('[data-f="fill"]'),
+          cost: node.querySelector('[data-f="cost"]'),
+          btn: node.querySelector('[data-wish-toggle]')
+        };
+      })(EVIL_WISHES[ew]);
+    }
+  }
+
+  /* v0.25.0：邪恶隙间微调列表（里程碑徽章 + 距离下一里程碑提示） */
+  var ehHost = E('evil-hack-list');
+  if (ehHost){
+    ehHost.innerHTML = '';
+    WISH_REFS.evilHackRows = {};
+    for (var ek = 0; ek < EVIL_HACKS.length; ek++){
+      (function(def){
+        var node = document.createElement('div');
+        node.className = 'wish-row evil-hack-row';
+        node.dataset.evilhack = def.id;
+        node.innerHTML =
+          '<div class="wish-head"><b>' + def.name + ' <i class="eh-ms-badge" data-f="ms">★×0</i></b>' +
+            '<span class="wish-lv" data-f="lv">Lv.0 / ' + EVIL_HACK_MAX_LEVEL + '</span></div>' +
+          '<div class="wish-desc">' + def.desc + '</div>' +
+          '<div class="eh-next" data-f="next">距离下一里程碑还差 100 级（下一档 ×1.25）</div>' +
+          '<div class="money-bar"><i data-f="fill" style="width:0%"></i></div>' +
+          '<div class="wish-foot">' +
+            '<span data-f="cost">—</span>' +
+            '<span class="money-acts">' +
+              '<button class="btn btn-mini" data-evilhack-act="sub">−</button>' +
+              '<button class="btn btn-mini" data-evilhack-act="add">+</button>' +
+              '<button class="btn btn-mini" data-evilhack-act="cap">上限</button>' +
+              '<button class="btn btn-mini" data-evilhack-act="reclaim">回收</button>' +
+            '</span>' +
+          '</div>';
+        ehHost.appendChild(node);
+        WISH_REFS.evilHackRows[def.id] = {
+          node: node,
+          lv: node.querySelector('[data-f="lv"]'),
+          ms: node.querySelector('[data-f="ms"]'),
+          next: node.querySelector('[data-f="next"]'),
+          fill: node.querySelector('[data-f="fill"]'),
+          cost: node.querySelector('[data-f="cost"]'),
+          btns: node.querySelectorAll('[data-evilhack-act]')
+        };
+      })(EVIL_HACKS[ek]);
+    }
+  }
 }
 
 function wishPoolValue(key){
@@ -1550,7 +1641,8 @@ function wishPoolSet(key, v){
 }
 
 function wishPoolAct(key, act){
-  if (!wishUnlocked()){ toast(wishLockHint()); return; }
+  /* v0.25.0：邪恶奇迹与普通奇迹共享研究池；任一树解锁即可投入 */
+  if (!wishUnlocked() && !evilWishOwned()){ toast(wishLockHint()); return; }
   if (key === 'm' && magicSealBlock()) return;
   var cur = wishPoolValue(key);
   var idle = Math.floor(key === 'e' ? gameState.energy.idle : key === 'm' ? gameState.magic.idle : gameState.faith.idle);
@@ -1568,10 +1660,24 @@ function wishPoolAct(key, act){
 function updateWishView(){
   if (!E('view-wish')) return;
   var on = wishUnlocked();
+  var evOn = evilWishOwned();
+  var poolOn = on || evOn;
   var hk = hackUnlocked();
+  var ehOwned = evilHackOwned();
+  var ehk = evilHackUnlocked();
+  var activeAll = wishActiveIds();
+  var activeN = activeAll.length;
   setText(E('wish-faith'), fmt(gameState.faith.current) + ' / ' + fmt(faithCapEff()));
-  setText(E('wish-slots'), wishActiveIds().length + ' / ' + wishSlots());
-  setText(E('wish-rate'), fmtRate(wishSecRate()) + ' / 秒（均分给 ' + Math.max(1, wishActiveIds().length) + ' 条）');
+  setText(E('wish-slots'), activeN + ' / ' + wishSlots());
+  /* v0.25.0：两棵树指数不同，分别显示研究速率（共 N 条均分） */
+  var rateTxt;
+  if (evOn){
+    rateTxt = (on ? ('普通 ' + fmtRate(wishSecRate('normal')) + ' / 秒 · ') : '') +
+              '邪恶 ' + fmtRate(evilWishSecRate()) + ' / 秒（共 ' + Math.max(1, activeN) + ' 条均分）';
+  } else {
+    rateTxt = fmtRate(wishSecRate('normal')) + ' / 秒（均分给 ' + Math.max(1, activeN) + ' 条）';
+  }
+  setText(E('wish-rate'), rateTxt);
 
   var poolNames = { e:'灵力', m:'魔力', f:'信仰' };
   for (var k in WISH_REFS.research){
@@ -1579,14 +1685,15 @@ function updateWishView(){
     if (!r) continue;
     var v = wishPoolValue(k);
     setText(r.info, fmt(v) + ' 点' + poolNames[k]);
-    setText(r.hint, !on ? wishLockHint()
-      : (k === 'f' ? '信仰权重最高：开方指数 0.28' : '开方指数 0.18'));
-    r.node.classList.toggle('locked', !on);
+    setText(r.hint, !poolOn ? wishLockHint()
+      : (evOn ? (k === 'f' ? '信仰权重最高：普通 0.28 / 邪恶 0.24' : '开方指数：普通 0.18 / 邪恶 0.14')
+              : (k === 'f' ? '信仰权重最高：开方指数 0.28' : '开方指数 0.18')));
+    r.node.classList.toggle('locked', !poolOn);
     if (r.btns){
       for (var bi = 0; bi < r.btns.length; bi++){
         var bEl = r.btns[bi];
         var subtract = (bEl.dataset.poolAct === 'sub');
-        bEl.disabled = !on || (subtract && wishPoolValue(k) < 1);
+        bEl.disabled = !poolOn || (subtract && wishPoolValue(k) < 1);
       }
     }
   }
@@ -1599,7 +1706,7 @@ function updateWishView(){
     var maxed = lv >= def.maxLv;
     var cost = wishCost(def);
     var pct = maxed ? 100 : Math.min(100, (wishProg(def.id) / cost) * 100);
-    var wFull = !maxed && barLocked(cost, wishSecRate() / Math.max(1, wishActiveIds().length));
+    var wFull = !maxed && barLocked(cost, wishSecRate('normal') / Math.max(1, activeN));
     setText(refs.lv, 'Lv.' + lv + ' / ' + def.maxLv);
     setText(refs.cost, maxed ? '已满级' : ('下一级 ' + fmt(cost) + ' 进度'));
     setBar(refs.fill, pct, wFull);
@@ -1609,6 +1716,37 @@ function updateWishView(){
     refs.node.classList.toggle('maxed', maxed);
     refs.btn.disabled = !on || maxed;
     refs.btn.textContent = gameState.wish.active[def.id] ? '研究中（点击停研）' : (maxed ? '已满级' : '激活研究');
+  }
+
+  /* v0.25.0：邪恶守矢奇迹行 */
+  var ewLockNote = E('evil-wish-lock');
+  if (ewLockNote){
+    ewLockNote.hidden = evOn;
+    if (!evOn) setText(ewLockNote, '邪恶守矢奇迹需要邪恶难度历史最高击败第 ' + ((EVIL_WISH_CONFIG && EVIL_WISH_CONFIG.unlockEvilStage) || 18) + ' 关后解锁（当前邪恶最高：第 ' + evilBestStageHist() + ' 关）。可以先预览全部 10 项效果。');
+  }
+  for (var ei = 0; ei < EVIL_WISHES.length; ei++){
+    var edef = EVIL_WISHES[ei];
+    var erefs = WISH_REFS.rows[edef.id];
+    if (!erefs) continue;
+    var eLv = wishLv(edef.id);
+    var eMaxed = eLv >= edef.maxLv;
+    var eCost = wishCost(edef);
+    var eReq = evilWishReqMet(edef);
+    var eActive = !!(gameState.evilWishes && gameState.evilWishes.active[edef.id]);
+    var eCan = evOn && eReq;
+    var ePct = eMaxed ? 100 : Math.min(100, (wishProg(edef.id) / eCost) * 100);
+    var eFull = eCan && !eMaxed && barLocked(eCost, evilWishSecRate() / Math.max(1, activeN));
+    setText(erefs.lv, 'Lv.' + eLv + ' / ' + edef.maxLv);
+    setText(erefs.cost, !evOn ? ('邪恶第 ' + ((EVIL_WISH_CONFIG && EVIL_WISH_CONFIG.unlockEvilStage) || 18) + ' 关解锁')
+      : (!eReq ? ('需先击败邪恶第 ' + edef.unlockEvilStage + ' 关')
+      : (eMaxed ? '已满级' : ('下一级 ' + fmt(eCost) + ' 进度'))));
+    setBar(erefs.fill, ePct, eFull);
+    erefs.node.classList.toggle('fullspeed', eFull);
+    erefs.node.classList.toggle('active', eActive && eCan);
+    erefs.node.classList.toggle('maxed', eMaxed);
+    erefs.node.classList.toggle('locked', !eCan);
+    erefs.btn.disabled = !eCan || eMaxed;
+    erefs.btn.textContent = !evOn ? '未解锁' : (!eReq ? '关卡未达标' : (eActive ? '研究中（点击停研）' : (eMaxed ? '已满级' : '激活研究')));
   }
 
   var msWrap = E('hack-ms-wrap');
@@ -1653,6 +1791,45 @@ function updateWishView(){
         var hb = hr.btns[hi];
         var hSub = (hb.dataset.hackAct === 'sub');
         hb.disabled = !hk || (hSub && alloc2 < 1);
+      }
+    }
+  }
+
+  /* v0.25.0：邪恶隙间微调行 */
+  var ehLockNote = E('evil-hack-lock');
+  if (ehLockNote){
+    ehLockNote.hidden = ehOwned;
+    if (!ehOwned) setText(ehLockNote, evilHackLockHint() + '（当前邪恶最高：第 ' + evilBestStageHist() + ' 关）。可以先预览 6 项效果。');
+    else if (!ehk) setText(ehLockNote, '仅在邪恶难度下可向邪恶微调投入信仰；等级 / 进度 / 倍率 100% 永久保留（当前为普通难度：进度暂停，分配在切难度 / 重生时回收）。');
+  }
+  for (var ej = 0; ej < EVIL_HACKS.length; ej++){
+    var ehdef = EVIL_HACKS[ej];
+    var ehr = WISH_REFS.evilHackRows ? WISH_REFS.evilHackRows[ehdef.id] : null;
+    if (!ehr) continue;
+    var eLv2 = evilHackLv(ehdef.id);
+    var eCost2 = evilHackCost(ehdef.id);
+    var eAlloc2 = evilHackAllocLv(ehdef.id);
+    var eStep = evilHackMilestoneStep();
+    var eMs = evilHackMilestones(ehdef.id);
+    var eNeed = tickNeed(eCost2, evilHackSecRate());
+    var eNextIn = (Math.floor(eLv2 / eStep) + 1) * eStep - eLv2;
+    setText(ehr.lv, 'Lv.' + eLv2 + ' / ' + EVIL_HACK_MAX_LEVEL + ' · 已分配 ' + eAlloc2 + (ehk ? (' / 满速 ' + fmt(eNeed)) : ''));
+    setText(ehr.ms, '★×' + eMs);
+    setText(ehr.next, eLv2 >= EVIL_HACK_MAX_LEVEL ? '已达上限（里程碑 ★×' + eMs + '）'
+      : ('距离下一里程碑还差 ' + eNextIn + ' 级（下一档 ×1.25；当前每 ' + eStep + ' 级一档）'));
+    setText(ehr.cost, !ehOwned ? evilHackLockHint()
+      : (!ehk ? '仅在邪恶难度下可投入信仰（当前进度暂停）'
+      : ('成本 ' + fmt(eCost2) + ' 信仰 · 当前加成 ×' + fmtMult(evilHackMul(ehdef.id)))));
+    var eFull2 = ehk && barLocked(eCost2, eAlloc2 * evilHackSecRate());
+    setBar(ehr.fill, Math.min(100, (evilHackProg(ehdef.id) / eCost2) * 100), eFull2);
+    ehr.node.classList.toggle('fullspeed', eFull2);
+    ehr.node.classList.toggle('locked', !ehk);
+    ehr.node.classList.toggle('ms-hit', eMs > 0);
+    if (ehr.btns){
+      for (var ebi = 0; ebi < ehr.btns.length; ebi++){
+        var eb = ehr.btns[ebi];
+        var eAct = eb.dataset.evilhackAct;
+        eb.disabled = !ehk || ((eAct === 'sub' || eAct === 'reclaim') && eAlloc2 < 1);
       }
     }
   }
@@ -2739,19 +2916,20 @@ function faithCapEff(){
   if (challengeBonus().cirnoLock) return 99;   // ⑨⑨！
   var mul = 1 + (equipBonus().faithCapPct || 0) / 100;
   if (selloutHas('moriya_badge')) mul *= 1.3;
-  return f.cap * mul * macMul('purple') * qpCapMul() * cardMul('cap');
+  /* v0.25.0：邪恶微调 · 信仰裂变循环（上限）+ 邪恶奇迹 · 信仰实体化（上限与功率） */
+  return f.cap * mul * macMul('purple') * qpCapMul() * cardMul('cap') * evilHackMul('eh_faith') * evilWishFaithMul();
 }
 
-/** 信仰效率：基础 × (1 + 装备效率%) × 香火鼎盛 */
+/** 信仰效率：基础 × (1 + 装备效率%) × 香火鼎盛 × 邪恶奇迹 · 信仰实体化（功率） */
 function faithPowerEff(){
   var f = gameState.faith;
-  return f.power * (1 + (equipBonus().faithPowerPct || 0) / 100) * wishFaithMul() * cardMul('eff');
+  return f.power * (1 + (equipBonus().faithPowerPct || 0) / 100) * wishFaithMul() * cardMul('eff') * evilWishFaithMul();
 }
 
-/** 信仰恢复：基础 × (1 + 装备恢复%) × 香火鼎盛 × 徽章 ×1.3 */
+/** 信仰恢复：基础 × (1 + 装备恢复%) × 香火鼎盛 × 徽章 ×1.3 × 邪恶微调 · 信仰裂变循环 */
 function faithBarsEff(){
   var f = gameState.faith;
-  var mul = (1 + (equipBonus().faithBarsPct || 0) / 100) * wishFaithMul();
+  var mul = (1 + (equipBonus().faithBarsPct || 0) / 100) * wishFaithMul() * evilHackMul('eh_faith');
   if (selloutHas('moriya_badge')) mul *= 1.3;
   return f.bars * mul * macMul('purple') * cardMul('eff');   // 小神灵：紫欲（信仰恢复）+ 四季卡牌效率
 }
@@ -2763,6 +2941,9 @@ function calcFaithUsed(){
   var used = gameState.wish ? (gameState.wish.fAlloc || 0) : 0;
   if (gameState.hack && gameState.hack.alloc){
     for (var k in gameState.hack.alloc) used += gameState.hack.alloc[k] || 0;
+  }
+  if (gameState.evilHacks && gameState.evilHacks.allocated){
+    for (var ek in gameState.evilHacks.allocated) used += gameState.evilHacks.allocated[ek] || 0;
   }
   return used;
 }
@@ -2789,6 +2970,14 @@ function stepFaith(dt){
         over -= take;
       }
     }
+    if (over > 0 && gameState.evilHacks && gameState.evilHacks.allocated){
+      for (var ek in gameState.evilHacks.allocated){
+        if (over <= 0) break;
+        var takeE = Math.min(gameState.evilHacks.allocated[ek] || 0, Math.ceil(over));
+        gameState.evilHacks.allocated[ek] = Math.max(0, (gameState.evilHacks.allocated[ek] || 0) - takeE);
+        over -= takeE;
+      }
+    }
     if (over > 0 && gameState.wish){
       var take2 = Math.min(gameState.wish.fAlloc || 0, Math.ceil(over));
       gameState.wish.fAlloc = Math.max(0, (gameState.wish.fAlloc || 0) - take2);
@@ -2801,6 +2990,9 @@ function stepFaith(dt){
 function reclaimFaith(){
   gameState.wish.fAlloc = 0;
   for (var k in gameState.hack.alloc) gameState.hack.alloc[k] = 0;
+  if (gameState.evilHacks && gameState.evilHacks.allocated){
+    for (var ek in gameState.evilHacks.allocated) gameState.evilHacks.allocated[ek] = 0;
+  }
   refreshFaithIdle();
 }
 
@@ -2810,10 +3002,75 @@ function wishLevelSum(){
   return n;
 }
 
+/** 邪恶守矢奇迹总等级（只算 10 项邪恶奇迹） */
+function evilWishLevelSum(){
+  var n = 0;
+  for (var i = 0; i < EVIL_WISHES.length; i++) n += wishLv(EVIL_WISHES[i].id);
+  return n;
+}
+
+/** 守矢奇迹总等级（普通 + 邪恶；成就奖杯 / 统计 / 离线报告用） */
+function wishAllLevelSum(){ return wishLevelSum() + evilWishLevelSum(); }
+
 function hackLevelSum(){
   var n = 0;
   for (var i = 0; i < HACK_DEFS.length; i++) n += hackLv(HACK_DEFS[i].id);
   return n;
+}
+
+/** 邪恶隙间微调总等级 */
+function evilHackLevelSum(){
+  var n = 0;
+  for (var i = 0; i < EVIL_HACKS.length; i++) n += evilHackLv(EVIL_HACKS[i].id);
+  return n;
+}
+
+/** 隙间微调总等级（普通 + 邪恶；统计 / 离线报告用） */
+function hackAllLevelSum(){ return hackLevelSum() + evilHackLevelSum(); }
+
+/* =========================================================
+   v0.25.0：邪恶树解锁辅助
+   · 解锁条件看「邪恶难度历史最高关」（永远保留，切回普通也不丢）
+   · 邪恶微调投入只在邪恶难度下开放；邪恶奇迹按设计稿仅要求邪恶历史关 18（可在任意难度研究）
+   ========================================================= */
+function evilBestStageHist(){
+  var e = gameState && gameState.evil;
+  var n = e ? Math.max(0, Math.floor(numOr(e.bestStage, 0))) : 0;
+  n = Math.max(n, Math.floor(numOr(gameState && gameState.evilBestStage, 0)));
+  if (typeof isEvil === 'function' && isEvil()){
+    n = Math.max(n, Math.floor(numOr(gameState.incursion && gameState.incursion.bestStageEver, 0)));
+  }
+  return n;
+}
+
+function evilHackOwned(){
+  /* v0.25.0 实装提示词：动态判定 (gameState.evilBestStage || 0) >= 15（evilBestStageHist 同时兼容 evil.bestStage） */
+  return evilBestStageHist() >= ((EVIL_HACK_CONFIG && EVIL_HACK_CONFIG.unlockEvilStage) || 15);
+}
+
+function evilHackUnlocked(){
+  return evilHackOwned() && (typeof isEvil === 'function') && !!isEvil();
+}
+
+function evilHackLockHint(){
+  if (!evilHackOwned()) return '邪恶隙间微调要邪恶难度历史击败第 ' + ((EVIL_HACK_CONFIG && EVIL_HACK_CONFIG.unlockEvilStage) || 15) + ' 关后解锁';
+  return '仅在邪恶难度下可向邪恶微调投入信仰';
+}
+
+function evilWishOwned(){
+  /* 动态判定 (gameState.evilBestStage || 0) >= 18 */
+  return evilBestStageHist() >= ((EVIL_WISH_CONFIG && EVIL_WISH_CONFIG.unlockEvilStage) || 18);
+}
+
+function evilWishLockHint(){
+  return '邪恶守矢奇迹要邪恶难度历史击败第 ' + ((EVIL_WISH_CONFIG && EVIL_WISH_CONFIG.unlockEvilStage) || 18) + ' 关后解锁';
+}
+
+/** 单条邪恶奇迹的前置（树解锁 + 额外邪恶关数前置） */
+function evilWishReqMet(def){
+  if (!def || !evilWishOwned()) return false;
+  var need = def.unlockEvilStage || 0;
+  return need <= 0 || evilBestStageHist() >= need;
 }
 
 /* =========================================================
@@ -2829,16 +3086,33 @@ function wishUnlocked(){
 
 function wishDef(id){
   for (var i = 0; i < WISH_DEFS.length; i++) if (WISH_DEFS[i].id === id) return WISH_DEFS[i];
+  for (var j = 0; j < EVIL_WISHES.length; j++) if (EVIL_WISHES[j].id === id) return EVIL_WISHES[j];
   return null;
 }
 
+/** 奇迹属于哪棵树：'evil'（ew_ 前缀，存 gameState.evilWishes） / 'normal'（存 gameState.wish） */
+function wishTreeOf(def){
+  if (!def || !def.id) return 'normal';
+  return def.id.indexOf('ew_') === 0 ? 'evil' : 'normal';
+}
+
+function wishStoreOf(id){
+  return (typeof id === 'string' && id.indexOf('ew_') === 0)
+    ? (gameState.evilWishes || { active:{}, levels:{}, progress:{} })
+    : (gameState.wish || { active:{}, lv:{}, prog:{} });
+}
+
 function wishLv(id){
-  var v = gameState.wish && gameState.wish.lv ? gameState.wish.lv[id] : 0;
+  var st = wishStoreOf(id);
+  var map = st ? (st.levels || st.lv) : null;
+  var v = map ? map[id] : 0;
   return (typeof v === 'number' && isFinite(v)) ? Math.max(0, Math.floor(v)) : 0;
 }
 
 function wishProg(id){
-  var v = gameState.wish && gameState.wish.prog ? gameState.wish.prog[id] : 0;
+  var st = wishStoreOf(id);
+  var map = st ? (st.progress || st.prog) : null;
+  var v = map ? map[id] : 0;
   return (typeof v === 'number' && isFinite(v)) ? Math.max(0, v) : 0;
 }
 
@@ -2851,8 +3125,8 @@ function wishCost(def){
 
 function wishMaxed(def){ return !!def && wishLv(def.id) >= def.maxLv; }
 
-/** 可同时激活的奇迹数量：1 + 双倍愿望位等级 */
-function wishSlots(){ return 1 + wishLv('wish_slot'); }
+/** 可同时激活的奇迹数量：1 + 双倍愿望位等级 + 第四奇迹神龛（3 → 4，普通 / 邪恶奇迹共用槽位） */
+function wishSlots(){ return 1 + wishLv('wish_slot') + evilWishLv('ew_wish_slot'); }
 
 function wishActiveIds(){
   var out = [];
@@ -2860,20 +3134,40 @@ function wishActiveIds(){
     var def = WISH_DEFS[i];
     if (stageRequirementMet(def) && gameState.wish.active[def.id]) out.push(def.id);
   }
+  if (evilWishOwned()){
+    for (var j = 0; j < EVIL_WISHES.length; j++){
+      var edef = EVIL_WISHES[j];
+      if (evilWishReqMet(edef) && gameState.evilWishes.active[edef.id]) out.push(edef.id);
+    }
+  }
   return out;
 }
 
-/** 三资源研究池的每秒基础进度：三资源乘积开方（信仰权重更高，防老资源秒杀奇迹） */
-function wishBaseRate(){
+/**
+ * 三资源研究池的每秒基础进度（按树区分指数）：
+ *   普通奇迹：E^0.18 × M^0.18 × R3^0.28 × 3
+ *   邪恶奇迹：E^0.14 × M^0.14 × R3^0.24 × 3（信仰权重显著更高）
+ */
+function wishBaseRateFor(tree){
   var w = gameState.wish;
   var e = Math.max(0, Math.floor(w.eAlloc || 0));
   var m = Math.max(0, Math.floor(w.mAlloc || 0));
   var f = Math.max(0, Math.floor(w.fAlloc || 0));
-  return Math.pow(1 + e * energyPowerEff(), 0.18) *
-         Math.pow(1 + m * magicPowerEff(), 0.18) *
-         Math.pow(1 + f * faithPowerEff(), 0.28) *
+  var expE = 0.18, expM = 0.18, expF = 0.28;
+  if (tree === 'evil'){
+    var cfg = EVIL_WISH_CONFIG || {};
+    expE = (typeof cfg.expE === 'number') ? cfg.expE : 0.14;
+    expM = (typeof cfg.expM === 'number') ? cfg.expM : 0.14;
+    expF = (typeof cfg.expF === 'number') ? cfg.expF : 0.24;
+  }
+  return Math.pow(1 + e * energyPowerEff(), expE) *
+         Math.pow(1 + m * magicPowerEff(), expM) *
+         Math.pow(1 + f * faithPowerEff(), expF) *
          3;
 }
+
+function wishBaseRate(){ return wishBaseRateFor('normal'); }
+function evilWishBaseRate(){ return wishBaseRateFor('evil'); }
 
 /** 研究速度倍率：装备/套装/徽章/隙间微调 */
 function wishSpeedMul(){
@@ -2892,44 +3186,75 @@ function wishSpeedMul(){
   return (1 + pct / 100) * misc4W * misc6W * diggerWishMul() * macW * cardMul('wish') * evilWishW;
 }
 
-/** 每秒分给每条激活奇迹的进度（先算总速率，再按激活数均分） */
-function wishSecRate(){
+/** 每秒总进度（按树算，三池齐投 ×1.5；返回该树总速率，尚未按激活条数均分） */
+function wishSecRate(tree){
   var w = gameState.wish;
   var all = (w.eAlloc > 0) && (w.mAlloc > 0) && (w.fAlloc > 0);
-  return wishBaseRate() * (all ? 1.5 : 1.0) * wishSpeedMul();
+  return wishBaseRateFor(tree === 'evil' ? 'evil' : 'normal') * (all ? 1.5 : 1.0) * wishSpeedMul();
 }
 
+function evilWishSecRate(){ return wishSecRate('evil'); }
+
 function stepWishes(dt){
-  if (!wishUnlocked()) return;
+  if (!wishUnlocked() && !evilWishOwned()) return;
   var ids = wishActiveIds();
   if (!ids.length) return;
-  var rate = wishSecRate() / ids.length;
-  if (rate <= 0) return;
+  var total = ids.length;
 
   for (var i = 0; i < ids.length; i++){
     var def = wishDef(ids[i]);
     if (!def) continue;
-    if ((gameState.wish.lv[def.id] | 0) >= def.maxLv){
-      gameState.wish.prog[def.id] = 0;
-      gameState.wish.active[def.id] = false;   // 满级自动停研，释放槽位与速度
+    var tree = wishTreeOf(def);
+    if (tree === 'evil' && !evilWishReqMet(def)) continue;
+    var st = (tree === 'evil') ? gameState.evilWishes : gameState.wish;
+    if (!st) continue;
+    var lvMap = (tree === 'evil') ? (st.levels || (st.levels = {})) : (st.lv || (st.lv = {}));
+    var progMap = (tree === 'evil') ? (st.progress || (st.progress = {})) : (st.prog || (st.prog = {}));
+    var actMap = (st.active || (st.active = {}));
+    if ((lvMap[def.id] | 0) >= def.maxLv){
+      progMap[def.id] = 0;
+      actMap[def.id] = false;   // 满级自动停研，释放槽位与速度
       continue;
     }
+    var rate = wishSecRate(tree) / total;
+    if (!(rate > 0)) continue;
     var p = clampProgress(wishProg(def.id) + rate * dt);
     var guard = 0;
-    while (p >= wishCost(def) && intOf(gameState.wish.lv[def.id]) < def.maxLv && guard++ < 5000){
+    while (p >= wishCost(def) && intOf(lvMap[def.id]) < def.maxLv && guard++ < 5000){
       p -= wishCost(def);
-      gameState.wish.lv[def.id] = intOf(gameState.wish.lv[def.id]) + 1;
-      pushLog('守矢奇迹：「' + def.name + '」升到 Lv.' + gameState.wish.lv[def.id], 'good');
-      toast('奇迹升阶：' + def.name + ' Lv.' + gameState.wish.lv[def.id]);
+      lvMap[def.id] = intOf(lvMap[def.id]) + 1;
+      var pfx = (tree === 'evil') ? '邪恶奇迹' : '守矢奇迹';
+      pushLog(pfx + '：「' + def.name + '」升到 Lv.' + lvMap[def.id], 'good');
+      toast((tree === 'evil' ? '邪恶奇迹升阶：' : '奇迹升阶：') + def.name + ' Lv.' + lvMap[def.id]);
     }
-    gameState.wish.prog[def.id] = clampProgress(p);
+    progMap[def.id] = clampProgress(p);
   }
 }
 
 /** 激活 / 取消激活（受槽位限制） */
 function wishToggle(id){
   var def = wishDef(id);
-  if (!def || !stageRequirementMet(def)) return;
+  if (!def) return;
+  var tree = wishTreeOf(def);
+  if (tree === 'evil'){
+    if (!evilWishOwned()){ toast(evilWishLockHint()); return; }
+    if (!evilWishReqMet(def)){ toast('需先击败邪恶第 ' + def.unlockEvilStage + ' 关，才能激活「' + def.name + '」'); return; }
+    var es = gameState.evilWishes;
+    if (es.active[id]){
+      es.active[id] = false;
+      updateUI();
+      return;
+    }
+    if (wishMaxed(def)){ toast('「' + def.name + '」已经满级'); return; }
+    if (wishActiveIds().length >= wishSlots()){
+      toast('奇迹槽位已满（' + wishSlots() + ' 个），升「双倍愿望位」或「第四奇迹神龛」可扩容');
+      return;
+    }
+    es.active[id] = true;
+    updateUI();
+    return;
+  }
+  if (!stageRequirementMet(def)) return;
   if (!wishUnlocked()){ toast(wishLockHint()); return; }
   var w = gameState.wish;
   if (w.active[id]){
@@ -3064,27 +3389,30 @@ function stepHackMilestones(){
 }
 
 function stepHacks(dt){
-  if (!hackUnlocked()) return;
-  for (var i = 0; i < HACK_DEFS.length; i++){
-    var d = HACK_DEFS[i];
-    var alloc = hackAllocLv(d.id);
-    if (alloc <= 0) continue;
-    var p = clampProgress(hackProg(d.id) + alloc * hackSecRate() * dt);
-    var guard = 0;
-    while (p >= hackCost(d.id) && guard++ < 5000){
-      p -= hackCost(d.id);
-      gameState.hack.lv[d.id] = intOf(gameState.hack.lv[d.id]) + 1;
-      var lvNow = gameState.hack.lv[d.id];
-      if (lvNow % d.msStep === 0){
-        pushLog('隙间微调：「' + d.name + '」Lv.' + lvNow + ' 触发里程碑 ×' + d.msMul, 'good');
-        toast('隙间微调里程碑：' + d.name + ' ×' + d.msMul);
+  if (hackUnlocked()){
+    for (var i = 0; i < HACK_DEFS.length; i++){
+      var d = HACK_DEFS[i];
+      var alloc = hackAllocLv(d.id);
+      if (alloc <= 0) continue;
+      var p = clampProgress(hackProg(d.id) + alloc * hackSecRate() * dt);
+      var guard = 0;
+      while (p >= hackCost(d.id) && guard++ < 5000){
+        p -= hackCost(d.id);
+        gameState.hack.lv[d.id] = intOf(gameState.hack.lv[d.id]) + 1;
+        var lvNow = gameState.hack.lv[d.id];
+        if (lvNow % d.msStep === 0){
+          pushLog('隙间微调：「' + d.name + '」Lv.' + lvNow + ' 触发里程碑 ×' + d.msMul, 'good');
+          toast('隙间微调里程碑：' + d.name + ' ×' + d.msMul);
+        }
       }
+      gameState.hack.prog[d.id] = clampProgress(p);
     }
-    gameState.hack.prog[d.id] = clampProgress(p);
-  }
 
-  /* 河童黑客脚本：到点收手 */
-  stepHackMilestones();
+    /* 河童黑客脚本：到点收手 */
+    stepHackMilestones();
+  }
+  /* v0.25.0：邪恶微调与普通微调同一入口推进（离线 / 在线统一走 stepHacks） */
+  if (typeof stepEvilHacks === 'function') stepEvilHacks(dt);
 }
 
 /* 便捷：信仰投放速率（1 点信仰每秒产出的进度） */
@@ -3131,6 +3459,113 @@ function hackCap(id){
   if (idle < 1){ toast('闲置信仰不足，无法补足 ' + fmt(need - cur) + ' 点'); return; }
   gameState.hack.alloc[id] = cur + Math.min(need - cur, idle);
   refreshFaithIdle();
+}
+
+/* =========================================================
+   v0.25.0：邪恶隙间微调（Evil Hacks）
+   ========================================================= */
+function evilHackProg(id){
+  var v = gameState.evilHacks && gameState.evilHacks.progress ? gameState.evilHacks.progress[id] : 0;
+  return (typeof v === 'number' && isFinite(v)) ? Math.max(0, v) : 0;
+}
+
+function evilHackAllocLv(id){
+  var v = gameState.evilHacks && gameState.evilHacks.allocated ? gameState.evilHacks.allocated[id] : 0;
+  return (typeof v === 'number' && isFinite(v)) ? Math.max(0, Math.floor(v)) : 0;
+}
+
+/** 单级进度成本 = baseCost × 1.012^lv（baseCost = 20,000,000 = 普通微调初始 40,000 × 500） */
+function evilHackCost(id){
+  var base = (EVIL_HACK_CONFIG && EVIL_HACK_CONFIG.costBase) || 20000000;
+  var g = (EVIL_HACK_CONFIG && EVIL_HACK_CONFIG.costGrowth) || 1.012;
+  var cost = base * Math.pow(g, evilHackLv(id));
+  if (!isFinite(cost)) return NUM_MAX;
+  return Math.max(1, Math.min(NUM_MAX, Math.floor(cost)));
+}
+
+function evilHackAtMilestone(id){
+  var lv = evilHackLv(id);
+  if (lv <= 0) return false;
+  var step = evilHackMilestoneStep();
+  return step > 0 && (lv % step) === 0;
+}
+
+/** 邪恶微调速度：与普通微调同吃装备 / 套装 / 寻宝 / 橙欲 / 卡牌 / em_wish，再乘「紫妈的隙间批处理」+30%/级 */
+function evilHackSpeedMul(){
+  var m = hackSpeedMul() * ((typeof evilWishHackSpeedMul === 'function') ? evilWishHackSpeedMul() : 1);
+  return (isFinite(m) && m > 0) ? m : 1;
+}
+
+/** 邪恶微调每秒单点进度：信仰效率 × 邪恶微调速度 */
+function evilHackSecRate(){ return Math.max(0.0001, faithPowerEff() * evilHackSpeedMul()); }
+
+/** 仅在邪恶难度下推进；普通难度 / 挑战中暂停（等级 / 进度 / 分配全部保留，切回邪恶继续） */
+function stepEvilHacks(dt){
+  if (!evilHackOwned()) return;
+  if (typeof isEvil !== 'function' || !isEvil()) return;
+  var step = evilHackMilestoneStep();
+  var msMul = (EVIL_HACK_CONFIG && EVIL_HACK_CONFIG.milestoneMul) || 1.25;
+  for (var i = 0; i < EVIL_HACKS.length; i++){
+    var d = EVIL_HACKS[i];
+    var alloc = evilHackAllocLv(d.id);
+    if (alloc <= 0) continue;
+    var p = clampProgress(evilHackProg(d.id) + alloc * evilHackSecRate() * dt);
+    var guard = 0;
+    while (p >= evilHackCost(d.id) && evilHackLv(d.id) < EVIL_HACK_MAX_LEVEL && guard++ < 5000){
+      p -= evilHackCost(d.id);
+      gameState.evilHacks.levels[d.id] = Math.min(EVIL_HACK_MAX_LEVEL, intOf(gameState.evilHacks.levels[d.id]) + 1);
+      var lvNow = gameState.evilHacks.levels[d.id];
+      if (step > 0 && lvNow % step === 0){
+        pushLog('邪恶微调：「' + d.name + '」Lv.' + lvNow + ' 触发里程碑 ×' + msMul, 'good');
+        toast('邪恶微调里程碑：' + d.name + ' ×' + msMul);
+      }
+    }
+    gameState.evilHacks.progress[d.id] = clampProgress(p);
+  }
+}
+
+function evilHackAllocAdd(id, dir){
+  if (!evilHackOwned()){ toast(evilHackLockHint()); return; }
+  if (!evilHackUnlocked()){ toast(evilHackLockHint()); return; }
+  var cur = evilHackAllocLv(id);
+  var idle = Math.floor(gameState.faith.idle);
+  if (dir > 0){
+    if (idle < 1){ toast('没有闲置信仰可分配'); return; }
+    gameState.evilHacks.allocated[id] = cur + Math.max(1, Math.min(idle, moneyAllocAmount(1, idle)));
+  } else {
+    if (cur < 1) return;
+    gameState.evilHacks.allocated[id] = Math.max(0, cur - Math.max(1, Math.min(cur, moneyAllocAmount(-1, cur))));
+  }
+  refreshFaithIdle();
+}
+
+function evilHackCap(id){
+  if (!evilHackOwned()){ toast(evilHackLockHint()); return; }
+  if (!evilHackUnlocked()){ toast(evilHackLockHint()); return; }
+  var def = evilHackDef(id);
+  if (!def) return;
+  var need = tickNeed(evilHackCost(id), evilHackSecRate());
+  var cur = evilHackAllocLv(id);
+  var idle = Math.floor(gameState.faith.idle);
+  if (cur > need){
+    gameState.evilHacks.allocated[id] = need;
+    refreshFaithIdle();
+    toast('「' + def.name + '」已裁剪多余分配');
+    return;
+  }
+  if (idle < 1){ toast('闲置信仰不足，无法补足 ' + fmt(need - cur) + ' 点'); return; }
+  gameState.evilHacks.allocated[id] = cur + Math.min(need - cur, idle);
+  refreshFaithIdle();
+}
+
+/** 单条邪恶微调「回收」：只把自己已分配的信仰退回闲置池 */
+function evilHackReclaim(id){
+  var cur = evilHackAllocLv(id);
+  if (cur < 1){ toast('这一项本来就没有分配'); return 0; }
+  gameState.evilHacks.allocated[id] = 0;
+  refreshFaithIdle();
+  toast('已回收 ' + fmt(cur) + ' 点信仰');
+  return cur;
 }
 
 function doDailySpin(){
@@ -3819,7 +4254,8 @@ function resetRunForChallenge(){
 
   gameState.faith.current = 0;
   if (gameState.wish){ gameState.wish.eAlloc = 0; gameState.wish.mAlloc = 0; gameState.wish.fAlloc = 0; }
-  if (gameState.hack){ for (var hkC in gameState.hack.alloc) gameState.hack.alloc[hkC] = 0; }
+    if (gameState.hack){ for (var hkC in gameState.hack.alloc) gameState.hack.alloc[hkC] = 0; }
+    if (gameState.evilHacks && gameState.evilHacks.allocated){ for (var ehC in gameState.evilHacks.allocated) gameState.evilHacks.allocated[ehC] = 0; }
   gameState.sakura.voidMult = 1;
 
   inc.stage = 1;
@@ -4276,7 +4712,9 @@ function cardGenSpeedMul(){
   /* v0.23.0：邪恶 NGU · 邪恶四季凝卡（em_card）+ 邪恶挑战「邪恶极速 20 分钟」（每次 +20%） */
   var evilPct = evilNguEffects().cardPct;
   if (typeof evilChallengeStats === 'function') evilPct += evilChallengeStats().cardSpeedPct;
-  var m = (1 + pct / 100) * shopCardSpeedMul() * (1 + evilPct / 100);
+  /* v0.25.0：邪恶微调「四季魔尘共振」同时加速卡牌凝聚 */
+  var ehCard = (typeof evilHackMul === 'function') ? evilHackMul('eh_card') : 1;
+  var m = (1 + pct / 100) * shopCardSpeedMul() * (1 + evilPct / 100) * ehCard;
   return (isFinite(m) && m > 0) ? m : 1;
 }
 
@@ -4300,7 +4738,10 @@ function cardDustPerMin(){
   if (!(emDust > 0) || !isFinite(emDust)) emDust = 1;
   /* v0.24.0：夜雀食堂「四季鲜花拼盘」每级 +10% 四季魔尘产速（双向永久） */
   var cookMayo = (typeof cookingCardMayoMul === 'function') ? cookingCardMayoMul() : 1;
-  return flat * qpMul * cardDustMul() * emCard * emDust * cookMayo;
+  /* v0.25.0：邪恶微调「四季魔尘共振」× 邪恶奇迹「高阶卡池校准」每级 +15%（加算） */
+  var ehCard = (typeof evilHackMul === 'function') ? evilHackMul('eh_card') : 1;
+  var ewDust = (typeof evilWishCardDustMul === 'function') ? evilWishCardDustMul() : 1;
+  return flat * qpMul * cardDustMul() * emCard * emDust * cookMayo * ehCard * ewDust;
 }
 
 function cardDustPerSec(){
@@ -4320,15 +4761,25 @@ function cardIndexById(id){
 }
 
 /** 随机凝聚一张卡牌：先按权重抽季节，再均匀抽 8 种属性之一 */
+function cardSeasonWeight(def){
+  if (!def) return 0;
+  var w = Math.max(0, numOr(def.weight, 0));
+  /* v0.25.0：邪恶奇迹「高阶卡池校准」每级让高稀有度（非普通春卡）权重 +8% */
+  if (def.id !== 'spring' && typeof evilWishCardWeightMul === 'function'){
+    w *= evilWishCardWeightMul();
+  }
+  return w;
+}
+
 function cardGenerate(){
   var c = gameState.cards;
   if (!c || c.cards.length >= cardCapacity()) return null;
   var totalW = 0, i;
-  for (i = 0; i < CARD_SEASONS.length; i++) totalW += CARD_SEASONS[i].weight;
+  for (i = 0; i < CARD_SEASONS.length; i++) totalW += cardSeasonWeight(CARD_SEASONS[i]);
   var roll = Math.random() * totalW;
   var sd = CARD_SEASONS[0];
   for (i = 0; i < CARD_SEASONS.length; i++){
-    roll -= CARD_SEASONS[i].weight;
+    roll -= cardSeasonWeight(CARD_SEASONS[i]);
     if (roll < 0){ sd = CARD_SEASONS[i]; break; }
   }
   var attrIdx = Math.floor(Math.random() * CARD_DEFS.length);
@@ -4649,7 +5100,8 @@ function updateCardsView(){
     var cls = 'crd-row crd-' + sd.id + (card.locked ? ' locked' : '');
     if (r.node.className !== cls) r.node.className = cls;
     setText(r.season, sd.name);
-    setText(r.rar, sd.rarity + ' · 权重 ' + sd.weight + '%');
+    var wNow = (typeof cardSeasonWeight === 'function') ? cardSeasonWeight(sd) : sd.weight;
+    setText(r.rar, sd.rarity + ' · 权重 ' + (Math.round(wNow * 10) / 10) + '%' + (wNow !== sd.weight ? '（基础 ' + sd.weight + '%）' : ''));
     setText(r.attr, ad.name);
     setText(r.base, '基值 +' + sd.base);
     setText(r.lock, card.locked ? '🔓 解锁' : '🔒 锁定');
@@ -4856,6 +5308,8 @@ function evilNguSpeedPct(isMagic){
   if (isMagic && stats && typeof stats.evilMagicNguSpeedPct === 'number' && isFinite(stats.evilMagicNguSpeedPct)){
     add += stats.evilMagicNguSpeedPct;
   }
+  /* v0.25.0：邪恶奇迹「邪恶 NGU 突破协议」每级 +20%（加算进百分点，双向永久） */
+  if (typeof evilWishNguPct === 'function') add += evilWishNguPct();
   return base + add;
 }
 
@@ -4867,7 +5321,9 @@ function evilNguSpeedMul(isMagic){
   if (!(isFinite(m) && m > 0)) m = 1;
   /* v0.24.0：夜雀食堂「累计美味值 × 灵力提神鳗鱼饭」邪恶 NGU 速度光环（独立乘区，双向永久） */
   var cookM = (typeof cookingEvilNguSpeedMul === 'function') ? cookingEvilNguSpeedMul() : 1;
-  var out = m * cookM;
+  /* v0.25.0：邪恶微调「邪恶 NGU 回路超频」独立乘区（含里程碑 ×1.25 暴击） */
+  var ehM = (typeof evilHackMul === 'function') ? evilHackMul('eh_engu') : 1;
+  var out = m * cookM * ehM;
   return (isFinite(out) && out > 0) ? out : 1;
 }
 
@@ -5643,7 +6099,7 @@ function cookingEnsureState(){
   var rDef = (COOKING_CONFIG && typeof COOKING_CONFIG.recipeDefault === 'number') ? COOKING_CONFIG.recipeDefault : 5;
   if (!gameState.cooking || typeof gameState.cooking !== 'object'){
     gameState.cooking = (typeof defaultCooking === 'function') ? defaultCooking() : {
-      cp:0, totalDeliciousness:0, mealsEaten:0, currentMealIndex:0,
+      cp:0, totalDeliciousness:0, mealsEaten:0, glowMealsEaten:0, currentMealIndex:0,
       targetRecipe:[5,5,5,5,5,5], currentRecipe:[5,5,5,5,5,5],
       cookElapsedSec:0, autoServeEnabled:true, upgrades:{}
     };
@@ -5660,6 +6116,8 @@ function cookingEnsureState(){
   c.cp = Math.max(0, Math.floor(numOr(c.cp, 0)));
   c.totalDeliciousness = Math.max(0, Math.floor(numOr(c.totalDeliciousness, 0)));
   c.mealsEaten = Math.max(0, Math.floor(numOr(c.mealsEaten, 0)));
+  /* v0.25.0：发光神级料理锅数（不超过总锅数；老档缺字段按 0） */
+  c.glowMealsEaten = Math.min(c.mealsEaten, Math.max(0, Math.floor(numOr(c.glowMealsEaten, 0))));
   c.currentMealIndex = Math.max(0, Math.min(11, Math.floor(numOr(c.currentMealIndex, 0))));
   c.cookElapsedSec = Math.max(0, numOr(c.cookElapsedSec, 0));
   if (!isFinite(c.cookElapsedSec)) c.cookElapsedSec = 0;
@@ -5776,6 +6234,11 @@ function cookingAdvanceTime(seconds){
   c.cp = Math.max(0, numOr(c.cp, 0) + total);
   c.totalDeliciousness = Math.max(0, numOr(c.totalDeliciousness, 0) + total);
   c.mealsEaten = Math.max(0, Math.floor(numOr(c.mealsEaten, 0)) + completed);
+  /* v0.25.0：自动上菜时若本锅为 100% 发光（完美配比或「自动当季调味」），计入发光锅数 */
+  if (glow > 1.0){
+    c.glowMealsEaten = Math.min(c.mealsEaten, Math.max(0, Math.floor(numOr(c.glowMealsEaten, 0)) + completed));
+    if (typeof markAchFlag === 'function') markAchFlag('cookedGlow');
+  }
 
   /* 切下一道新菜并开新锅，余数保留进新锅进度 */
   cookingStartNextPot();
@@ -5818,6 +6281,10 @@ function cookingEatNow(){
   c.cp = Math.max(0, numOr(c.cp, 0) + gain);
   c.totalDeliciousness = Math.max(0, numOr(c.totalDeliciousness, 0) + gain);
   c.mealsEaten = Math.max(0, Math.floor(numOr(c.mealsEaten, 0)) + 1);
+  if (info.isGlowing){
+    c.glowMealsEaten = Math.min(c.mealsEaten, Math.max(0, Math.floor(numOr(c.glowMealsEaten, 0)) + 1));
+    if (typeof markAchFlag === 'function') markAchFlag('cookedGlow');
+  }
   cookingStartNextPot();
   pushLog('夜雀食堂：端上「' + meal.name + '」（美味度 ' + Math.round(info.flavorScore * 100) + '%' + (info.isGlowing ? ' · 发光料理 ×1.5' : '') + '），+' + fmt(gain) + ' CP', 'good');
   toast('开吃！「' + meal.name + '」+' + fmt(gain) + ' CP');
@@ -5888,7 +6355,7 @@ function cookingHelpHtml(){
        '&nbsp;&nbsp;· <b>主线推图攻防</b> ×1.15<sup>秘制大补汤底</sup>（每级 +15%，独立乘区）<br>' +
        '&nbsp;&nbsp;· <b>邪恶 NGU 速度</b> ×(1 + 0.08 × 美味值<sup>0.45</sup>) × 1.12<sup>灵力提神鳗鱼饭</sup>（500 → ×2.31，3,000 → ×3.94，15,000 → ×7.06，100,000 → ×15.23）<br>' +
        '&nbsp;&nbsp;· <b>四季魔尘产速 &amp; QP 获取</b> ×(1 + 0.10 × 四季鲜花拼盘)<br>';
-  h += '⑧ <b>常客商店</b>：8 项 CP 升级，价格 = 初始价 × 递增倍率<sup>当前等级</sup>；回头客小费罐每级 CP 与美味值 +20%（加算），其余按上表。<br>';
+  h += '⑧ <b>常客商店</b>：8 项 CP 升级，价格 = 初始价 × 递增倍率<sup>当前等级</sup>；回头客小费罐每级 CP 与美味值 +20%（加算）；另有邪恶奇迹「夜雀连锁分店」每级 +20%（加算）与邪恶微调「夜雀火候」独立乘区（含里程碑 ×1.25），其余按上表。<br>';
   h += '⑨ <b>地狱卷王认证</b>：5 项邪恶挑战全部 3/3（15/15）自动激活 → 全局 EXP ×1.5 + 本食堂美味度保底 +10%（上限仍为 100%）。';
   return h;
 }

@@ -40,6 +40,22 @@ var WISH_DEFS    = GAME_DATA.WISH_DEFS;
 
 var HACK_DEFS    = GAME_DATA.HACK_DEFS;
 
+/* v0.25.0：信仰（R3）邪恶扩容 + 成就奖杯墙 */
+var EVIL_HACKS       = GAME_DATA.EVIL_HACKS || GAME_DATA.EVIL_HACK_DEFS || [];
+var EVIL_HACK_DEFS   = EVIL_HACKS;   // 内部兼容别名
+var EVIL_HACK_CONFIG = GAME_DATA.EVIL_HACK_CONFIG || { unlockEvilStage:15, maxLevel:2000, costBase:2.0e7, costGrowth:1.012, milestoneStep:100, milestoneMinStep:75, milestoneMul:1.25 };
+var EVIL_WISHES      = GAME_DATA.EVIL_WISHES || GAME_DATA.EVIL_WISH_DEFS || [];
+var EVIL_WISH_DEFS   = EVIL_WISHES;  // 内部兼容别名
+var EVIL_WISH_CONFIG = GAME_DATA.EVIL_WISH_CONFIG || { unlockEvilStage:18, expE:0.14, expM:0.14, expF:0.24 };
+var TROPHIES         = GAME_DATA.TROPHIES || GAME_DATA.ACHIEVEMENTS || [];
+var TROPHY_CATS      = GAME_DATA.TROPHY_CATS || [];
+var TROPHY_TIERS     = GAME_DATA.TROPHY_TIERS || {
+  bronze:{ id:'bronze', name:'铜', points:1, ap:25 },
+  silver:{ id:'silver', name:'银', points:2, ap:60 },
+  gold:{ id:'gold', name:'金', points:3, ap:150 }
+};
+var TROPHY_CONFIG    = GAME_DATA.TROPHY_CONFIG || { totalPoints:60, totalAp:2070, perPoint:{ mainPct:2.0, advPct:2.0, expPct:1.5, dropPct:1.0 } };
+
 var EQUIP_SLOTS   = GAME_DATA.EQUIP_SLOTS;
 
 var EQUIP_SETS    = GAME_DATA.EQUIP_SETS;
@@ -110,7 +126,9 @@ var SAKURA_GROWTH  = GAME_DATA.SAKURA_GROWTH;
 
 var SAKURA_MAX_TIER = GAME_DATA.SAKURA_MAX_TIER;
 
-var ACHIEVEMENTS  = GAME_DATA.ACHIEVEMENTS;
+/* 旧 31 项成就保留原变量名与旧逻辑；新的 36 项奖杯墙走 GAME_DATA.ACHIEVEMENTS / TROPHIES */
+var LEGACY_ACHIEVEMENTS = GAME_DATA.LEGACY_ACHIEVEMENTS || [];
+var ACHIEVEMENTS  = LEGACY_ACHIEVEMENTS;
 
 var ACH_BONUS     = GAME_DATA.ACH_BONUS;
 
@@ -339,7 +357,7 @@ var BAG_LEGACY_MIN = 16;  // v0.16.0 及更早的初始格数：老档按 +8 补
 
 var BAG_MAX     = 108;  // 非口袋容量上限（初始 + 里程碑 + 经验商店两条线）
 
-var TRINKET_MAX = 4;    // 饰品槽上限（v0.21.3：3 → 4，第 4 格由委托板 QP 商店解锁）
+var TRINKET_MAX = 5;    // 饰品槽上限（v0.25.0：4 → 5，第 5 格由邪恶奇迹「邪恶第五饰品槽」解锁）
 
 var BAG_ARRAY_MAX = 120; // 背包内部数组长度：116 + 余量（隙间口袋全买也不越界）
 
@@ -410,12 +428,13 @@ var HACK_UNLOCK_STAGE  = 115;
  * 取 1 万：正常玩法的信仰成本（1.18^L）远到不了这里，纯属溢出护栏。
  */
 var HACK_MAX_LEVEL = 10000;
+var EVIL_HACK_MAX_LEVEL = (EVIL_HACK_CONFIG && EVIL_HACK_CONFIG.maxLevel) || 2000;
 var DIGGER_MAX_LEVEL = 380; // 所有寻宝机在此上限内的升级费用和运转消耗均为有限数
 var DIGGER_UNLOCK_STAGE = 128;   // 娜兹玲寻宝队（星莲船篇）
 var MACGUFFIN_UNLOCK_STAGE = 153;   // 小神灵挂件（神灵庙篇）
 
 /* 装备槽的固定 id 顺序：头 / 防具 / 武器 / 饰品1~4 */
-var EQUIP_SLOT_IDS = ['head', 'body', 'weapon', 'trinket', 'trinket2', 'trinket3', 'trinket4'];
+var EQUIP_SLOT_IDS = ['head', 'body', 'weapon', 'trinket', 'trinket2', 'trinket3', 'trinket4', 'trinket5'];
 
 var MAGIC_UNLOCK_STAGE  = 25;   // 魔力 + 红雾仪式 + 红魔馆
 
@@ -496,6 +515,7 @@ function defaultCooking(){
     cp: 0,
     totalDeliciousness: 0,
     mealsEaten: 0,
+    glowMealsEaten: 0,     // v0.25.0：吃掉过的 100% 发光神级料理锅数（成就奖杯用）
     currentMealIndex: 0,
     targetRecipe: [5, 5, 5, 5, 5, 5],
     currentRecipe: [5, 5, 5, 5, 5, 5],
@@ -554,12 +574,13 @@ var NAV_ITEMS = [
   { id:'cooking', label:'夜雀食堂', hint:'邪恶难度击败第 12 关后解锁' },
   { id:'wish', label:'信仰与奇迹', hint:'通关第 100 关 · 进入《地灵殿篇》第 102 关后解锁信仰' },
   { id:'adventure', label:'幻想乡冒险', hint:'历史击败第 10 关「琪露诺·完美冻结」后解锁' },
-  { id:'inventory', label:'物品栏',     hint:'历史击败第 10 关「琪露诺·完美冻结」后解锁' }
+  { id:'inventory', label:'物品栏',     hint:'历史击败第 10 关「琪露诺·完美冻结」后解锁' },
+  { id:'trophies',  label:'成就奖杯',   hint:'' }
   /* 成就 / 统计 / 设置 已并入「游戏信息」枢纽（左栏底部入口） */
 ];
 
 /* 视图仍然保留，轮回 / 商店从左侧按钮进入，冒险与物品栏在导航栏 */
-var VIEW_IDS = ['training', 'incursion', 'ngu', 'blood', 'adventure', 'sakura', 'money', 'wish', 'diggers', 'macguffins', 'tsuku', 'quests', 'cards', 'cooking', 'inventory', 'rebirth', 'expShop', 'sellout', 'info'];
+var VIEW_IDS = ['training', 'incursion', 'ngu', 'blood', 'adventure', 'sakura', 'money', 'wish', 'diggers', 'macguffins', 'tsuku', 'quests', 'cards', 'cooking', 'inventory', 'trophies', 'rebirth', 'expShop', 'sellout', 'info'];
 
 /* 左上角快捷分配：预设值 */
 var PRESETS = ['max', 'half', 'quarter', 'spareHalf'];
@@ -592,9 +613,26 @@ function defaultState(){
       challenges: defaultEvilChallenges() // 邪恶挑战完成次数 0..3（5 项：evilNoGear / evilSpeed / evil_basic / evil_no_magic / evil_no_ngu）
     },
     normalStash: { stage: 1, bestStage: 0, number: 1 },   // 在邪恶难度时，普通难度的当前关 / 最高关 / Number 暂存
+    evilBestStage: 0,   // v0.25.0：邪恶历史最高关镜像（= max(evil.bestStage, 邪恶轨 bestStageEver)），供解锁判定与外部读取
 
     /* —— v0.24.0 夜雀食堂（Cooking）：全难度永久双向生效，轮回 / 切难度 100% 保留 —— */
     cooking: defaultCooking(),
+
+    /* —— v0.25.0 邪恶隙间微调：等级 / 进度 / 倍率永久保留；allocated 为当前投入的信仰（重生 / 挑战 / 切难度回收） —— */
+    evilHacks: { levels:{}, progress:{}, allocated:{} },
+
+    /* —— v0.25.0 邪恶守矢奇迹：等级 / 进度 / 激活状态永久保留（与普通奇迹共享研究池） —— */
+    evilWishes: { active:{}, levels:{}, progress:{} },
+
+    /* —— v0.25.0 幻想乡成就奖杯墙（36 项）：unlocked = id -> 点亮时间戳；flags = 事件型彩蛋埋点 ——
+       AP 在点亮时一次性发放；旧 31 项成就迁移到 legacyAchievements，互不覆盖。 */
+    achievements: {
+      unlocked: {},
+      flags: {
+        savedOnce: false, openedHelp: false, trashedItem: false,
+        usedLoadout: false, offlineHour: false, cookedGlow: false
+      }
+    },
 
     meta: {
       lastSave: 0,     // 上次保存时间戳
@@ -799,12 +837,12 @@ function defaultState(){
 
     /* —— 物品栏与装备 —— */
     inventory: {
-      equipped: { head:null, body:null, weapon:null, trinket:null, trinket2:null, trinket3:null, trinket4:null },
+      equipped: { head:null, body:null, weapon:null, trinket:null, trinket2:null, trinket3:null, trinket4:null, trinket5:null },
       bag: (function(){ var b = []; for (var i = 0; i < BAG_ARRAY_MAX; i++) b.push(null); return b; })(),
       bagSize: BAG_MIN,     /* 可见背包格：24 → 116 */
       bagBase: BAG_MIN,     /* 该档创建时的初始格数（老档迁移用，见 sanitize） */
       overflow: [],         /* 溢出暂存区：背包满时的新掉落暂存于此（最多 OVERFLOW_MAX） */
-      trinketSlots: 1,      /* 已解锁的饰品槽：1 → 3（QP 商店再 +1，硬顶 4） */
+      trinketSlots: 1,      /* 已解锁的饰品槽：1 → 3（QP 商店再 +1、邪恶奇迹再 +1，硬顶 5） */
       selected: null,     // { where:'bag'|'equip', key }
       autoMerge: true,    // 自动合并新掉落
       autoBoost: true,    // 自动注入新灵石
@@ -849,7 +887,13 @@ function defaultState(){
       totalPills: 0,
       filteredMaxed: 0,   // v0.20.15：被「过滤已满级装备」丢掉的件数（累计）
       normalClearShown: false,  // v0.22.1：《普通难度 250 关通关纪念证书》是否已弹过（首次击败 250 关后置真）
-      bestNumber: 1             // v0.22.1：历史最高 Number（证书展示用，Boss 击杀时采样）
+      bestNumber: 1,            // v0.22.1：历史最高 Number（证书展示用，Boss 击杀时采样）
+      totalRituals: 0,          // v0.25.0：累计施放血魔法法术次数（成就奖杯用）
+      manualSaves: 0,           // v0.25.0：手动保存 / 导出点击次数（成就奖杯用）
+      helpClicks: 0,            // v0.25.0：点击绿色 [该怎么做?] 帮助按钮次数
+      trashUsed: 0,             // v0.25.0：使用背包垃圾桶销毁物品次数
+      loadoutUsed: 0,           // v0.25.0：使用一键换装预设次数
+      maxOfflineSec: 0          // v0.25.0：单次离线结算的最大秒数（成就奖杯用）
     },
 
     /* —— 东方挑战模式 —— */
@@ -860,8 +904,8 @@ function defaultState(){
     },
 
 
-    /* —— 成就：id -> 解锁时间戳 —— */
-    achievements: {},
+    /* —— 旧 31 项成就：id -> 解锁时间戳（v0.25.0 起迁到 legacyAchievements；旧档自动迁移） —— */
+    legacyAchievements: {},
 
 
     /* —— 娜兹玲寻宝队（第 128 关解锁）：每台 machine 的 上限等级 / 运行等级 —— */
@@ -1220,7 +1264,10 @@ function grantFirstExportReward(){
     gameState.exp.total = numOr(gameState.exp.total, 0) + 5;
   }
 
-  if (typeof checkAchievements === 'function') checkAchievements(true);
+  if (typeof markAchFlag === 'function') markAchFlag('savedOnce');
+  if (typeof checkLegacyAchievements === 'function') checkLegacyAchievements(true);
+  /* 首次导出是玩家主动操作：直接走非静默，金色横幅正常弹出「仓鼠的自我修养」 */
+  if (typeof checkAchievements === 'function') checkAchievements(false);
   if (typeof pushLog === 'function') pushLog('首次导出存档备份：+100 AP · +5 EXP（成就「未雨绸缪」已解锁）', 'good');
   if (typeof toast === 'function') toast('🎉 首次备份奖励：+100 AP · +5 EXP');
   if (typeof syncFirstExportUI === 'function') syncFirstExportUI();
@@ -1367,6 +1414,13 @@ function sanitize(raw){
     ? Math.max(s.incursion.bestStageEver, s.normalStash.bestStage)
     : s.incursion.bestStageEver;
   if (unlockBest >= REBIRTH_UNLOCK_STAGE) s.incursion.rebirthUnlocked = true;
+  /* v0.25.0：evilBestStage 镜像（邪恶历史最高关）；读取时与 evil.bestStage / 当前邪恶轨取最大 */
+  s.evilBestStage = Math.max(0, Math.min(EVIL_BOSS_COUNT, Math.max(
+    s.evil.bestStage,
+    Math.floor(numOr(raw.evilBestStage, 0)),
+    (s.difficulty === 'evil') ? s.incursion.bestStageEver : 0
+  )));
+  if (s.evilBestStage > s.evil.bestStage) s.evil.bestStage = s.evilBestStage;
 
   var qpSource = raw.qp && typeof raw.qp === 'object' ? raw.qp : {};
   s.qp.current = clampInt(numOr(qpSource.current, 0), 0, Number.MAX_SAFE_INTEGER);
@@ -1498,6 +1552,35 @@ function sanitize(raw){
     s.hack.prog[hdef.id] = clampNum(numOr((hackSrc.prog || {})[hdef.id], 0), NUM_MAX);
     var halloc = Math.floor(numOr((hackSrc.alloc || {})[hdef.id], 0));
     s.hack.alloc[hdef.id] = clampInt(halloc, 0, HACK_MAX_LEVEL);
+  }
+
+  /* —— v0.25.0 邪恶隙间微调 evilHacks：{ levels, progress, allocated }；未知 id 丢弃，等级封顶 2,000 —— */
+  var ehSrc = (raw.evilHacks && typeof raw.evilHacks === 'object') ? raw.evilHacks : ((raw.evilHack && typeof raw.evilHack === 'object') ? raw.evilHack : {});
+  var ehLvSrc = ehSrc.levels || ehSrc.lv || {};
+  var ehProgSrc = ehSrc.progress || ehSrc.prog || {};
+  var ehAllocSrc = ehSrc.allocated || ehSrc.alloc || {};
+  s.evilHacks = { levels:{}, progress:{}, allocated:{} };
+  for (var ehi = 0; ehi < EVIL_HACKS.length; ehi++){
+    var ehdef = EVIL_HACKS[ehi];
+    var ehl = Math.floor(numOr(ehLvSrc[ehdef.id], 0));
+    s.evilHacks.levels[ehdef.id] = clampInt(ehl, 0, EVIL_HACK_MAX_LEVEL);
+    s.evilHacks.progress[ehdef.id] = clampNum(numOr(ehProgSrc[ehdef.id], 0), NUM_MAX);
+    var ehalloc = Math.floor(numOr(ehAllocSrc[ehdef.id], 0));
+    s.evilHacks.allocated[ehdef.id] = clampInt(ehalloc, 0, 9007199254740991);
+  }
+
+  /* —— v0.25.0 邪恶守矢奇迹 evilWishes：{ active, levels, progress }；未知 id 丢弃，等级封顶表内 maxLv —— */
+  var ewSrc = (raw.evilWishes && typeof raw.evilWishes === 'object') ? raw.evilWishes : ((raw.evilWish && typeof raw.evilWish === 'object') ? raw.evilWish : {});
+  var ewLvSrc = ewSrc.levels || ewSrc.lv || {};
+  var ewProgSrc = ewSrc.progress || ewSrc.prog || {};
+  s.evilWishes = { active:{}, levels:{}, progress:{} };
+  for (var ewi = 0; ewi < EVIL_WISHES.length; ewi++){
+    var ewdef = EVIL_WISHES[ewi];
+    var ewl = Math.floor(numOr(ewLvSrc[ewdef.id], 0));
+    s.evilWishes.levels[ewdef.id] = Math.max(0, Math.min(ewdef.maxLv, isFinite(ewl) ? ewl : 0));
+    s.evilWishes.progress[ewdef.id] = Math.max(0, numOr(ewProgSrc[ewdef.id], 0));
+    s.evilWishes.active[ewdef.id] = !!((ewSrc.active || {})[ewdef.id]);
+    if (s.evilWishes.levels[ewdef.id] >= ewdef.maxLv) s.evilWishes.active[ewdef.id] = false;
   }
 
   /* —— 圈钱小店（AP） —— */
@@ -1782,7 +1865,8 @@ function sanitize(raw){
 
   var trRaw = (typeof inv.trinketSlots === 'number' && isFinite(inv.trinketSlots)) ? inv.trinketSlots : 1;
   s.inventory.trinketSlots = clampInt(numOr(trRaw, 1), 1, TRINKET_MAX);
-  var trIds = trinketIdsFor(Math.min(TRINKET_MAX, s.inventory.trinketSlots + (qpTrinketSlotUnlocked(s) ? 1 : 0)));
+  var trEvilWishSlot = (s.evilWishes && s.evilWishes.levels && s.evilWishes.levels.ew_acc_slot > 0) ? 1 : 0;
+  var trIds = trinketIdsFor(Math.min(TRINKET_MAX, s.inventory.trinketSlots + (qpTrinketSlotUnlocked(s) ? 1 : 0) + trEvilWishSlot));
 
   for (var si = 0; si < EQUIP_SLOT_IDS.length; si++){
     var slotId = EQUIP_SLOT_IDS[si];
@@ -1865,7 +1949,7 @@ function sanitize(raw){
     var rawLo = loSrc[li];
     if (!rawLo || typeof rawLo !== 'object') continue;
 
-    var snapLo = { head:null, body:null, weapon:null, trinket:null, trinket2:null, trinket3:null, trinket4:null };
+    var snapLo = { head:null, body:null, weapon:null, trinket:null, trinket2:null, trinket3:null, trinket4:null, trinket5:null };
     var anyLo = false;
 
     for (var lsi = 0; lsi < EQUIP_SLOT_IDS.length; lsi++){
@@ -2044,15 +2128,56 @@ function sanitize(raw){
   s.stats.filteredMaxed = Math.max(0, Math.floor(numOr(statSrc.filteredMaxed, 0)));
   s.stats.normalClearShown = (statSrc.normalClearShown === true);
   s.stats.bestNumber = Math.max(1, numOr(statSrc.bestNumber, 1));
+  /* v0.25.0：成就奖杯墙用计数；老档缺字段时做一次保守追溯（能确定的尽量补，不能确定的不硬造） */
+  if (typeof statSrc.totalRituals === 'number' && isFinite(statSrc.totalRituals)){
+    s.stats.totalRituals = Math.max(0, Math.floor(statSrc.totalRituals));
+  } else {
+    /* 旧档没有施放次数：用历史红雾总量近似（r1 每次 1 点；≥10 视为至少施放过 10 次） */
+    s.stats.totalRituals = (numOr(s.blood.ever, 0) >= 10) ? Math.max(10, Math.floor(numOr(s.blood.ever, 0))) : 0;
+  }
+  s.stats.manualSaves = Math.max(0, Math.floor(numOr(statSrc.manualSaves, 0)));
+  s.stats.helpClicks = Math.max(0, Math.floor(numOr(statSrc.helpClicks, 0)));
+  s.stats.trashUsed = Math.max(0, Math.floor(numOr(statSrc.trashUsed, 0)));
+  if (typeof statSrc.loadoutUsed === 'number' && isFinite(statSrc.loadoutUsed)){
+    s.stats.loadoutUsed = Math.max(0, Math.floor(statSrc.loadoutUsed));
+  } else {
+    /* 旧档没有使用计数：存过任意一套换装预设视为用过（保守追溯） */
+    s.stats.loadoutUsed = (s.inventory.loadouts || []).some(function(x){ return !!x; }) ? 1 : 0;
+  }
+  s.stats.maxOfflineSec = Math.max(0, numOr(statSrc.maxOfflineSec, 0));
 
-  /* —— 成就 —— */
-  s.achievements = {};
-  if (raw.achievements && typeof raw.achievements === 'object'){
+  /* —— 旧 31 项成就（legacyAchievements） + v0.25.0 幻想乡成就奖杯墙（achievements） ——
+     兼容三种存档形态：
+       1) v0.24 及更早：raw.achievements 是旧 31 项 map { 旧id: 时间戳 } → 迁入 legacyAchievements
+       2) v0.25 新档：raw.achievements = { unlocked:{ 新id: 时间戳 }, flags:{...} }
+       3) 开发期中间档（未发布）：raw.trophies.unlocked → 并入新 unlocked */
+  var rawAch = (raw.achievements && typeof raw.achievements === 'object') ? raw.achievements : null;
+  var rawAchIsWall = !!(rawAch && rawAch.unlocked && typeof rawAch.unlocked === 'object');
+  s.legacyAchievements = {};
+  var legSrc = (raw.legacyAchievements && typeof raw.legacyAchievements === 'object') ? raw.legacyAchievements : null;
+  if (!legSrc && rawAch && !rawAchIsWall) legSrc = rawAch;
+  if (legSrc){
     for (var ai = 0; ai < ACHIEVEMENTS.length; ai++){
       var aid = ACHIEVEMENTS[ai].id;
-      if (raw.achievements[aid]) s.achievements[aid] = Math.max(0, numOr(raw.achievements[aid], 1));
+      if (legSrc[aid]) s.legacyAchievements[aid] = Math.max(0, numOr(legSrc[aid], 1));
     }
   }
+  s.achievements = { unlocked:{}, flags:{ savedOnce:false, openedHelp:false, trashedItem:false, usedLoadout:false, offlineHour:false, cookedGlow:false } };
+  var wallSrc = (rawAchIsWall ? rawAch.unlocked : null) || ((raw.trophies && typeof raw.trophies === 'object' && raw.trophies.unlocked && typeof raw.trophies.unlocked === 'object') ? raw.trophies.unlocked : null);
+  if (wallSrc){
+    for (var ti = 0; ti < TROPHIES.length; ti++){
+      var tid = TROPHIES[ti].id;
+      if (wallSrc[tid]) s.achievements.unlocked[tid] = Math.max(0, numOr(wallSrc[tid], 1));
+    }
+  }
+  var flSrc = (rawAchIsWall && rawAch.flags && typeof rawAch.flags === 'object') ? rawAch.flags : {};
+  /* flags 迁移：旧档没有 flags 时，从已有历史字段 / 统计计数保守推断（不硬造未发生的事件） */
+  s.achievements.flags.savedOnce = (flSrc.savedOnce === true) || (s.firstExportRewarded === true) || (s.stats.manualSaves > 0);
+  s.achievements.flags.openedHelp = (flSrc.openedHelp === true) || (s.stats.helpClicks > 0);
+  s.achievements.flags.trashedItem = (flSrc.trashedItem === true) || (s.stats.trashUsed > 0);
+  s.achievements.flags.usedLoadout = (flSrc.usedLoadout === true) || (s.stats.loadoutUsed > 0);
+  s.achievements.flags.offlineHour = (flSrc.offlineHour === true) || (s.stats.maxOfflineSec >= 3600);
+  s.achievements.flags.cookedGlow = (flSrc.cookedGlow === true) || (numOr(s.cooking && s.cooking.glowMealsEaten, 0) > 0);
 
   s.setBonus = {
     shrine:false, ice:false, red:false, titan:false, youmu:false, meikai:false,
@@ -2348,6 +2473,8 @@ function sanitizeCooking(src){
   out.cp = Math.max(0, Math.floor(numOr(cSrc.cp, 0)));
   out.totalDeliciousness = Math.max(0, Math.floor(numOr(cSrc.totalDeliciousness, 0)));
   out.mealsEaten = clampInt(numOr(cSrc.mealsEaten, 0), 0, 9007199254740991);
+  /* v0.25.0：发光神级料理锅数；老档没有该字段 → 0（旧档无法追溯哪锅是 100% 发光） */
+  out.glowMealsEaten = Math.min(out.mealsEaten, clampInt(numOr(cSrc.glowMealsEaten, 0), 0, 9007199254740991));
   out.currentMealIndex = clampInt(numOr(cSrc.currentMealIndex, 0), 0, 11);
   out.cookElapsedSec = Math.min(1e12, Math.max(0, numOr(cSrc.cookElapsedSec, 0)));
   out.autoServeEnabled = (cSrc.autoServeEnabled === false) ? false : true;
@@ -2524,8 +2651,8 @@ function simulateOffline(seconds){
   var moneyBefore = moneyState().current;
   var diggerCountBefore = diggerActiveCount();
   var faithBefore = gameState.faith ? gameState.faith.current : 0;
-  var wishLvBefore = wishLevelSum();
-  var hackLvBefore = hackLevelSum();
+  var wishLvBefore = (typeof wishAllLevelSum === 'function') ? wishAllLevelSum() : wishLevelSum();
+  var hackLvBefore = (typeof hackAllLevelSum === 'function') ? hackAllLevelSum() : hackLevelSum();
   var moneyLvBefore = moneyState().speedLv + '/' + moneyState().multLv;
 
   var bloodBefore = gameState.blood.total;
@@ -2680,8 +2807,14 @@ function simulateOffline(seconds){
   report.blood = Math.max(0, Math.floor(gameState.blood.total - bloodBefore));
   report.money = Math.trunc(moneyState().current - moneyBefore);
   report.faith = Math.max(0, Math.floor((gameState.faith ? gameState.faith.current : 0) - faithBefore));
-  report.wishGain = wishLevelSum() - wishLvBefore;
-  report.hackGain = hackLevelSum() - hackLvBefore;
+  report.wishGain = ((typeof wishAllLevelSum === 'function') ? wishAllLevelSum() : wishLevelSum()) - wishLvBefore;
+  report.hackGain = ((typeof hackAllLevelSum === 'function') ? hackAllLevelSum() : hackLevelSum()) - hackLvBefore;
+  /* v0.25.0：记录单次离线最大结算秒数（成就奖杯「摸鱼也能变强」用；>1 小时才算） */
+  if (gameState.stats){
+    gameState.stats.maxOfflineSec = Math.max(numOr(gameState.stats.maxOfflineSec, 0), sec);
+  }
+  /* v0.25.0：单次离线追赶 ≥ 1 小时 → 成就奖杯「摸鱼也能变强」flag */
+  if (sec >= 3600 && typeof markAchFlag === 'function') markAchFlag('offlineHour');
 
   /* 汇总：修行 / NGU 提升的总等级 */
   report.trainTotal = 0;
@@ -3021,7 +3154,8 @@ function doImport(){
   resetTutorialRuntime();
   refreshIdle();
   refreshMagicIdle();
-  checkAchievements(true);
+  checkLegacyAchievements(true);
+  if (typeof checkAchievements === 'function') checkAchievements(true);
   /* 换了存档：所有渲染缓存与脏标记一次性作废，避免沿用旧档的界面状态 */
   invSigCache = '';
   invShellSig = '';

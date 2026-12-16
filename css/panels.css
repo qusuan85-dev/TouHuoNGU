@@ -605,13 +605,13 @@
 
 .mt-row{
   display:grid;
-  grid-template-columns:92px repeat(14, minmax(0,1fr)) 54px;
+  grid-template-columns:92px repeat(18, minmax(0,1fr)) 54px;
   gap:2px;
   align-items:baseline;
   font-size:10.5px;
   padding:3px 0;
   border-bottom:1px dotted #B0B0B0;
-  min-width:860px;   /* v0.24.0：14 来源列 + 名称 + 最终（含「夜雀食堂」列） */
+  min-width:1120px;   /* v0.25.0：18 来源列 + 名称 + 最终（含邪恶微调 / 邪恶奇迹 / 成就奖杯） */
 }
 
 .mt-row:last-child{ border-bottom:0; }
@@ -2524,3 +2524,159 @@ body.evil-mode #left-hud{ box-shadow:inset 0 0 0 2px rgba(142,48,48,.35); }
 .cook-shop-cost{ font-size:11px; font-weight:700; color:#6A4A0A; min-width:64px; text-align:right; font-variant-numeric:tabular-nums; }
 .cook-shop-buy .btn{ min-height:32px; min-width:76px; }
 .cook-shop-buy .btn:disabled{ opacity:.45; cursor:not-allowed; }
+
+/* =========================================================
+   v0.25.0：邪恶隙间微调 / 邪恶守矢奇迹 / 幻想乡成就奖杯墙
+   ========================================================= */
+.wish-subtabs{ display:flex; gap:6px; margin:0 0 8px; }
+.wish-subtabs .ach-tab{ margin:0; }
+
+.eh-ms-badge{
+  display:inline-block;
+  font-style:normal;
+  font-size:9.5px;
+  font-weight:700;
+  color:#6A3E00;
+  background:#F6E2A8;
+  border:1px solid #C9A227;
+  border-radius:2px;
+  padding:0 4px;
+  margin-left:3px;
+  vertical-align:1px;
+}
+.evil-hack-row.ms-hit .eh-ms-badge{ background:#FFE27A; }
+.eh-next{ font-size:10px; line-height:1.45; color:#6A4A0A; margin:0 0 5px; }
+.evil-hack-row.locked .eh-next{ color:#6A6A6A; }
+.evil-wish-row .wish-head b, .evil-hack-row .wish-head b{ color:#3B2550; }
+
+/* ---------- 成就奖杯墙 ---------- */
+.tro-hero{
+  background:var(--panel);
+  border:2px solid var(--line);
+  border-radius:2px;
+  padding:8px 10px;
+  margin-bottom:10px;
+}
+.tro-hero-title{ font-size:12.5px; font-weight:700; color:#2E2412; margin-bottom:4px; }
+.tro-passives{ font-size:10.5px; line-height:1.5; color:#0A5F26; font-weight:700; margin-bottom:5px; }
+.tro-legend{ font-size:10px; color:#4A4A4A; line-height:1.6; display:flex; flex-wrap:wrap; align-items:center; gap:4px 5px; }
+.tro-legend-note{ color:#6A6A6A; margin-left:4px; }
+.tro-filters{ display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px; }
+.tro-filters .ach-tab{ margin:0; }
+.tro-tier{
+  display:inline-block;
+  min-width:18px;
+  text-align:center;
+  font-size:9.5px;
+  font-weight:700;
+  border-radius:2px;
+  padding:0 4px;
+  line-height:16px;
+  border:1px solid rgba(0,0,0,.35);
+  color:#FFF;
+}
+.tro-tier.bronze{ background:#B07A3B; }
+.tro-tier.silver{ background:#8B93A0; }
+.tro-tier.gold{ background:#C9A227; color:#2B2118; }
+
+.tro-cats{ display:flex; flex-direction:column; gap:10px; }
+.tro-cat{
+  background:var(--panel);
+  border:2px solid var(--line);
+  border-radius:2px;
+  padding:8px 10px;
+}
+.tro-cat-head{ display:flex; justify-content:space-between; align-items:baseline; font-size:12px; margin-bottom:4px; }
+.tro-cat-head b{ color:#2E2412; }
+.tro-cat-sum{ font-size:10.5px; color:#0A6B2E; font-weight:700; }
+.tro-cat-bar{ height:6px; background:#D9D9D9; border:1px solid #9A9A9A; margin-bottom:8px; overflow:hidden; }
+.tro-cat-bar > i{ display:block; height:100%; background:linear-gradient(90deg,#C9A227,#F0D36A); width:0%; transition:width .25s; }
+.tro-grid{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
+.tro-card{
+  background:var(--panel-sunk);
+  border:2px solid var(--line);
+  border-radius:2px;
+  padding:7px 8px;
+  display:flex;
+  flex-direction:column;
+  gap:3px;
+  min-height:96px;
+}
+.tro-card-top{ display:flex; justify-content:space-between; align-items:center; gap:6px; }
+.tro-pts{ font-size:9.5px; color:#6A5B3A; font-variant-numeric:tabular-nums; }
+.tro-name{ font-size:11.5px; font-weight:700; color:#2E2412; line-height:1.35; }
+.tro-cond{ font-size:10px; color:#3C3C3C; line-height:1.4; }
+.tro-flavor{ font-size:9.5px; color:#6A5A3A; line-height:1.4; font-style:italic; margin-top:1px; }
+.tro-state{ font-size:9.5px; font-weight:700; color:#0A6B2E; margin-top:auto; padding-top:3px; text-align:right; }
+.tro-card.locked{ opacity:.62; background:#ECECEC; }
+.tro-card.locked .tro-state{ color:#7A7A7A; }
+.tro-card.locked .tro-tier{ filter:grayscale(.75); }
+.tro-card.done{ border-color:#C9A227; background:#FBF4DC; }
+.tro-card.done.tier-bronze{ border-color:#B07A3B; }
+.tro-card.done.tier-silver{ border-color:#8B93A0; }
+.tro-card.done.tier-gold{ border-color:#C9A227; }
+.tro-card.done .tro-name{ color:#5A3E00; }
+
+/* 左栏成就奖杯完成度角标 */
+.nav-badge{
+  position:absolute;
+  right:2px;
+  top:3px;
+  z-index:2;
+  font-style:normal;
+  font-size:8px;
+  font-weight:700;
+  line-height:12px;
+  padding:0 3px;
+  color:#F6E2A8;
+  background:#2E2412;
+  border:1px solid #C9A227;
+  border-radius:2px;
+  font-variant-numeric:tabular-nums;
+  pointer-events:none;
+}
+
+/* 右上角金色奖杯横幅（3.5 秒，不阻塞点击） */
+.trophy-toasts{
+  position:fixed;
+  top:10px;
+  right:10px;
+  z-index:410;
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  align-items:flex-end;
+  pointer-events:none;
+}
+.trophy-toast{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  max-width:440px;
+  padding:7px 12px;
+  background:linear-gradient(180deg,#30251A,#1D1610);
+  border:2px solid #C9A227;
+  border-radius:2px;
+  color:#F7E3A1;
+  font-size:11.5px;
+  box-shadow:3px 3px 0 rgba(0,0,0,.4);
+  opacity:0;
+  transform:translateX(26px);
+  transition:opacity .25s ease, transform .25s ease;
+}
+.trophy-toast.show{ opacity:1; transform:translateX(0); }
+.tro-toast-tier{
+  flex:0 0 auto;
+  font-size:9.5px;
+  font-weight:700;
+  color:#2B2118;
+  background:#C9A227;
+  border-radius:2px;
+  padding:0 4px;
+  line-height:16px;
+}
+.trophy-toast.tier-silver .tro-toast-tier{ background:#C9CFD8; }
+.trophy-toast.tier-bronze .tro-toast-tier{ background:#D9A46A; }
+.tro-toast-main{ flex:1 1 auto; min-width:0; }
+.tro-toast-main b{ color:#FFE9A8; }
+.tro-toast-ap{ flex:0 0 auto; color:#FFD75E; font-weight:700; font-size:10.5px; white-space:nowrap; }

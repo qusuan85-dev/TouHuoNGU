@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#121114" />
 <title>幻想乡 NGU · 灵力修行</title>
 <!-- 样式：基础框架 → 各功能面板 → 移动端（顺序不可调换） -->
-  <link rel="stylesheet" href="css/base.css?v=0.24.1">
-  <link rel="stylesheet" href="css/panels.css?v=0.24.1">
-  <link rel="stylesheet" href="css/mobile.css?v=0.24.1">
+  <link rel="stylesheet" href="css/base.css?v=0.25.0">
+  <link rel="stylesheet" href="css/panels.css?v=0.25.0">
+  <link rel="stylesheet" href="css/mobile.css?v=0.25.0">
 </head>
 <body>
 <div class="app">
@@ -124,7 +124,7 @@
         <button class="btn" id="btn-open-info" title="游戏信息">游戏信息</button>
       </div>
       <span class="evil-badge" id="evil-badge" hidden>【邪恶难度】</span>
-      <div class="ver">v0.24.1 · 幻想乡 NGU</div>
+      <div class="ver">v0.25.0 · 幻想乡 NGU</div>
     </div>
   </aside>
 
@@ -977,20 +977,62 @@
         </div>
 
         <div id="wish-panel-wish">
-          <div class="ngu-note">把灵力 / 魔力 / 信仰投进研究池，再勾选想研究的奇迹——进度会被激活的奇迹均分。速度按「三资源乘积开方」计算：<b>(1+灵力投入×灵力效率)^0.18 × (1+魔力投入×魔力效率)^0.18 × (1+信仰投入×信仰效率)^0.28 × 3</b>，三池都在投时再 ×1.5——只堆老资源没用，信仰才是后期的主力。等级与进度跨重生永久保留。</div>
+          <div class="wish-subtabs">
+            <button class="ach-tab on" data-wish-tree="normal">普通奇迹</button>
+            <button class="ach-tab" data-wish-tree="evil">邪恶奇迹</button>
+          </div>
           <div class="wish-pool" id="wish-pool"></div>
-          <div class="wish-list" id="wish-list"></div>
+          <div id="wish-panel-normal">
+            <div class="ngu-note">把灵力 / 魔力 / 信仰投进研究池，再勾选想研究的奇迹——进度会被激活的奇迹均分。速度按「三资源乘积开方」计算：<b>(1+灵力投入×灵力效率)^0.18 × (1+魔力投入×魔力效率)^0.18 × (1+信仰投入×信仰效率)^0.28 × 3</b>，三池都在投时再 ×1.5——只堆老资源没用，信仰才是后期的主力。等级与进度跨重生永久保留。</div>
+            <div class="wish-list" id="wish-list"></div>
+          </div>
+          <div id="wish-panel-evil" hidden>
+            <div class="ngu-note">邪恶守矢奇迹（10 项高阶树）与普通奇迹<b>共享研究池与槽位</b>，第 4 槽由「第四奇迹神龛」解锁。指数权重更偏向信仰：<b>(1+灵力投入×灵力效率)^0.14 × (1+魔力投入×魔力效率)^0.14 × (1+信仰投入×信仰效率)^0.24 × 3</b>，三池齐投再 ×1.5；激活的奇迹仍按总条数均分进度。等级与进度跨重生永久保留，全部效果普通 / 邪恶双向生效。</div>
+            <div class="hint" id="evil-wish-lock" hidden></div>
+            <div class="wish-list" id="evil-wish-list"></div>
+          </div>
         </div>
 
         <div id="wish-panel-hack" hidden>
-          <div class="ngu-note">隙间微调只吃信仰：每级线性加成，每 5 级（经验萃取为 10 级）触发一次里程碑乘法。等级与进度跨重生永久保留，重生只回收分配。</div>
-          <label class="chk chk-mini" id="hack-ms-wrap" hidden style="margin-bottom:6px">
-            <input type="checkbox" id="hack-ms-mode"> ☑ 跑到下一里程碑（到点自动停手，信仰挪给还没到的那条）
-          </label>
-          <div class="wish-list" id="hack-list"></div>
+          <div class="wish-subtabs">
+            <button class="ach-tab on" data-hack-tab="normal">普通微调</button>
+            <button class="ach-tab" data-hack-tab="evil">邪恶微调</button>
+          </div>
+          <div id="hack-panel-normal">
+            <div class="ngu-note">隙间微调只吃信仰：每级线性加成，每 5 级（经验萃取为 10 级）触发一次里程碑乘法。等级与进度跨重生永久保留，重生只回收分配。</div>
+            <label class="chk chk-mini" id="hack-ms-wrap" hidden style="margin-bottom:6px">
+              <input type="checkbox" id="hack-ms-mode"> ☑ 跑到下一里程碑（到点自动停手，信仰挪给还没到的那条）
+            </label>
+            <div class="wish-list" id="hack-list"></div>
+          </div>
+          <div id="hack-panel-evil" hidden>
+            <div class="ngu-note">邪恶隙间微调（6 项）每级 2,000 级上限：<b>= (1 + 每级线性 × 等级) × 1.25^里程碑数</b>，默认每 100 级触发一次「里程碑暴击」，可由邪恶奇迹「紫妈的隙间批处理」缩到每 75 级。单级进度成本 = 20,000,000 × 1.012^等级（按普通微调初始成本 ×500 起步，后期平滑）。<b>仅在邪恶难度下可投入信仰</b>；等级 / 进度 / 倍率跨重生、挑战重置、切难度 100% 永久保留，全部效果普通 / 邪恶双向生效。</div>
+            <div class="hint" id="evil-hack-lock" hidden></div>
+            <div class="wish-list" id="evil-hack-list"></div>
+          </div>
         </div>
       </section>
 
+
+      <!-- ---------------- 幻想乡成就奖杯墙（v0.25.0） ---------------- -->
+      <section class="view" id="view-trophies" hidden>
+        <div class="block-title">
+          <span>幻想乡成就奖杯墙</span>
+          <span class="block-sum">成就点 <b id="tro-points">0</b> / 60 · 已点亮 <b id="tro-count">0</b> / 36 · 一次性 AP <b id="tro-ap">0</b> / 2,070</span>
+        </div>
+        <div class="tro-hero">
+          <div class="tro-hero-title">36 项成就 · 6 大分类 · 铜 / 银 / 金三档</div>
+          <div class="tro-passives" id="tro-passives">当前被动（全难度永久）：主线与冒险全攻防 ×1.00 · 全局 EXP ×1.00 · 装备掉落率 ×1.00</div>
+          <div class="tro-legend">
+            <span class="tro-tier bronze">铜</span> 1 点 · 25 AP
+            <span class="tro-tier silver">银</span> 2 点 · 60 AP
+            <span class="tro-tier gold">金</span> 3 点 · 150 AP
+            <span class="tro-legend-note">已达成自动点亮并补发 AP；老档首次载入自动追溯，不要求重打。</span>
+          </div>
+        </div>
+        <div class="tro-filters" id="tro-filters" role="tablist" aria-label="成就分类筛选"></div>
+        <div class="tro-cats" id="tro-cats"></div>
+      </section>
 
       <!-- ---------------- 游戏信息（总枢纽） ---------------- -->
       <section class="view" id="view-info" hidden>
@@ -1084,7 +1126,7 @@
 
                 <div class="card">
                   <h2 class="card-title">游戏信息</h2>
-                  <div class="kv"><span>版本</span><b>v0.24.1 夜雀食堂与邪恶挑战 5 项 · 审计三项修复</b></div>
+                  <div class="kv"><span>版本</span><b>v0.25.0 信仰邪恶扩容与幻想乡成就奖杯墙</b></div>
                   <div class="kv"><span>创建时间</span><b id="s-created">—</b></div>
                   <div class="kv"><span>游玩时长</span><b id="s-play">0 秒</b></div>
                   <div class="kv"><span>灵力上限</span><b id="s-cap">100</b></div>
@@ -1430,18 +1472,18 @@
 </div>
 
 <!-- 静态配置数据（挂载到 window.GAME_DATA） -->
-  <script src="data/core.js?v=0.24.1"></script>
-  <script src="data/stages.js?v=0.24.1"></script>
-  <script src="data/adventure.js?v=0.24.1"></script>
-  <script src="data/systems.js?v=0.24.1"></script>
+  <script src="data/core.js?v=0.25.0"></script>
+  <script src="data/stages.js?v=0.25.0"></script>
+  <script src="data/adventure.js?v=0.25.0"></script>
+  <script src="data/systems.js?v=0.25.0"></script>
 
   <!-- 游戏逻辑（传统多文件顺序加载，共享全局作用域；严禁 ES Module） -->
-  <script src="js/state.js?v=0.24.1"></script>
-  <script src="js/formulas.js?v=0.24.1"></script>
-  <script src="js/training.js?v=0.24.1"></script>
-  <script src="js/adventure.js?v=0.24.1"></script>
-  <script src="js/systems.js?v=0.24.1"></script>
-  <script src="js/info_shop.js?v=0.24.1"></script>
-  <script src="js/main.js?v=0.24.1"></script>
+  <script src="js/state.js?v=0.25.0"></script>
+  <script src="js/formulas.js?v=0.25.0"></script>
+  <script src="js/training.js?v=0.25.0"></script>
+  <script src="js/adventure.js?v=0.25.0"></script>
+  <script src="js/systems.js?v=0.25.0"></script>
+  <script src="js/info_shop.js?v=0.25.0"></script>
+  <script src="js/main.js?v=0.25.0"></script>
 </body>
 </html>
