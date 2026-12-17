@@ -60,6 +60,12 @@ function magicSealedNow(){
   return !!(cb && cb.magicSealed);
 }
 /** 封印中返回 true 并弹提示；调用方直接 return 即可 */
+function nguSealBlock(){
+  if (!challengeBonus().nguSealed) return false;
+  toast('断网修行中禁止分配 NGU');
+  return true;
+}
+
 function magicSealBlock(){
   if (!magicSealedNow()) return false;
   toast('【邪恶禁魔试炼中】魔力分配暂时封印，达成目标关卡后自动解封');
@@ -311,6 +317,7 @@ function nguMagicAmountFor(id, dir){
 }
 
 function nguMagicAlloc(id, dir){
+  if (dir > 0 && nguSealBlock()) return;
   if (!nguMagicUnlocked()) return;
   if (magicSealBlock()) return;
   var t = gameState.nguMagic[id];
@@ -331,6 +338,7 @@ function nguMagicAlloc(id, dir){
 }
 
 function nguMagicCap(id){
+  if (nguSealBlock()) return;
   if (!nguMagicUnlocked()) return;
   if (magicSealBlock()) return;
   var t = gameState.nguMagic[id];
@@ -359,6 +367,7 @@ function nguAmountFor(id, dir){
 }
 
 function nguAlloc(id, dir){
+  if (dir > 0 && nguSealBlock()) return;
   if (!nguUnlocked()) return;
 
   var t = gameState.ngu[id];
@@ -382,6 +391,7 @@ function nguAlloc(id, dir){
 }
 
 function nguCap(id){
+  if (nguSealBlock()) return;
   if (!nguUnlocked()) return;
   var t = gameState.ngu[id];
   if (!t) return;
@@ -393,7 +403,8 @@ function nguCap(id){
 }
 
 function updateNGUView(){
-  setText(E('ngu-speed'), '+' + fmtRate(nguSpeedBonus() * 100) + '%');
+  var sealed = challengeBonus().nguSealed;
+  setText(E('ngu-speed'), sealed ? '封印中' : '+' + fmtRate(nguSpeedBonus() * 100) + '%');
 
   var magicOn = nguMagicUnlocked();
   var tabMagic = E('ngu-tab-magic');
@@ -405,13 +416,13 @@ function updateNGUView(){
   var spreadM = E('btn-ngu-spread-magic');
   if (spreadM) spreadM.disabled = !magicOn;
 
-  updateNguList(NGU_DEFS, 'energy');
-  updateNguList(NGU_MAGIC_DEFS, 'magic');
+  updateNguList(NGU_DEFS, 'energy', sealed);
+  updateNguList(NGU_MAGIC_DEFS, 'magic', sealed);
   /* v0.23.0：邪恶 NGU 子标签 + 11 行；只改文字 / 进度 / disabled，不重建 DOM */
   if (typeof updateEvilNguView === 'function') updateEvilNguView();
 }
 
-function updateNguList(defs, mode){
+function updateNguList(defs, mode, sealed){
   var isMagic = (mode === 'magic');
   var idle = Math.floor(isMagic ? gameState.magic.idle : gameState.energy.idle);
   var state = isMagic ? gameState.nguMagic : gameState.ngu;
@@ -455,7 +466,7 @@ function updateNguList(defs, mode){
     setText(refs.label, def.name + '　' + def.short + '　' + nguStateTxt);
     refs.node.classList.toggle('fullspeed', nguFull);
     setText(refs.lv, 'Lv.' + t.level);
-    setText(refs.effect, nguEffectText(def.id, t.level));
+    setText(refs.effect, sealed ? '封印中 ×1' : nguEffectText(def.id, t.level));
 
     /* 软上限标识：>100 橙色一阶，>1000 红金二阶 */
     var tier = nguSoftTier(t.level);
@@ -471,7 +482,8 @@ function updateNguList(defs, mode){
 
     /* v0.20.12：满速也照样能加（预投），只有「上限」负责精准截断 */
     refs.add.disabled = idle < 1;
-    refs.add.title = nguAtCap ? '已满速，仍可预投（升级后自动用上）' : '分配灵力';
+    refs.add.title = sealed ? '断网修行中禁止分配 NGU' : nguAtCap ? '已满速，仍可预投（升级后自动用上）' : (isMagic ? '分配魔力' : '分配灵力');
+    refs.cap.title = sealed ? '断网修行中禁止分配 NGU' : '补足到每 0.1 秒 1 次';
     refs.sub.disabled = t.alloc < 1;
     refs.cap.disabled = idle < 1;
   }
@@ -1798,9 +1810,9 @@ function updateWishView(){
   /* v0.25.0：邪恶隙间微调行 */
   var ehLockNote = E('evil-hack-lock');
   if (ehLockNote){
-    ehLockNote.hidden = ehOwned;
-    if (!ehOwned) setText(ehLockNote, evilHackLockHint() + '（当前邪恶最高：第 ' + evilBestStageHist() + ' 关）。可以先预览 6 项效果。');
-    else if (!ehk) setText(ehLockNote, '仅在邪恶难度下可向邪恶微调投入信仰；等级 / 进度 / 倍率 100% 永久保留（当前为普通难度：进度暂停，分配在切难度 / 重生时回收）。');
+    ehLockNote.hidden = ehk;
+    if (!ehOwned && !challengeActiveChallenge()) setText(ehLockNote, evilHackLockHint() + '（当前邪恶最高：第 ' + evilBestStageHist() + ' 关）。可以先预览 6 项效果。');
+    else if (!ehk) setText(ehLockNote, evilHackLockHint());
   }
   for (var ej = 0; ej < EVIL_HACKS.length; ej++){
     var ehdef = EVIL_HACKS[ej];
@@ -1817,9 +1829,8 @@ function updateWishView(){
     setText(ehr.ms, '★×' + eMs);
     setText(ehr.next, eLv2 >= EVIL_HACK_MAX_LEVEL ? '已达上限（里程碑 ★×' + eMs + '）'
       : ('距离下一里程碑还差 ' + eNextIn + ' 级（下一档 ×1.25；当前每 ' + eStep + ' 级一档）'));
-    setText(ehr.cost, !ehOwned ? evilHackLockHint()
-      : (!ehk ? '仅在邪恶难度下可投入信仰（当前进度暂停）'
-      : ('成本 ' + fmt(eCost2) + ' 信仰 · 当前加成 ×' + fmtMult(evilHackMul(ehdef.id)))));
+    setText(ehr.cost, !ehk ? evilHackLockHint()
+      : ('成本 ' + fmt(eCost2) + ' 信仰 · 当前加成 ×' + fmtMult(evilHackMul(ehdef.id))));
     var eFull2 = ehk && barLocked(eCost2, eAlloc2 * evilHackSecRate());
     setBar(ehr.fill, Math.min(100, (evilHackProg(ehdef.id) / eCost2) * 100), eFull2);
     ehr.node.classList.toggle('fullspeed', eFull2);
@@ -1829,7 +1840,7 @@ function updateWishView(){
       for (var ebi = 0; ebi < ehr.btns.length; ebi++){
         var eb = ehr.btns[ebi];
         var eAct = eb.dataset.evilhackAct;
-        eb.disabled = !ehk || ((eAct === 'sub' || eAct === 'reclaim') && eAlloc2 < 1);
+        eb.disabled = (eAct === 'sub' || eAct === 'reclaim') ? eAlloc2 < 1 : !ehk;
       }
     }
   }
@@ -3051,10 +3062,11 @@ function evilHackOwned(){
 }
 
 function evilHackUnlocked(){
-  return evilHackOwned() && (typeof isEvil === 'function') && !!isEvil();
+  return !challengeActiveChallenge() && evilHackOwned() && (typeof isEvil === 'function') && !!isEvil();
 }
 
 function evilHackLockHint(){
+  if (challengeActiveChallenge()) return '挑战期间邪恶微调已封印，进度暂停，无法投入信仰。';
   if (!evilHackOwned()) return '邪恶隙间微调要邪恶难度历史击败第 ' + ((EVIL_HACK_CONFIG && EVIL_HACK_CONFIG.unlockEvilStage) || 15) + ' 关后解锁';
   return '仅在邪恶难度下可向邪恶微调投入信仰';
 }
@@ -3511,8 +3523,7 @@ function evilHackSecRate(){ return Math.max(0.0001, faithPowerEff() * evilHackSp
 
 /** 仅在邪恶难度下推进；普通难度 / 挑战中暂停（等级 / 进度 / 分配全部保留，切回邪恶继续） */
 function stepEvilHacks(dt){
-  if (!evilHackOwned()) return;
-  if (typeof isEvil !== 'function' || !isEvil()) return;
+  if (!evilHackUnlocked()) return;
   var step = evilHackMilestoneStep();
   var msMul = (EVIL_HACK_CONFIG && EVIL_HACK_CONFIG.milestoneMul) || 1.25;
   for (var i = 0; i < EVIL_HACKS.length; i++){
@@ -3535,8 +3546,7 @@ function stepEvilHacks(dt){
 }
 
 function evilHackAllocAdd(id, dir){
-  if (!evilHackOwned()){ toast(evilHackLockHint()); return; }
-  if (!evilHackUnlocked()){ toast(evilHackLockHint()); return; }
+  if (dir > 0 && !evilHackUnlocked()){ toast(evilHackLockHint()); return; }
   var cur = evilHackAllocLv(id);
   var idle = Math.floor(gameState.faith.idle);
   if (dir > 0){
@@ -3550,7 +3560,6 @@ function evilHackAllocAdd(id, dir){
 }
 
 function evilHackCap(id){
-  if (!evilHackOwned()){ toast(evilHackLockHint()); return; }
   if (!evilHackUnlocked()){ toast(evilHackLockHint()); return; }
   var def = evilHackDef(id);
   if (!def) return;
@@ -4606,7 +4615,7 @@ function challengeSealText(viewName, act, def){
     if (viewName === 'money' || viewName === 'wish') return '【邪恶禁魔试炼中】魔力分配暂时封印，达成' + target + '后自动解封';
   }
   if (act.id === 'evil_no_ngu'){
-    if (viewName === 'ngu') return '【邪恶断网修行中】普通 NGU 与邪恶 NGU 全部倍率锁定为 ×1、进度暂停，达成' + target + '后自动解封';
+    if (viewName === 'ngu') return '断网修行中禁止分配 NGU。普通与邪恶 NGU 倍率锁定为 ×1，进度暂停，达成' + target + '后自动解封。';
   }
   return '';
 }
@@ -5298,7 +5307,7 @@ function evilNguEffects(){
 /**
  * 邪恶 NGU 速度百分比 = 普通挑战累计的「全 NGU 速度」（琪露诺智商挑战 +15%/次）
  *                        + 邪恶挑战「邪恶无装挑战」累计（+25%/次）
- *                        + 装备 / 套装的 evilNguPct 词条（含 evil_misc1 毕业 +100 = ×2.0）。
+ *                        + 装备词条、奇迹与能力卡的速度百分点。
  */
 function evilNguSpeedPct(isMagic){
   /* v0.24.0：邪恶断网修行：邪恶 NGU 速度倍率锁 1 */
@@ -5309,7 +5318,7 @@ function evilNguSpeedPct(isMagic){
     var cb = challengeBonus();
     if (cb && typeof cb.nguSpeedPct === 'number' && isFinite(cb.nguSpeedPct)) base = cb.nguSpeedPct;
   }
-  /* evil_misc1 毕业 +100（= ×2.0）与 4 件装备的 evilNguPct 词条（无装挑战时 equipBonus 已归零） */
+  /* 此处只读取装备词条，畜生界收集套的独立乘区在 evilNguSpeedMul 中结算。 */
   if (typeof equipBonus === 'function'){
     var eqE = equipBonus();
     if (eqE && typeof eqE.evilNguPct === 'number' && isFinite(eqE.evilNguPct) && eqE.evilNguPct > 0) base += eqE.evilNguPct;
@@ -5337,12 +5346,12 @@ function evilNguSpeedMul(isMagic){
   var cookM = (typeof cookingEvilNguSpeedMul === 'function') ? cookingEvilNguSpeedMul() : 1;
   /* v0.25.0：邪恶微调「邪恶 NGU 回路超频」独立乘区（含里程碑 ×1.25 暴击） */
   var ehM = (typeof evilHackMul === 'function') ? evilHackMul('eh_engu') : 1;
-  var out = m * cookM * ehM;
+  var out = m * evilMisc1Mul(2) * cookM * ehM;
   return (isFinite(out) && out > 0) ? out : 1;
 }
 
 /**
- * 邪恶 NGU 每秒单点产出：对应资源效率 × (1 + 邪恶 NGU 速度% / 100)。
+ * 邪恶 NGU 每秒单点产出：对应资源效率 × 邪恶 NGU 总速度倍率。
  * 灵力 6 项用 energyPowerEff，魔力 5 项用 magicPowerEff。
  */
 function evilNguSecRate(isMagic){
@@ -5422,6 +5431,7 @@ function evilNguAmountFor(id, dir){
  * 仅 isEvil() 时允许分配，否则 toast「邪恶 NGU 只能在邪恶难度下投入」。
  */
 function evilNguAlloc(id, dir){
+  if (dir > 0 && nguSealBlock()) return;
   if (typeof isEvil !== 'function' || !isEvil()){
     toast('邪恶 NGU 只能在邪恶难度下投入');
     return;
@@ -5458,6 +5468,7 @@ function evilNguAlloc(id, dir){
 
 /** 「上限」按钮：把该条分配精准调到单 tick 满速所需（多退少补），与普通 NGU 的 nguCap 同口径 */
 function evilNguAllocCap(id){
+  if (nguSealBlock()) return;
   if (typeof isEvil !== 'function' || !isEvil()){
     toast('邪恶 NGU 只能在邪恶难度下投入');
     return;
@@ -5598,6 +5609,8 @@ var EVIL_CHAL_REFS = { cards: {}, clickBound: false };
 
 function evilNguEffectText(def, lv){
   if (!def) return '';
+  var key = { e_atk:'atkPct', e_train:'trainPct', e_adv:'advPct', e_luck:'luckPct', e_resonate:'resonatePct' }[def.id];
+  if (key) return def.label + ' · 独立乘区 ×' + fmtMult(evilEnergyNguMul(key));
   var pct = evilNguBonusOfDef(def, lv);
   if (!isFinite(pct)) pct = 0;
   return '+' + (Math.round(pct * 10) / 10).toFixed(1) + '% ' + (def.label || '');
@@ -5609,16 +5622,16 @@ function evilNguHelpHtml(){
   h += '① <b>解锁与投入</b>：在邪恶难度击败第 ' + EVIL_NGU_UNLOCK_STAGE + ' 关解锁。只有<u>邪恶难度</u>下才能继续投入——' +
        '闲置灵力喂前 6 条（邪恶灵力 NGU），闲置魔力喂后 5 条（邪恶魔力 NGU）；普通难度下点分配只会提示「邪恶 NGU 只能在邪恶难度下投入」。<br>';
   h += '② <b>永久且双向生效</b>：等级与倍率一旦拿到就永久保留——回到普通难度照样全额加成，' +
-       '与普通 NGU 分属两套独立系统、各自升级（红雾 / 卡速 / 付丧与小神灵 / 奇迹与微调 / EXP 走独立乘区与原数值相乘；' +
-       '主线攻防 / 修行 / 冒险 / 掉率的百分点直接并入 NGU 百分比出口与普通 NGU 相加）。' +
+       '主线攻防、基础修行、冒险力量与韧性、掉率、轮回共鸣均为独立乘区，按（1 + 普通加成）×（1 + 邪恶加成）计算。' +
+       '红雾、卡速、付丧与小神灵、奇迹与微调、EXP 也与原倍率相乘。' +
        '切换难度或重生会清空进度与已分配资源，但等级不清。<br>';
   h += '③ <b>收益软上限（10 级以后不再是线性）</b>：设等级 L、每级百分点 r——<br>' +
        '&nbsp;&nbsp;· L ≤ 100：pct = L × r<br>' +
        '&nbsp;&nbsp;· 100 &lt; L ≤ 1000：pct = 100r + 2.2r × (L − 100)<sup>0.65</sup><br>' +
        '&nbsp;&nbsp;· L &gt; 1000：pct = at1000 + 1.5r × (L − 1000)<sup>0.40</sup>，其中 at1000 = 100r + 2.2r × 900<sup>0.65</sup><br>' +
        '&nbsp;&nbsp;· 单级成本 = floor(baseCost × (L + 1))，等级越高每级越贵。<br>';
-  h += '④ <b>进度速度</b>：每条每秒进度 = 对应资源效率 × (1 + 邪恶 NGU 速度% ÷ 100)。' +
-       '邪恶 NGU 速度 = 普通「琪露诺智商挑战」每次 +15% + 邪恶「邪恶无装挑战」每次 +25% + 装备 / 套装的邪恶 NGU 速度词条（含 evil_misc1 毕业 +100%）。<br>';
+  h += '④ <b>进度速度</b>：每点资源的速度 = 对应资源效率 ×（1 + 速度加成）× 畜生界收集套 × 食堂 × 邪恶微调。' +
+       '畜生界收集套毕业后独立 ×2.0，无装挑战期间失效。<br>';
   h += '⑤ <b>11 项各管什么</b>：<br>';
   var i;
   for (i = 0; i < EVIL_NGU_DEFS.length; i++){
@@ -5717,8 +5730,8 @@ function buildEvilNguUI(){
             '<i data-f="fill"></i>' +
             '<span class="plabel"><span data-f="label"></span></span>' +
           '</div>' +
-          '<div class="tcell"><b data-f="lv">Lv.0</b><i class="soft-tag" data-f="tag" hidden></i><br><span class="tiny" data-f="effect">+0%</span></div>' +
-          '<div class="tcell"><b data-f="alloc">0</b><br><span class="tiny">已分配</span></div>' +
+          '<div class="tcell" data-f="lvbox"><b data-f="lv">Lv.0</b><i class="soft-tag" data-f="tag" hidden></i><br><span class="tiny" data-f="effect">+0%</span></div>' +
+          '<div class="tcell" data-f="allocbox"><b data-f="alloc">0</b><br><span class="tiny">已分配</span></div>' +
           '<button class="btn btn-sq" type="button" data-eact="add" title="分配' + resName + '">+</button>' +
           '<button class="btn btn-sq" type="button" data-eact="sub" title="回收' + resName + '">−</button>' +
           '<button class="btn btn-cap" type="button" data-eact="cap" title="补足到每 0.1 秒 1 次">上限</button>';
@@ -5793,23 +5806,24 @@ function updateEvilNguView(){
   var owned = evilNguOwned();
   var ev = gameState.evil || null;
   var best = ev ? intOf(ev.bestStage) : 0;
-  var spdPct = evilNguSpeedPct();
-
-  setText(E('ngu-speed'), '+' + fmtRate(spdPct) + '%');
+  var sealed = challengeBonus().nguSealed;
+  var speedText = '灵力 ×' + fmtMult(evilNguSpeedMul(false)) + ' · 魔力 ×' + fmtMult(evilNguSpeedMul(true));
+  setText(E('ngu-speed'), sealed ? '封印中' : speedText);
 
   var status = E('evil-ngu-status');
   if (status){
     var st;
     if (!owned && !evilNow) st = '邪恶 NGU 只能在邪恶难度下投入：在邪恶难度击败第 ' + EVIL_NGU_UNLOCK_STAGE + ' 关后解锁（当前为普通难度）。';
     else if (!owned) st = '尚未解锁：击败邪恶第 ' + EVIL_NGU_UNLOCK_STAGE + ' 关解锁（当前邪恶最高：第 ' + best + ' 关）。';
+    else if (sealed) st = '断网修行中禁止分配 NGU，进度暂停，独立乘区锁定为 ×1。';
     else if (!evilNow) st = '已解锁并永久生效：当前为普通难度，不能继续投入；已获得的等级与倍率仍然全额生效。';
-    else st = '邪恶难度生效中：闲置灵力投入前 6 项、闲置魔力投入后 5 项；邪恶 NGU 速度 +' + fmtRate(spdPct) + '%。';
+    else st = '前 6 项投入灵力，后 5 项投入魔力。主线攻防、修行、冒险、掉率和共鸣与普通 NGU 独立相乘。';
     setText(status, st);
   }
   var hint = E('evil-ngu-hint');
   if (hint){
     setText(hint, owned
-      ? ('当前邪恶最高关：第 ' + best + ' 关 · 邪恶 NGU 速度 +' + fmtRate(spdPct) + '%' + (evilNow ? '' : ' · 普通难度下仅显示，不可投入'))
+      ? ('当前邪恶最高关：第 ' + best + ' 关 · 畜生界收集套独立乘区 ×' + fmtMult(sealed ? 1 : evilMisc1Mul(2)) + (evilNow ? '' : ' · 普通难度下仅显示，不可投入'))
       : '');
   }
   var lock = E('evil-ngu-lock');
@@ -5825,10 +5839,10 @@ function updateEvilNguView(){
   if (list) list.hidden = !owned;
   if (!owned) return;
 
-  updateEvilNguList(evilNow);
+  updateEvilNguList(evilNow, sealed);
 }
 
-function updateEvilNguList(evilNow){
+function updateEvilNguList(evilNow, sealed){
   var n = evilNguStateRO();
   var groups = [
     { defs: EVIL_NGU_DEFS, isMagic: false },
@@ -5867,7 +5881,7 @@ function updateEvilNguList(evilNow){
       setText(refs.label, def.name + '　' + def.short + '　' + stateTxt);
       refs.node.classList.toggle('fullspeed', full);
       setText(refs.lv, 'Lv.' + lv);
-      setText(refs.effect, evilNguEffectText(def, lv));
+      setText(refs.effect, sealed ? '封印中 ×1' : evilNguEffectText(def, lv));
 
       var tier = nguSoftTier(lv);
       if (refs.tag){
@@ -5884,9 +5898,9 @@ function updateEvilNguList(evilNow){
       refs.add.disabled = evilNow && idle < 1;
       refs.sub.disabled = evilNow && alloc < 1;
       refs.cap.disabled = evilNow && idle < 1;
-      refs.add.title = !evilNow ? '邪恶 NGU 只能在邪恶难度下投入' : (atCap ? '已满速，仍可预投（升级后自动用上）' : '分配' + (isMagic ? '魔力' : '灵力'));
+      refs.add.title = sealed ? '断网修行中禁止分配 NGU' : !evilNow ? '邪恶 NGU 只能在邪恶难度下投入' : (atCap ? '已满速，仍可预投（升级后自动用上）' : '分配' + (isMagic ? '魔力' : '灵力'));
       refs.sub.title = !evilNow ? '邪恶 NGU 只能在邪恶难度下投入' : '回收' + (isMagic ? '魔力' : '灵力');
-      refs.cap.title = !evilNow ? '邪恶 NGU 只能在邪恶难度下投入' : '补足到每 0.1 秒 1 次';
+      refs.cap.title = sealed ? '断网修行中禁止分配 NGU' : !evilNow ? '邪恶 NGU 只能在邪恶难度下投入' : '补足到每 0.1 秒 1 次';
     }
   }
 }

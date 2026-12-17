@@ -2725,7 +2725,6 @@ function simulateOffline(seconds){
 
   var powEff = energyPowerEff();
   var capEff = energyCapEff();
-  var trainMul = 1 + nguEffects().trainPct / 100;   // 每步会重算（NGU 升级后系数会变）
   var e = gameState.energy;
 
   for (var elapsed = 0; elapsed < sec;){
@@ -2765,7 +2764,7 @@ function simulateOffline(seconds){
     if (typeof reclaimOverEnergyAlloc === 'function') reclaimOverEnergyAlloc();
 
     /* 基础修行：系数每步重算（NGU 升级会改变它） */
-    trainMul = 1 + nguEffects().trainPct / 100;
+    var trainMul = nguEffectMul(nguEffects(), 'trainPct');
     for (i = 0; i < ALL_IDS.length; i++){
       var tid = ALL_IDS[i];
       var tr = gameState.training[tid];

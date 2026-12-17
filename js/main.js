@@ -212,8 +212,8 @@ function stepGame(dt){
 
   refreshIdle();
 
-  /* 每秒进度增加量 = 已分配灵力 × 有效效率 × (1 + NGU 修行悟性)，并受硬上限封顶 */
-  var trainMul = 1 + nguEffects().trainPct / 100;
+  /* 每秒进度增加量 = 已分配灵力 × 有效效率 × 普通修行悟性倍率 × 邪恶修行悟性倍率，并受硬上限封顶 */
+  var trainMul = nguEffectMul(nguEffects(), 'trainPct');
   for (var j = 0; j < ALL_IDS.length; j++){
     var id = ALL_IDS[j];
     var t = gameState.training[id];
@@ -1127,8 +1127,7 @@ function spreadNguIdle(mode){
   if (isMagic && !nguMagicUnlocked()){ toast('历史击败第 ' + MNGU_UNLOCK_STAGE + ' 关后解锁魔力 NGU'); return; }
   if (!isMagic && !nguUnlocked()){ toast('历史击败第 ' + NGU_UNLOCK_STAGE + ' 关后解锁 NGU'); return; }
   /* v0.24.0：邪恶断网修行 / 邪恶禁魔试炼期间对应 NGU 的均分同样封印 */
-  var cbSp = (typeof challengeBonus === 'function') ? challengeBonus() : null;
-  if (cbSp && cbSp.nguSealed){ toast('【邪恶断网修行中】NGU 暂时封印，达成目标关卡后自动解封'); return; }
+  if (nguSealBlock()) return;
   if (isMagic && typeof magicSealBlock === 'function' && magicSealBlock()) return;
 
   var defs = isMagic ? NGU_MAGIC_DEFS : NGU_DEFS;

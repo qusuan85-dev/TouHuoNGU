@@ -287,10 +287,9 @@ function equipBonus(){
   if (gameState.setBonus.evil_misc1){                    // v0.23.0：畜生界收集套装毕业「畜生界强权法则」
     /* 分工：
        全攻防 ×6.0        → getTotals 的 coreMul（evilMisc1Mul(6)，含无装挑战屏蔽）+ adventureStats()；
-       邪恶 NGU 速度 ×2.0 → 这里（+100%，仅邪恶难度生效；由 js/systems.js 的 evilNguSpeedMul 读取 equipBonus().evilNguPct）；
+       邪恶 NGU 速度 ×2.0 → evilNguSpeedMul 独立计算；
        四季魔尘 +50%      → 这里（cardDustMul 读 equipBonus().cardDustPct）；
        QP 获取 +50%       → 这里（qpGainMul 读 equipBonus().qpPct，不重复算） */
-    out.evilNguPct += 100;
     out.cardDustPct += 50;
     out.qpPct += 50;
   }
@@ -378,11 +377,16 @@ function evilMisc2Mul(multiplier){
   return (gameState.setBonus && gameState.setBonus.evil_misc2 && !gearOff) ? multiplier : 1;
 }
 
+function adventureSetMul(){
+  if (challengeBonus().gearDisabled) return 1;
+  return (gameState.setBonus.ice ? 1.2 : 1) * (gameState.setBonus.youmu ? 1.25 : 1);
+}
+
 function adventureStats(){
   var eq = equipBonus();
   var b = gameState.adventure.base;
-  var m = (gameState.setBonus.ice ? 1.2 : 1) * (gameState.setBonus.youmu ? 1.25 : 1);
-  var nguMul = 1 + nguEffects().advPct / 100;
+  var m = adventureSetMul();
+  var nguMul = nguEffectMul(nguEffects(), 'advPct');
 
   var wMul = wishAdvMul() * hackMul('h_adv');   // 御柱体魄 × 境界肉体调律
   var dgMul = diggerAdvMul() * macMul('white');   // 寻宝队冒险锚 × 小神灵白欲

@@ -1250,7 +1250,7 @@ var TIP_SET_BONUS = {
   sanzu:  '全满奖励：一次性 6,500 EXP',
   primate:'全满奖励：一次性 7,500 EXP',
   saki:   '全满奖励：一次性 9,000 EXP',
-  evil_misc1:'全满激活「畜生界强权法则」：全攻防 ×6.0 · 邪恶 NGU 速度 ×2.0 · 四季魔尘与 QP +50% · 一次性 10,000 EXP',
+  evil_misc1:'全满激活「畜生界强权法则」：全攻防 ×6.0 · 邪恶 NGU 速度独立 ×2.0 · 四季魔尘与 QP +50% · 一次性 10,000 EXP',
   /* v0.26.0：虹龙洞篇 */
   market: '全满奖励：一次性 10,500 EXP',
   tengu:  '全满奖励：一次性 12,000 EXP',
@@ -1332,7 +1332,7 @@ function tipAtk(){
   var t = getTotals();
   var eq = equipBonus();
   var ngu = nguEffects();
-  var num = getNumberMult();
+  var num = t.number;
   var eqMul = 1 + eq.mainAtkPct / 100;
   var nguMul = 1 + ngu.atkPct / 100;
 
@@ -1340,9 +1340,9 @@ function tipAtk(){
   h += tipLine('基础修行', fmt(t.rawAtk));
   h += tipLine('异变倍率', '×' + fmtMultPrec(num));
   h += tipLine('装备主线加成', '×' + eqMul.toFixed(2) + '（' + tipPct(eq.mainAtkPct) + '）');
-  h += tipLine('NGU 符卡增幅', '×' + nguMul.toFixed(2) + '（' + tipPct(ngu.atkPct) + '）');
-  h += tipNote(fmt(t.rawAtk) + ' × ' + fmtMult(num) + ' × ' + eqMul.toFixed(2) +
-               ' × ' + nguMul.toFixed(2) + ' = ' + fmt(t.atk));
+  h += tipLine('普通 NGU 符卡增幅', '×' + nguMul.toFixed(2) + '（' + tipPct(ngu.atkPct) + '）');
+  h += tipLine('邪恶符卡增幅（独立乘区）', '×' + fmtMult(evilEnergyNguMul('atkPct')));
+  h += tipNote(fmt(t.rawAtk) + ' × ' + fmtMult(num) + ' × 综合倍率 ' + fmtMult(t.atkMul) + ' = ' + fmt(t.atk));
   return h;
 }
 
@@ -1350,7 +1350,7 @@ function tipDef(){
   var t = getTotals();
   var eq = equipBonus();
   var ngu = nguEffects();
-  var num = getNumberMult();
+  var num = t.number;
   var eqMul = 1 + eq.mainDefPct / 100;
   var nguMul = 1 + ngu.atkPct / 100;
 
@@ -1358,9 +1358,9 @@ function tipDef(){
   h += tipLine('基础修行', fmt(t.rawDef));
   h += tipLine('异变倍率', '×' + fmtMultPrec(num));
   h += tipLine('装备主线加成', '×' + eqMul.toFixed(2) + '（' + tipPct(eq.mainDefPct) + '）');
-  h += tipLine('NGU 符卡增幅', '×' + nguMul.toFixed(2) + '（' + tipPct(ngu.atkPct) + '）');
-  h += tipNote(fmt(t.rawDef) + ' × ' + fmtMult(num) + ' × ' + eqMul.toFixed(2) +
-               ' × ' + nguMul.toFixed(2) + ' = ' + fmt(t.def));
+  h += tipLine('普通 NGU 符卡增幅', '×' + nguMul.toFixed(2) + '（' + tipPct(ngu.atkPct) + '）');
+  h += tipLine('邪恶符卡增幅（独立乘区）', '×' + fmtMult(evilEnergyNguMul('atkPct')));
+  h += tipNote(fmt(t.rawDef) + ' × ' + fmtMult(num) + ' × 综合倍率 ' + fmtMult(t.defMul) + ' = ' + fmt(t.def));
   return h;
 }
 
@@ -2365,7 +2365,7 @@ function renderAchStats(){
     for (var r = 0; r < rows.length; r++){
       MULT_TABLE_REFS.push({ parts: rows[r].querySelectorAll('[data-part]'), total: rows[r].querySelector('.mt-total') });
     }
-    setText(E('ach-mult-note'), '最终倍率按各来源的实际计算规则汇总。普通冒险装备掉率先乘基础概率，再加固定百分点，最高 100%。');
+    setText(E('ach-mult-note'), '主线攻防、修行、冒险、掉率与共鸣的 NGU 列按普通 × 邪恶独立乘区汇总。普通冒险装备掉率先乘基础概率，再加固定百分点，最高 100%。');
   }
 
   for (var j = 0; j < list.length; j++){
@@ -3143,18 +3143,25 @@ function renderInfoLog(force){
 function infoDetailMetrics(){
   var totals = getTotals();
   var rows = multRows(totals);
+  var normal = nguEffects();
+  function nguText(key){
+    return '普通 NGU ×' + fmtMult(1 + normal[key] / 100) + ' · 邪恶 NGU ×' + fmtMult(evilEnergyNguMul(key)) + '（独立乘区）';
+  }
   var by = {};
   for (var i = 0; i < rows.length; i++) by[rows[i].label] = rows[i];
 
   return [
-    { key:'atk',    name:'总攻击力',     base: fmt(totals.rawAtk) + ' × Number ' + fmtMult(totals.number), row: by['主线攻击'] },
-    { key:'def',    name:'总防御力',     base: fmt(totals.rawDef) + ' × Number ' + fmtMult(totals.number), row: by['主线防御'] },
-    { key:'drop',   name:'掉落率',       base:'地图基础掉率', row: by['冒险掉率'] },
+    { key:'atk',    name:'总攻击力',     base: fmt(totals.rawAtk) + ' × Number ' + fmtMult(totals.number) + ' · ' + nguText('atkPct'), row: by['主线攻击'] },
+    { key:'def',    name:'总防御力',     base: fmt(totals.rawDef) + ' × Number ' + fmtMult(totals.number) + ' · ' + nguText('atkPct'), row: by['主线防御'] },
+    { key:'drop',   name:'掉落率',       base:'地图基础掉率 · ' + nguText('luckPct'), row: by['冒险掉率'] },
+    { key:'trainNgu', name:'基础修行悟性', base:nguText('trainPct'), row:by['基础修行悟性'] },
+    { key:'resonate', name:'异变共鸣', base:nguText('resonatePct'), row:by['异变共鸣'] },
+    { key:'evilSet', name:'畜生界收集套·邪恶 NGU 速度', base:'套装独立乘区', row:by['畜生界收集套·邪恶 NGU 速度'] },
     { key:'engu',   name:'灵力 NGU 速度', base:fmtRate(energyPowerEff()) + ' 灵力效率', row: by['灵力 NGU 速度'] },
     { key:'mngu',   name:'魔力 NGU 速度', base:fmtRate(magicPowerEff()) + ' 魔力效率', row: by['魔力 NGU 速度'] },
     { key:'exp',    name:'EXP 倍率',     base:'×1.00', row: by['EXP 获取'] },
     { key:'money',  name:'赛钱产出倍率', base:'怀表流速、倍率与本轮进度', row: by['赛钱产出'] },
-    { key:'adv',    name:'冒险力量 / 韧性', base:'冒险基底与装备', row: by['冒险力量 / 韧性'] },
+    { key:'adv',    name:'冒险力量 / 韧性', base:'冒险基底与装备 · ' + nguText('advPct'), row: by['冒险力量 / 韧性'] },
     { key:'wish',   name:'奇迹研发速度', base:'三资源研究池', row: by['奇迹研发速度'] },
     { key:'hack',   name:'隙间微调速度', base:'信仰效率', row: by['隙间微调速度'] },
     { key:'blood',  name:'红雾仪式产出', base:'各仪式基础产出', row: by['红雾仪式产出'] },

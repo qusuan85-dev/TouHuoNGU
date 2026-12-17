@@ -33,7 +33,7 @@ var TICK_SEC = TICK_MS / 1000;
 
 /** 每秒「单点已分配」产出的进度：基础修行（含 NGU 修行悟性） */
 function trainSecRate(){
-  return Math.max(0.0001, energyPowerEff() * (1 + nguEffects().trainPct / 100));
+  return Math.max(0.0001, energyPowerEff() * nguEffectMul(nguEffects(), 'trainPct'));
 }
 
 /** 每秒单点产出：灵力 NGU（含 NGU 速度 + 经验商店 NGU 修行速度） */
@@ -224,13 +224,18 @@ function nguEffects(){
   e.trainPct   = nguPctOf('train');
   e.spawnPct   = nguPctOf('spawn');   // 双曲渐近，天然封顶 75%
   e.resonatePct= nguPctOf('resonate');   // 异变共鸣
-  /* v0.23.0：邪恶 NGU 的 4 条百分比（主线攻防 / 修行速度 / 冒险 / 掉率）与普通 NGU 独立相加，
-     共用同一个出口，这样 getTotals / adventureStats / 掉率 都自动吃上。 */
-  e.atkPct   += evilPctOf('atkPct');
-  e.trainPct += evilPctOf('trainPct');
-  e.advPct   += evilPctOf('advPct');
-  e.luckPct  += evilPctOf('luckPct');
   return e;
+}
+
+/** 普通与邪恶 NGU 各自形成乘区。共鸣沿用原有的双向生效条件。 */
+function evilEnergyNguMul(key){
+  if (key === 'resonatePct') return 1 + evilResonatePctNow() / 100;
+  if (challengeBonus().nguDisabled || !nguUnlocked() || !gameState.ngu) return 1;
+  return 1 + evilPctOf(key) / 100;
+}
+
+function nguEffectMul(ngu, key){
+  return (1 + ngu[key] / 100) * evilEnergyNguMul(key);
 }
 
 /* =========================================================
@@ -355,9 +360,9 @@ function nguSpeedBonus(){
   /* 1 号泰坦满级套的 +25% 只在 equipBonus() 里算一次（setBonus.titan → out.nguSpeedPct），
      这里若再加一次就会变成 +50%，且与「游戏信息 → 数值明细」显示对不上 */
   var b = equipBonus().nguSpeedPct || 0;
-  if (gameState.setBonus.misc) b += MISC_SET_NGU;   // 奇物志全满
-  if (gameState.setBonus.misc2) b += 10;            // 永夜奇物志全满
-  b += challengeBonus().nguSpeedPct;
+  if (!cbN.gearDisabled && gameState.setBonus.misc) b += MISC_SET_NGU;
+  if (!cbN.gearDisabled && gameState.setBonus.misc2) b += 10;
+  b += cbN.nguSpeedPct;
   b += bloodPerkEffects().nguSpeedPct;   // 红雾科技：血雾反哺 NGU
   b += wishNguPct();                     // 祈愿增幅 NGU
   b += (hackMul('h_ngu') - 1) * 100;     // 境界·数值加速
@@ -709,7 +714,8 @@ function diggerBloodMul(){ return diggerEffectMul('blood'); }
 function adventureDropModifiers(eq, ngu){
   eq = eq || equipBonus();
   ngu = ngu || nguEffects();
-  var set = (gameState.setBonus.misc ? MISC_SET_DROP : 0) + (gameState.setBonus.misc2 ? 15 : 0);
+  var set = challengeBonus().gearDisabled ? 0 :
+    (gameState.setBonus.misc ? MISC_SET_DROP : 0) + (gameState.setBonus.misc2 ? 15 : 0);
   var sakura = gameState.sakura.luckPct || 0;
   /* v0.21.3：红雾寻宝改成按 bloodDropSpent 累计投入结算（bloodDropBonus 定义在 js/systems.js） */
   var blood = (typeof bloodDropBonus === 'function') ? bloodDropBonus() : (gameState.blood.dropBonus || 0);
@@ -725,7 +731,7 @@ function adventureDropModifiers(eq, ngu){
   var trophy = (typeof trophyDropMul === 'function') ? trophyDropMul() : 1;
   /* v0.26.0：招财猫的开运小判（装备掉落率 +15%/级，独立乘区） */
   var market = marketCardDropMul();
-  var factor = (1 + ngu.luckPct / 100) * (1 + (eq.dropPct + set) / 100) * perk * mac * loot * tsukuMul('mallet') * cardMul('luck') * trophy * market;
+  var factor = nguEffectMul(ngu, 'luckPct') * (1 + (eq.dropPct + set) / 100) * perk * mac * loot * tsukuMul('mallet') * cardMul('luck') * trophy * market;
   var points = achievement + sakura + blood + digger;   // 这些来源按「百分点」折算成倍率
   /* 纯乘算：实际掉率 = 基础掉率 × factor × (1 + points/100)，最高 100% */
   var total = factor * (1 + points / 100);
@@ -994,7 +1000,7 @@ function getCookingDurationSec(){
   var lv = cookingUpgradeLv('fast_fire');
   var speed = (typeof marketCardCookingSpeedMul === 'function') ? marketCardCookingSpeedMul() : 1;
   if (!(speed > 0) || !isFinite(speed)) speed = 1;
-  var sec = Math.round(7200 * (1 - 0.04 * lv) / speed);
+  var sec = Math.round(COOKING_CONFIG.baseDurationSec * (1 - 0.04 * lv) / speed);
   return Math.max(600, sec);
 }
 
@@ -1684,9 +1690,10 @@ function getTotals(){
   var trophyMain = (typeof trophyMainMul === 'function') ? trophyMainMul() : 1;
   /* v0.26.0：能力卡 · 原厂阴阳玉蓝图（主线攻防 ×(1+0.35lv)）× 图鉴收藏被动（每买断 1 张 +10%） */
   var marketMain = marketCardMisumaruMul() * marketCollectionMul();
-  var atkMul = (1 + ngu.atkPct / 100) * (1 + (eq.mainAtkPct + cb.mainAtkPct) / 100) * wishA *
+  var nguAtk = nguEffectMul(ngu, 'atkPct');
+  var atkMul = nguAtk * (1 + (eq.mainAtkPct + cb.mainAtkPct) / 100) * wishA *
                (1 + wealthAtkPct() / 100) * coreMul * tsukuGohei * cardAtk * evilStatsMul * cookMain * trophyMain * marketMain;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防；v0.24.0 夜雀食堂光环；v0.25.0 成就奖杯；v0.26.0 能力卡黑市
-  var defMul = (1 + ngu.atkPct / 100) * (1 + (eq.mainDefPct + cb.mainDefPct) / 100) * wishA *
+  var defMul = nguAtk * (1 + (eq.mainDefPct + cb.mainDefPct) / 100) * wishA *
                (1 + wealthDefPct() / 100) * coreMul * tsukuGohei * cardAtk * evilStatsMul * cookMain * trophyMain * marketMain;   // v0.21.0 付丧灵气：御币之魂；v0.22.0 四季卡牌：主线攻防；v0.24.0 夜雀食堂光环；v0.25.0 成就奖杯；v0.26.0 能力卡黑市
   return {
     rawAtk: rawAtk,
@@ -1709,7 +1716,7 @@ function multRows(totals){
   var sb = gameState.setBonus;
   var drop = adventureDropModifiers(eq, ngu);
   totals = totals || getTotals();
-  var setNgu = (sb.titan ? 25 : 0) + (sb.misc ? MISC_SET_NGU : 0) + (sb.misc2 ? 10 : 0);
+  var setNgu = cb.gearDisabled ? 0 : (sb.titan ? 25 : 0) + (sb.misc ? MISC_SET_NGU : 0) + (sb.misc2 ? 10 : 0);
   var perkNgu = bloodPerkEffects().nguSpeedPct || 0;
 
   /* 守矢奇迹 / 隙间微调：一律折算成等效百分比，各占一列 */
@@ -1726,7 +1733,11 @@ function multRows(totals){
   var hWishPct  = (hackMul('h_wish') - 1) * 100;
   var badgeWishPct  = selloutHas('moriya_badge') ? 20 : 0;
   var suwakoWishPct = sb.suwako ? 25 : 0;      // misc3 的 +20% 已计入装备词条
-  var advSetPct     = (sb.ice ? 20 : 0) + (sb.youmu ? 25 : 0);
+  var nguAtk = nguEffectMul(ngu, 'atkPct');
+  var nguAdv = nguEffectMul(ngu, 'advPct');
+  var nguTrain = nguEffectMul(ngu, 'trainPct');
+  var nguResonate = nguEffectMul(ngu, 'resonatePct');
+  var evilSetSpeed = cb.nguSealed ? 1 : evilMisc1Mul(2);
 
   function pct(factor){ return (factor - 1) * 100; }
   function row(label, parts, factor, note, digger, points, mac){
@@ -1743,7 +1754,8 @@ function multRows(totals){
                   misc5Mul(2.5) * misc8Mul(4) * misc9Mul(5) *
                   evilMisc1Mul(6) * evilMisc2Mul(8);
   var combatSet = pct(atkSetMul);
-  var nguParts = cb.nguDisabled ? [] : [eq.nguSpeedPct, setNgu, 0, 0, 0, perkNgu, cb.nguSpeedPct, wNguPct, hNguPct];
+  var nguParts = cb.nguDisabled || cb.nguSealed ? [] : [eq.nguSpeedPct, setNgu, 0, 0, 0, perkNgu, cb.nguSpeedPct, wNguPct, hNguPct];
+  if (sb.titan && !cb.gearDisabled && nguParts.length) nguParts[0] -= 25;
   /* v0.24.0：夜雀食堂 / 邪恶挑战们的独立乘区（第 15 列「夜雀食堂」与挑战列展示用） */
   var evilAll = evilAllStatsMul();
   var chalAdv = 1 + evilChalStat('advAllStatsPct') / 100;
@@ -1783,12 +1795,16 @@ function multRows(totals){
 
   var LIST = [
     row('主线攻击',
-      [eq.mainAtkPct, combatSet, ngu.atkPct, 0, 0, 0, cb.mainAtkPct + pct(evilAll), wAtkPct, hAtkPct, wealthAtkPct()],
-      totals.atkMul, '基础修行攻击 × Number × 该倍率', pct(diggerStatsMul()), undefined, pct(macMul('red'))),
+      [eq.mainAtkPct, combatSet, pct(nguAtk), 0, 0, 0, cb.mainAtkPct + pct(evilAll), wAtkPct, hAtkPct, wealthAtkPct()],
+      totals.atkMul, '基础修行攻击 × Number × 该倍率。NGU 列为普通与邪恶符卡增幅两个独立乘区的合计。', pct(diggerStatsMul()), undefined, pct(macMul('red'))),
 
     row('主线防御',
-      [eq.mainDefPct, combatSet, ngu.atkPct, 0, 0, 0, cb.mainDefPct + pct(evilAll), wAtkPct, hAtkPct, wealthDefPct()],
-      totals.defMul, '基础修行防御 × Number × 该倍率', pct(diggerStatsMul()), undefined, pct(macMul('red'))),
+      [eq.mainDefPct, combatSet, pct(nguAtk), 0, 0, 0, cb.mainDefPct + pct(evilAll), wAtkPct, hAtkPct, wealthDefPct()],
+      totals.defMul, '基础修行防御 × Number × 该倍率。NGU 列为普通与邪恶符卡增幅两个独立乘区的合计。', pct(diggerStatsMul()), undefined, pct(macMul('red'))),
+
+    row('基础修行悟性', [0, 0, pct(nguTrain)], nguTrain, '普通与邪恶修行悟性为独立乘区，在线和离线均按两者乘积结算。'),
+    row('异变共鸣', [0, 0, pct(nguResonate)], nguResonate, '普通与邪恶共鸣为独立乘区，仅乘入轮回增量。'),
+    row('畜生界收集套·邪恶 NGU 速度', [0, pct(evilSetSpeed)], evilSetSpeed, '毕业后灵力和魔力侧均独立 ×2.0，无装挑战与断网修行期间为 ×1。'),
 
     /* v0.26.0 审计 P1-13：上限行直接复用 energyCapEff / magicCapEff 的实际倍率；
        神社套 +20% 已由 equipBonus() 汇入 eq.capPct，绝不再单独加一次。 */
@@ -1815,7 +1831,7 @@ function multRows(totals){
 
     (function(){
       var r = row('冒险掉率',
-        [eq.dropPct, drop.set, ngu.luckPct, drop.achievement, drop.sakura, drop.blood, 0, 0, 0, pct(drop.perk)],
+        [eq.dropPct, drop.set, pct(nguEffectMul(ngu, 'luckPct')), drop.achievement, drop.sakura, drop.blood, 0, 0, 0, pct(drop.perk)],
         drop.total, '基础掉率 × 全部倍率后，再按百分点线性加算（成就 / 西行妖 / 红雾 / 掉落雷达），最高 100%；成就奖杯掉率按独立乘区计入', drop.digger, drop.points,
         pct(macMul('rainbow')));
       r.pointsMul = true;   // 最终列直接显示总倍率，不再追加「+N 点」
@@ -1826,27 +1842,27 @@ function multRows(totals){
       [eq.expPct - pct(misc5Mul(1.3)), pct(misc5Mul(1.3)), mngu.expPct, ach.expPct, 0, bloodPerkEffects().expPct, cb.expPct, 0, hExpPct, pct(selloutExpMul())],
       expGainMul(), '含圈钱小店速成笔记与经验萃取', pct(diggerExpMul()), undefined, pct(macMul('rainbow'))),
 
-    row('灵力 NGU 速度', (function(){ var q = nguParts.slice(); if (sb.titan) q[0] = (q[0] || 0) - 25; return q; })(),
+    row('灵力 NGU 速度', nguParts.slice(),
       (1 + nguSpeedBonus()) * diggerNguMul(false), '泰坦套 +25% 只计入套装列', pct(diggerNguMul(false)),
       undefined, cb.cirnoLock ? 0 : pct(macMul('orange'))),
 
-    row('魔力 NGU 速度', (function(){ var q = nguParts.slice(); if (sb.titan) q[0] = (q[0] || 0) - 25; return q; })(),
+    row('魔力 NGU 速度', nguParts.slice(),
       (1 + nguSpeedBonus()) * diggerNguMul(true), '泰坦套 +25% 只计入套装列', pct(diggerNguMul(true)),
       undefined, cb.cirnoLock ? 0 : pct(macMul('orange'))),
 
     /* v0.26.0 审计 P1-13：与 adventureStats() 的实际乘区逐项对齐（含 evil_misc1 ×6 / misc8 ×4 / misc9 ×5 /
        QP 商店全攻防 / 卡牌冒险 / 装备全攻防 / 小神灵白欲等），列拆分仅作展示分摊。 */
     (function(){
-      var mSet = (sb.ice ? 1.2 : 1) * (sb.youmu ? 1.25 : 1);
+      var mSet = adventureSetMul();
       var m8 = misc8Mul(4), m9 = misc9Mul(5), e1 = evilMisc1Mul(6), e2 = evilMisc2Mul(8);
       var advMiscSet = mSet * m8 * m9 * e1 * e2;
       var eqAdvMul = 1 + (eq.advPowerPct || 0) / 100;
       var qpFac = (typeof qpStatsMul === 'function') ? qpStatsMul() : 1;
-      var advFac = mSet * (1 + (ngu.advPct || 0) / 100) * wishAdvMul() * hackMul('h_adv') *
+      var advFac = mSet * nguAdv * wishAdvMul() * hackMul('h_adv') *
         diggerAdvMul() * macMul('white') * tsukuMul('broom') * qpFac * m8 * cardMul('adv') * m9 *
         evilAll * chalAdv * cookAdv * ehAdv * ewAdv * tro.advMul * e1 * e2 * mkChimata * mkCollection * eqAdvMul;
       return row('冒险力量 / 韧性',
-        [(eq.advPowerPct || 0), pct(advMiscSet), ngu.advPct, 0, 0, 0, pct(evilAll * chalAdv), wAdvPct, hAdvPct, pct(qpFac)],
+        [(eq.advPowerPct || 0), pct(advMiscSet), pct(nguAdv), 0, 0, 0, pct(evilAll * chalAdv), wAdvPct, hAdvPct, pct(qpFac)],
         advFac,
         '冰之妖精 / 幽幽子 / misc8 / misc9 / evil_misc1 / evil_misc2 套装与装备全攻防按实乘计入；含 QP 商店全攻防、寻宝队、小神灵白欲、付丧扫帚、卡牌冒险、夜雀食堂冒险光环、邪恶挑战、邪恶微调 / 奇迹、成就奖杯、能力卡与图鉴收藏被动',
         pct(diggerAdvMul()), undefined, pct(macMul('white')));

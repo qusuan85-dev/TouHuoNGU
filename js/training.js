@@ -885,7 +885,7 @@ function evilBossBonusOf(best){
 /**
  * 邪恶异变共鸣百分点（由 evilNguEffects().resonatePct 提供，缺函数 / 缺字段按 0 防御）。
  * 设计稿 §三.1：邪恶 NGU 升级后的倍率在普通与邪恶难度双向永久生效，因此这里**不按难度门控**；
- * 未升级时恒为 0，普通难度下 (普通共鸣 + 0) 与旧值逐位相等。
+ * 未升级时返回 0，邪恶共鸣乘区为 ×1。
  */
 function evilResonatePctNow(){
   if (typeof evilNguEffects !== 'function') return 0;
@@ -903,8 +903,7 @@ function rebirthMult(){
   /* v0.23.0：邪恶难度额外 +0.25×best^1.15（与普通 bossBonus 同吃 tfEff，秒重生照样刷不动）；
      共鸣乘区同时吃邪恶异变共鸣（邪恶 NGU 双向永久生效，不按难度门控；未升级时为 0，普通难度逐位不变）。 */
   if (isEvil()) bossBonus += evilBossBonusOf(best);
-  var resoPct = nguEffects().resonatePct + evilResonatePctNow();   // 普通异变共鸣 + 邪恶异变共鸣
-  var reso = 1 + resoPct / 100;
+  var reso = nguEffectMul(nguEffects(), 'resonatePct');
   /* 共鸣乘在时间系数「内部」：高共鸣不能靠秒重生刷 Number。
      新手期（5~24 关）额外叠加一个极小的启动系数，让前 5 分钟也能看到系数在跳。 */
   var lambda = newbieLambda(best);
@@ -2112,7 +2111,7 @@ var REB_ROWS = [
   { k:'tf',     label:'时间系数 TimeFactor', last:true, mono:true },
   { k:'chal',   label:'挑战加速倍率',       last:true,
     on:function(){ return !!challengeRebirthCurve(rebirthMinutes()); } },
-  { k:'reso',   label:'异变共鸣（NGU）',     last:true,
+  { k:'reso',   label:'异变共鸣（普通 × 邪恶）', last:true,
     on:function(){ return nguEffects().resonatePct > 0 || (gameState.ngu.resonate && gameState.ngu.resonate.level > 0) || evilResonatePctNow() > 0; } },
   { k:'tsuku',  label:'付丧灵气（合计）',  star:true,
     on:function(){ return typeof tsukuUnlocked === 'function' && tsukuUnlocked() && tsukuTotalMul() > 1.0001; } },
@@ -2210,12 +2209,10 @@ function updateRebirthView(){
   var voidM = Math.max(1, numOr(gameState.sakura && gameState.sakura.voidMult, 1));
   var incM = Math.max(1, numOr(inc.numberMult, 1));
   var bossBase = 0.08 * Math.pow(best, 1.05);
-  var resoPct = nguEffects().resonatePct;
-  resoPct += evilResonatePctNow();   // 邪恶异变共鸣双向永久生效，不按难度门控
   if (isEvil()){
     bossBase += evilBossBonusOf(best);   // 邪恶轮回加成与普通 bossBonus 同吃 tfEff
   }
-  var reso = 1 + resoPct / 100;
+  var reso = nguEffectMul(nguEffects(), 'resonatePct');
   var lambda = newbieLambda(best);
   var upg = upgradedCount();
 

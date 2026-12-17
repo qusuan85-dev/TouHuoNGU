@@ -72,9 +72,9 @@
     { id:'e_qp', name:'邪恶委托直觉', baseCost:1.4e9, r:2.5, mode:'growth', label:'QP 获取',
       short:'QP 获取（前 100 级 +2.5%/级）',
       effect:'每级永久提升委托点数（QP）获取' },
-    { id:'e_resonate', name:'邪恶异变共鸣', baseCost:2.2e9, r:3.0, mode:'growth', label:'邪恶轮回倍率',
-      short:'邪恶轮回倍率（前 100 级 +3.0%/级）',
-      effect:'每级提升邪恶异变轮回（重生）的 Number 结算倍率' }
+    { id:'e_resonate', name:'邪恶异变共鸣', baseCost:2.2e9, r:3.0, mode:'growth', label:'轮回共鸣',
+      short:'轮回共鸣（前 100 级 +3.0%/级）',
+      effect:'与普通异变共鸣独立相乘，提升两种难度的轮回倍率增量' }
   ];
 
   var EVIL_NGU_MAGIC_DEFS = [
