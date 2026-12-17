@@ -461,6 +461,106 @@ function refreshMagicIdle(){
   gameState.magic.idle = Math.max(0, gameState.magic.current - calcMagicUsed());
 }
 
+/**
+ * 灵力已分配 > 当前存量时按固定顺序回收（v0.26.0 审计 P1-05）。
+ * 总用量原本就包含邪恶 NGU 灵力 6 项（e_*），回收顺序也必须包含它们，
+ * 否则读档超配 / 上限下降后，缺少的存量仍会继续供养邪恶 NGU。
+ * 顺序：基础修行 → 普通 NGU → 怀表流速 → 守矢奇迹 → 邪恶 NGU 灵力项。
+ */
+function reclaimOverEnergyAlloc(){
+  var e = gameState.energy;
+  if (!e) return false;
+  var used = calcUsed();
+  if (!(used > e.current)) return false;
+  var over = used - e.current;
+  var i;
+  for (i = ALL_IDS.length - 1; i >= 0 && over > 0; i--){
+    var t0 = gameState.training[ALL_IDS[i]];
+    if (!t0) continue;
+    var take = Math.min(t0.alloc, Math.ceil(over));
+    t0.alloc -= take;
+    over -= take;
+  }
+  for (i = NGU_DEFS.length - 1; i >= 0 && over > 0; i--){
+    var n0 = gameState.ngu[NGU_DEFS[i].id];
+    if (!n0) continue;
+    var ntake = Math.min(n0.alloc, Math.ceil(over));
+    n0.alloc -= ntake;
+    over -= ntake;
+  }
+  if (over > 0 && gameState.money){
+    var mSpeed = Math.min(gameState.money.speedAlloc || 0, Math.ceil(over));
+    gameState.money.speedAlloc = Math.max(0, (gameState.money.speedAlloc || 0) - mSpeed);
+    over -= mSpeed;
+  }
+  if (over > 0 && gameState.wish){
+    var wishE = Math.min(gameState.wish.eAlloc || 0, Math.ceil(over));
+    gameState.wish.eAlloc = Math.max(0, (gameState.wish.eAlloc || 0) - wishE);
+    over -= wishE;
+  }
+  if (over > 0 && gameState.evil && gameState.evil.ngus && gameState.evil.ngus.alloc){
+    var ea = gameState.evil.ngus.alloc;
+    var eDefs = (typeof EVIL_NGU_DEFS !== 'undefined' && EVIL_NGU_DEFS) ? EVIL_NGU_DEFS : [];
+    for (i = eDefs.length - 1; i >= 0 && over > 0; i--){
+      var eid = eDefs[i] && eDefs[i].id;
+      if (!eid) continue;
+      var curE = numOr(ea[eid], 0);
+      var takeE = Math.min(curE, Math.ceil(over));
+      if (takeE > 0){ ea[eid] = Math.max(0, curE - takeE); over -= takeE; }
+    }
+  }
+  return true;
+}
+
+/**
+ * 魔力已分配 > 当前存量时按固定顺序回收（v0.26.0 审计 P1-05）。
+ * 包含邪恶魔力 NGU 5 项（em_*），顺序：红雾仪式 → 普通魔力 NGU → 怀表倍率 → 守矢奇迹 → 邪恶魔力 NGU。
+ */
+function reclaimOverMagicAlloc(){
+  var m = gameState.magic;
+  if (!m) return false;
+  var used = calcMagicUsed();
+  if (!(used > m.current)) return false;
+  var over = used - m.current;
+  var i;
+  for (i = BLOOD_RITUALS.length - 1; i >= 0 && over > 0; i--){
+    var rt = gameState.blood.rituals[BLOOD_RITUALS[i].id];
+    if (!rt) continue;
+    var take = Math.min(rt.alloc, Math.ceil(over));
+    rt.alloc -= take;
+    over -= take;
+  }
+  for (i = NGU_MAGIC_DEFS.length - 1; i >= 0 && over > 0; i--){
+    var mt = gameState.nguMagic[NGU_MAGIC_DEFS[i].id];
+    if (!mt) continue;
+    var mtake = Math.min(mt.alloc, Math.ceil(over));
+    mt.alloc -= mtake;
+    over -= mtake;
+  }
+  if (over > 0 && gameState.money){
+    var mMult = Math.min(gameState.money.multAlloc || 0, Math.ceil(over));
+    gameState.money.multAlloc = Math.max(0, (gameState.money.multAlloc || 0) - mMult);
+    over -= mMult;
+  }
+  if (over > 0 && gameState.wish){
+    var wishM = Math.min(gameState.wish.mAlloc || 0, Math.ceil(over));
+    gameState.wish.mAlloc = Math.max(0, (gameState.wish.mAlloc || 0) - wishM);
+    over -= wishM;
+  }
+  if (over > 0 && gameState.evil && gameState.evil.ngus && gameState.evil.ngus.alloc){
+    var ma = gameState.evil.ngus.alloc;
+    var mDefs = (typeof EVIL_NGU_MAGIC_DEFS !== 'undefined' && EVIL_NGU_MAGIC_DEFS) ? EVIL_NGU_MAGIC_DEFS : [];
+    for (i = mDefs.length - 1; i >= 0 && over > 0; i--){
+      var mid = mDefs[i] && mDefs[i].id;
+      if (!mid) continue;
+      var curM = numOr(ma[mid], 0);
+      var takeM = Math.min(curM, Math.ceil(over));
+      if (takeM > 0){ ma[mid] = Math.max(0, curM - takeM); over -= takeM; }
+    }
+  }
+  return true;
+}
+
 /* =========================================================
    咲夜怀表（Time Machine）与博丽赛钱箱（Money Pit）
    —— 第 51~75 关《永夜抄篇》
@@ -1154,7 +1254,7 @@ function stepMoney(dt){
     var spCost = moneySpeedCost();
     while (Number.isFinite(spCost) && spCost > 0 && m.speedProg >= spCost && g1++ < 5000){
       m.speedProg -= spCost;
-      m.speedLv += 1;
+      m.speedLv = Math.min(FIELD_MAX, m.speedLv + 1);
       spCost = moneySpeedCost();
     }
   }
@@ -1164,7 +1264,7 @@ function stepMoney(dt){
     var mtCost = moneyMultCost();
     while (Number.isFinite(mtCost) && mtCost > 0 && m.multProg >= mtCost && g2++ < 5000){
       m.multProg -= mtCost;
-      m.multLv += 1;
+      m.multLv = Math.min(FIELD_MAX, m.multLv + 1);
       mtCost = moneyMultCost();
     }
   }
@@ -1441,34 +1541,7 @@ function stepMagic(dt){
   m.current = Math.min(magicCapEff(), m.current + m.bars * regenMul * magicPowerEff() * dt);
 
   /* 已分配魔力超过当前存量（读档异常 / 上限变化）→ 与灵力一样从后往前裁剪 */
-  var mused = calcMagicUsed();
-  if (mused > m.current){
-    var over = mused - m.current;
-    for (var ri = BLOOD_RITUALS.length - 1; ri >= 0 && over > 0; ri--){
-      var rt = gameState.blood.rituals[BLOOD_RITUALS[ri].id];
-      if (!rt) continue;
-      var take = Math.min(rt.alloc, Math.ceil(over));
-      rt.alloc -= take;
-      over -= take;
-    }
-    for (var mi = NGU_MAGIC_DEFS.length - 1; mi >= 0 && over > 0; mi--){
-      var mt = gameState.nguMagic[NGU_MAGIC_DEFS[mi].id];
-      if (!mt) continue;
-      var mtake = Math.min(mt.alloc, Math.ceil(over));
-      mt.alloc -= mtake;
-      over -= mtake;
-    }
-    if (over > 0 && gameState.money){
-      var mMult = Math.min(gameState.money.multAlloc || 0, Math.ceil(over));
-      gameState.money.multAlloc = Math.max(0, (gameState.money.multAlloc || 0) - mMult);
-      over -= mMult;
-    }
-    if (over > 0 && gameState.wish){
-      var wishM = Math.min(gameState.wish.mAlloc || 0, Math.ceil(over));
-      gameState.wish.mAlloc = Math.max(0, (gameState.wish.mAlloc || 0) - wishM);
-      over -= wishM;
-    }
-  }
+  reclaimOverMagicAlloc();
 
   refreshMagicIdle();
 }
@@ -1717,17 +1790,28 @@ function multRows(totals){
       [eq.mainDefPct, combatSet, ngu.atkPct, 0, 0, 0, cb.mainDefPct + pct(evilAll), wAtkPct, hAtkPct, wealthDefPct()],
       totals.defMul, '基础修行防御 × Number × 该倍率', pct(diggerStatsMul()), undefined, pct(macMul('red'))),
 
-    row('灵力上限',
-      [eq.capPct, sb.shrine ? 20 : 0, 0, 0, 0, 0, cb.capPct, 0, 0],
-      1 + ((eq.capPct || 0) + (sb.shrine ? 20 : 0) + cb.capPct) / 100,
-      cb.cirnoLock ? '琪露诺挑战中：上限锁死 99' : '', undefined, undefined,
-      cb.cirnoLock ? 0 : pct(macMul('blue'))),
+    /* v0.26.0 审计 P1-13：上限行直接复用 energyCapEff / magicCapEff 的实际倍率；
+       神社套 +20% 已由 equipBonus() 汇入 eq.capPct，绝不再单独加一次。 */
+    (function(){
+      var eBase = (gameState.energy && gameState.energy.cap > 0 && isFinite(gameState.energy.cap)) ? gameState.energy.cap : 1;
+      var eFac = cb.cirnoLock ? 1 : ((typeof energyCapEff === 'function') ? energyCapEff() / eBase : (1 + ((eq.capPct || 0) + cb.capPct) / 100));
+      return row('灵力上限',
+        [eq.capPct, 0, 0, 0, 0, 0, cb.capPct, 0, 0, (typeof qpCapMul === 'function' ? pct(qpCapMul()) : 0)],
+        eFac,
+        cb.cirnoLock ? '琪露诺挑战中：上限锁死 99' : '装备列已含神社套 +20% 与全资源上限（不重复计入）；另乘小神灵蓝欲、QP 商店全上限与四季卡牌上限', undefined, undefined,
+        cb.cirnoLock ? 0 : pct(macMul('blue')));
+    })(),
 
-    row('魔力上限',
-      [eq.magicCapPct, 0, 0, 0, 0, 0, cb.magicCapPct, 0, 0],
-      1 + ((eq.magicCapPct || 0) + cb.magicCapPct) / 100,
-      cb.cirnoLock ? '琪露诺挑战中：上限锁死 99' : '', undefined, undefined,
-      cb.cirnoLock ? 0 : pct(macMul('green'))),
+    (function(){
+      var mBase = (gameState.magic && gameState.magic.cap > 0 && isFinite(gameState.magic.cap)) ? gameState.magic.cap : 1;
+      var mFac = cb.cirnoLock ? 1 : ((typeof magicCapEff === 'function') ? magicCapEff() / mBase : (1 + ((eq.magicCapPct || 0) + cb.magicCapPct) / 100));
+      var cookChal = (typeof evilChalStat === 'function') ? (evilChalStat('magicCapPct') || 0) : 0;
+      return row('魔力上限',
+        [eq.magicCapPct, 0, 0, 0, 0, 0, cb.magicCapPct + cookChal, 0, 0, (typeof qpCapMul === 'function' ? pct(qpCapMul()) : 0)],
+        mFac,
+        cb.cirnoLock ? '琪露诺挑战中：上限锁死 99' : '装备列已含红魔套与全资源上限；另乘小神灵绿欲、QP 商店全上限、四季卡牌上限与禁魔挑战奖励', undefined, undefined,
+        cb.cirnoLock ? 0 : pct(macMul('green')));
+    })(),
 
     (function(){
       var r = row('冒险掉率',
@@ -1750,12 +1834,23 @@ function multRows(totals){
       (1 + nguSpeedBonus()) * diggerNguMul(true), '泰坦套 +25% 只计入套装列', pct(diggerNguMul(true)),
       undefined, cb.cirnoLock ? 0 : pct(macMul('orange'))),
 
-    row('冒险力量 / 韧性',
-      [0, advSetPct, ngu.advPct, 0, 0, 0, pct(evilAll * chalAdv), wAdvPct, hAdvPct],
-      (1 + (ngu.advPct || 0) / 100) * (sb.ice ? 1.2 : 1) * (sb.youmu ? 1.25 : 1) *
-        wishAdvMul() * hackMul('h_adv') * diggerAdvMul() * tsukuMul('broom') *   /* 付丧灵气：扫帚之魂（同 adventureStats） */
-        evilAll * chalAdv * cookAdv * ehAdv * ewAdv * tro.advMul * evilMisc2Mul(8) * mkChimata * mkCollection,
-      '冰之妖精与幽幽子套装分别相乘；含夜雀食堂冒险光环、邪恶挑战、邪恶微调 / 奇迹、成就奖杯、evil_misc2 ×8、能力卡与图鉴收藏被动', pct(diggerAdvMul()), undefined, pct(macMul('white'))),
+    /* v0.26.0 审计 P1-13：与 adventureStats() 的实际乘区逐项对齐（含 evil_misc1 ×6 / misc8 ×4 / misc9 ×5 /
+       QP 商店全攻防 / 卡牌冒险 / 装备全攻防 / 小神灵白欲等），列拆分仅作展示分摊。 */
+    (function(){
+      var mSet = (sb.ice ? 1.2 : 1) * (sb.youmu ? 1.25 : 1);
+      var m8 = misc8Mul(4), m9 = misc9Mul(5), e1 = evilMisc1Mul(6), e2 = evilMisc2Mul(8);
+      var advMiscSet = mSet * m8 * m9 * e1 * e2;
+      var eqAdvMul = 1 + (eq.advPowerPct || 0) / 100;
+      var qpFac = (typeof qpStatsMul === 'function') ? qpStatsMul() : 1;
+      var advFac = mSet * (1 + (ngu.advPct || 0) / 100) * wishAdvMul() * hackMul('h_adv') *
+        diggerAdvMul() * macMul('white') * tsukuMul('broom') * qpFac * m8 * cardMul('adv') * m9 *
+        evilAll * chalAdv * cookAdv * ehAdv * ewAdv * tro.advMul * e1 * e2 * mkChimata * mkCollection * eqAdvMul;
+      return row('冒险力量 / 韧性',
+        [(eq.advPowerPct || 0), pct(advMiscSet), ngu.advPct, 0, 0, 0, pct(evilAll * chalAdv), wAdvPct, hAdvPct, pct(qpFac)],
+        advFac,
+        '冰之妖精 / 幽幽子 / misc8 / misc9 / evil_misc1 / evil_misc2 套装与装备全攻防按实乘计入；含 QP 商店全攻防、寻宝队、小神灵白欲、付丧扫帚、卡牌冒险、夜雀食堂冒险光环、邪恶挑战、邪恶微调 / 奇迹、成就奖杯、能力卡与图鉴收藏被动',
+        pct(diggerAdvMul()), undefined, pct(macMul('white')));
+    })(),
 
     row('冒险生命回复',
       [eq.hpRegenPct, 0, 0, 0, 0, 0, 0, 0, 0],

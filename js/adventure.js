@@ -587,7 +587,7 @@ function switchZone(dir){
 var TITAN_SHORT = {
   marisa:'1号·魔理沙', yuyuko:'2号·幽幽子', eternity:'3号·辉夜/妹红',
   suwako:'4号·诹访子', koishi:'5号·恋恋', nue:'6号·鵺', mamizou:'7号·猯藏', raiko:'8号·雷鼓', hecatia:'9号·赫卡提亚',
-  okina:'10号·隐岐奈', saki:'11号·早鬼'
+  okina:'10号·隐岐奈', saki:'11号·早鬼', momoyo:'12号·百百世'
 };
 
 var advZoneOpen = false;   // 抽屉展开态（只在内存里，不进存档）
@@ -2006,6 +2006,39 @@ function mergeSameAt(where, key){
   return merged;
 }
 
+/**
+ * 背包内同名装备批量合并（一键全部合并 / 隙间自动合装共用，v0.26.0 审计 P0-02）。
+ * 先按等级确定最终主件（同级保留前格）、其余为材料，再校验材料锁定：
+ *   · 锁定装备永不作为材料被消耗；
+ *   · 锁定主件也绝不会被交换到材料位置后吃掉。
+ * silentMaxGuard=true 时保留自动路径「主件已 Lv.100 则不再往下合」的旧行为。
+ */
+function mergeBagSameIdPass(silentMaxGuard){
+  var inv = gameState.inventory;
+  var merged = 0;
+  for (var a = 0; a < bagSize(); a++){
+    var main = inv.bag[a];
+    if (!main || isStone(main)) continue;
+    for (var b = a + 1; b < bagSize(); b++){
+      var sub = inv.bag[b];
+      if (!sub || isStone(sub) || sub.id !== main.id) continue;
+      if (silentMaxGuard && (main.level | 0) >= EQUIP_MAX_LEVEL) break;
+      /* ① 先确定最终主件与材料：等级高者为主件，同级保留当前前格 */
+      var keeper, material, keeperAtB;
+      if ((sub.level | 0) > (main.level | 0)){ keeper = sub; material = main; keeperAtB = true; }
+      else { keeper = main; material = sub; keeperAtB = false; }
+      /* ② 材料锁定：这一对不合并，锁定件留在原格；锁定装备永不进入材料位 */
+      if (material.locked) continue;
+      mergeLevels(keeper, material);
+      if (keeperAtB){ inv.bag[a] = keeper; inv.bag[b] = null; }
+      else { inv.bag[b] = null; }
+      main = keeper;
+      merged++;
+    }
+  }
+  return merged;
+}
+
 /** 一键全部合并 */
 function mergeAllItems(){
   var inv = gameState.inventory;
@@ -2024,26 +2057,8 @@ function mergeAllItems(){
     merged++;
   }
 
-  /* 2) 背包内同名 -> 最高级那件 */
-  for (var a = 0; a < bagSize(); a++){
-    var main = inv.bag[a];
-    if (isStone(main)) continue;
-    if (!main) continue;
-    for (var b = a + 1; b < bagSize(); b++){
-      var sub = inv.bag[b];
-      if (!sub || sub.id !== main.id) continue;
-      if (isStone(sub)) continue;
-      if (sub.locked) continue;                // 锁定的装备不被吃掉
-      if (sub.level > main.level){
-        inv.bag[a] = sub;
-        inv.bag[b] = main;
-        main = sub;
-      }
-      mergeLevels(inv.bag[a], inv.bag[b]);
-      inv.bag[b] = null;
-      merged++;
-    }
-  }
+  /* 2) 背包内同名 -> 最高级那件（锁定判定与自动路径共用） */
+  merged += mergeBagSameIdPass(false);
 
   if (merged > 0) toast('已合并 ' + merged + ' 件装备');
   else toast('没有可合并的同名装备');
@@ -2441,15 +2456,21 @@ function injectStoneBulk(item, stone){
   var gain = Math.min(remaining, used * per);
   if (!(gain > 0)) return null;
 
-  if (isT) item.boostToughness = Math.min(capV, cur + gain);
-  else item.boostPower = Math.min(capV, cur + gain);
+  /* 高强装备上低阶灵石的增量可能小于当前数量级的浮点可表示精度：
+     先写回并比较实际差值，毫无增长就保留材料、不扣颗数（v0.26.0 审计 P1-10）。 */
+  var nextVal = Math.min(capV, cur + gain);
+  var actualGain = nextVal - cur;
+  if (!(actualGain > 0)) return null;
+
+  if (isT) item.boostToughness = nextVal;
+  else item.boostPower = nextVal;
   stone.count = left - used;
 
   return {
     used: used,
-    gain: gain,
-    full: (cur + gain) >= capV,
-    miss: remaining - gain,
+    gain: actualGain,
+    full: nextVal >= capV,
+    miss: Math.max(0, capV - nextVal),
     need: need,
     per: per,
     left: stoneCount(stone),
@@ -2491,11 +2512,18 @@ function injectStone(item, stone){
   if (gain <= 0) return false;
 
   if (stone.type === 'tough'){
-    if (itemBoostT(item) >= cap.toughness) return false;
-    item.boostToughness = Math.min(cap.toughness, itemBoostT(item) + gain);
+    var oldT = itemBoostT(item);
+    if (oldT >= cap.toughness) return false;
+    var nextT = Math.min(cap.toughness, oldT + gain);
+    /* 写回后数值没有任何可表示增长：视为注入失败，保留这颗灵石（v0.26.0 审计 P1-10） */
+    if (!(nextT > oldT)) return false;
+    item.boostToughness = nextT;
   } else {
-    if (itemBoostP(item) >= cap.power) return false;
-    item.boostPower = Math.min(cap.power, itemBoostP(item) + gain);
+    var oldP = itemBoostP(item);
+    if (oldP >= cap.power) return false;
+    var nextP = Math.min(cap.power, oldP + gain);
+    if (!(nextP > oldP)) return false;
+    item.boostPower = nextP;
   }
   stone.count = stoneCount(stone) - 1;
   return true;
@@ -2555,12 +2583,13 @@ function injectAllStones(){
   var inv = gameState.inventory;
   var used = 0;
   var guard = 0;
+  var blocked = {};   // 当前无法注入的灵石堆下标：跳过它继续扫描下一堆，直到全部扫完
 
   while (guard++ < 20000){
-    /* 取第一堆还有存货的灵石 */
+    /* 取第一堆还有存货且尚未被判定为无法注入的灵石 */
     var si = -1;
     for (var i = 0; i < bagSize(); i++){
-      if (isStone(inv.bag[i]) && stoneCount(inv.bag[i]) > 0){ si = i; break; }
+      if (isStone(inv.bag[i]) && stoneCount(inv.bag[i]) > 0 && !blocked[i]){ si = i; break; }
     }
     if (si < 0) break;
 
@@ -2598,7 +2627,7 @@ function injectAllStones(){
       }
     }
 
-    if (!done) break;                        /* 身上与背包都注不进去了 */
+    if (!done){ blocked[si] = true; continue; }   /* 这一堆无可用目标：跳过，继续尝试后面的灵石堆 */
     if (stoneCount(stone) <= 0) inv.bag[si] = null;
   }
 
@@ -2762,11 +2791,13 @@ function updateTitanStatus(){
     var def = TITANS[i];
     var node = E('titan-status-' + (i + 1));
     if (!node) continue;
+    /* 新泰坦漏配简称时回退到编号 + def.name，绝不把 undefined 拼进文案 */
+    var tShort = labels[def.id] || ((i + 1) + '号·' + def.name);
 
     var unlocked = zoneUnlocked(def.zone);
     if (!unlocked){
       node.className = 'titan-status locked';
-      setText(node, labels[def.id] + ' · 未解锁（' + zoneLockedText(ZONES[def.zone]) + '）');
+      setText(node, tShort + ' · 未解锁（' + zoneLockedText(ZONES[def.zone]) + '）');
       continue;
     }
 
@@ -2778,10 +2809,10 @@ function updateTitanStatus(){
     var killTag = (st.kills | 0) >= autoNeed ? '' : (' · 自动退治 ' + (st.kills | 0) + '/' + autoNeed + ' 杀');
     if (st.cooldown > 0){
       node.className = 'titan-status cooling';
-      setText(node, labels[def.id] + ' 冷却：' + mmss(st.cooldown) + formTag + killTag);
+      setText(node, tShort + ' 冷却：' + mmss(st.cooldown) + formTag + killTag);
     } else {
       node.className = 'titan-status ready';
-      setText(node, (nextForm ? (labels[def.id] + '：' + nextForm.name + ' 等着你 · ' + nextForm.kind)
+      setText(node, (nextForm ? (tShort + '：' + nextForm.name + ' 等着你 · ' + nextForm.kind)
                               : (readyText[def.id] || (def.name + ' 已现身'))) + killTag);
     }
   }
@@ -2797,22 +2828,7 @@ function mergeAllItemsSilent(){
     var worn = findWorn(it.id);
     if (worn){ mergeLevels(worn, it); inv.bag[i] = null; }
   }
-  for (var a = 0; a < bagSize(); a++){
-    var main = inv.bag[a];
-    if (!main || isStone(main)) continue;
-    for (var b = a + 1; b < bagSize(); b++){
-      var sub = inv.bag[b];
-      if (!sub || isStone(sub) || sub.id !== main.id) continue;
-      if (sub.locked) continue;
-      if ((main.level | 0) >= EQUIP_MAX_LEVEL) break;
-      if ((sub.level | 0) > (main.level | 0)){
-        var tmp = inv.bag[a]; inv.bag[a] = sub; inv.bag[b] = tmp;
-        main = inv.bag[a];
-      }
-      mergeLevels(inv.bag[a], inv.bag[b]);
-      inv.bag[b] = null;
-    }
-  }
+  mergeBagSameIdPass(true);
 }
 
 /* ---------- 幻想乡冒险界面 ---------- */
@@ -3107,14 +3123,17 @@ function updateAdventureView(){
     if (box10 && box10.checked !== !!titanState(t10).autoKill) box10.checked = !!titanState(t10).autoKill;
   }
 
-  /* 11 号泰坦（骊驹早鬼）—— index.html 没有静态勾选框：缺了就让 bindTitanAutoExtra 动态补建并绑定 */
-  if (!E('auto-kill-wrap11') && E('auto-kill-wrap10')) bindTitanAutoExtra();
-  var wrap11 = E('auto-kill-wrap11');
-  if (wrap11 && TITANS[10]){
-    var t11 = TITANS[10];
-    wrap11.hidden = !(zoneUnlocked(t11.zone) && titanAutoUnlocked(t11));
-    var box11 = E('adv-autokill11');
-    if (box11 && box11.checked !== !!titanState(t11).autoKill) box11.checked = !!titanState(t11).autoKill;
+  /* 11 号及以后的泰坦（邪恶篇新增）：index.html 没有静态勾选框，由 bindTitanAutoExtra 动态补建并绑定；
+     按 TITANS.length 统一同步显示与勾选，避免只刷新到第 11 位（v0.26.0 审计 P1-08） */
+  for (var tiAuto = 10; tiAuto < TITANS.length; tiAuto++){
+    var nAuto = tiAuto + 1;
+    var wrapAuto = E('auto-kill-wrap' + nAuto);
+    if (!wrapAuto && E('auto-kill-wrap10')){ bindTitanAutoExtra(); wrapAuto = E('auto-kill-wrap' + nAuto); }
+    if (!wrapAuto) continue;
+    var tAuto = TITANS[tiAuto];
+    wrapAuto.hidden = !(zoneUnlocked(tAuto.zone) && titanAutoUnlocked(tAuto));
+    var boxAuto = E('adv-autokill' + nAuto);
+    if (boxAuto && boxAuto.checked !== !!titanState(tAuto).autoKill) boxAuto.checked = !!titanState(tAuto).autoKill;
   }
 
   /* 技能冷却条 */
@@ -3147,6 +3166,67 @@ function itemLabel(item){
   var def = ITEM_MAP[item.id];
   if (!def) return '?';
   return def.short;
+}
+
+/**
+ * 装备词条统一展示映射（悬浮提示 tooltipHtml 与触屏详情 renderItemDetail 共用，v0.26.0 审计 P2-14）。
+ * 每个在 equipBonus() 实际生效的 gb 字段都必须在这里有一行；
+ * dlabel 仅用于保留触屏详情里既有的少量措辞差异。
+ */
+var EQUIP_AFFIX_DEFS = [
+  { k:'mainAtkPct', label:'主线攻击' },
+  { k:'mainDefPct', label:'主线防御' },
+  { k:'capPct', label:'灵力上限' },
+  { k:'powerPct', label:'灵力效率' },
+  { k:'barsPct', label:'灵力恢复' },
+  { k:'magicCapPct', label:'魔力上限' },
+  { k:'magicPowerPct', label:'魔力效率' },
+  { k:'bossAtkPct', label:'Boss 攻击' },
+  { k:'bossDefPct', label:'Boss 防御' },
+  { k:'dropPct', label:'掉落率' },
+  { k:'nguSpeedPct', label:'NGU 速度' },
+  { k:'expPct', label:'EXP 获取' },
+  { k:'bloodPct', label:'红雾产出' },
+  { k:'hpRegenPct', label:'冒险生命回复' },
+  { k:'sakuraSeedPct', label:'西行妖种子' },
+  { k:'moneyPct', label:'赛钱倍率' },
+  { k:'watchPct', label:'怀表流速' },
+  { k:'faithCapPct', label:'信仰上限' },
+  { k:'faithPowerPct', label:'信仰效率' },
+  { k:'faithBarsPct', label:'信仰恢复' },
+  { k:'wishPct', label:'奇迹速度' },
+  { k:'hackPct', label:'微调速度' },
+  { k:'diggerPct', label:'寻宝队效率' },
+  { k:'tsukuSpeedPct', label:'付丧灵气生长', dlabel:'付丧成长' },
+  { k:'tsukuBankPct', label:'付丧入库' },
+  { k:'macGrowPct', label:'小神灵成长' },
+  { k:'allCapPct', label:'全资源上限' },
+  { k:'qpPct', label:'QP 获取' },
+  { k:'questDropPct', label:'委托掉落', dlabel:'委托进度' },
+  { k:'cardSpeedPct', label:'四季卡牌产速' },
+  { k:'cardDustPct', label:'四季魔尘' },
+  { k:'evilNguPct', label:'邪恶 NGU 速度' },
+  { k:'hpMaxPct', label:'血量上限', dlabel:'冒险生命上限' },
+  { k:'advPowerPct', label:'冒险力量' },
+  { k:'advToughPct', label:'冒险韧性' },
+  { k:'macPct', label:'小神灵掉率' },
+  { k:'mcPct', label:'黑市 MC 产速' },
+  { k:'allAtkPct', label:'全攻防' },
+  { k:'cookCpPct', label:'夜雀食堂 CP' }
+];
+
+/** 按统一词条表生成「名称 +X.X%」列表；gk = 1 + 等级 × 1% */
+function equipAffixParts(g, gk, detailStyle){
+  var parts = [];
+  if (!g) return parts;
+  for (var i = 0; i < EQUIP_AFFIX_DEFS.length; i++){
+    var d = EQUIP_AFFIX_DEFS[i];
+    var v = g[d.k];
+    if (!v) continue;
+    var label = (detailStyle && d.dlabel) ? d.dlabel : d.label;
+    parts.push(label + ' +' + (v * gk).toFixed(1) + '%');
+  }
+  return parts;
 }
 
 function itemSig(){
@@ -4076,6 +4156,10 @@ function renderEquipSummary(){
   add('全资源上限', eq.allCapPct);
   add('QP 获取', eq.qpPct);
   add('邪恶 NGU 速度', eq.evilNguPct);
+  add('小神灵掉率', eq.macPct);
+  add('黑市 MC 产速', eq.mcPct);
+  add('全攻防', eq.allAtkPct);
+  add('夜雀食堂 CP', eq.cookCpPct);
 
   host.textContent = parts.length ? ('当前穿戴：' + parts.join(' · ')) : '当前穿戴：无全局加成';
 }
@@ -4155,43 +4239,7 @@ function renderItemDetail(){
 
   var g = def.gb || {};
   var gk = 1 + lv * 0.01;
-  var parts = [];
-  if (g.mainAtkPct) parts.push('主线攻击 +' + (g.mainAtkPct * gk).toFixed(1) + '%');
-  if (g.mainDefPct) parts.push('主线防御 +' + (g.mainDefPct * gk).toFixed(1) + '%');
-  if (g.capPct) parts.push('灵力上限 +' + (g.capPct * gk).toFixed(1) + '%');
-  if (g.powerPct) parts.push('灵力效率 +' + (g.powerPct * gk).toFixed(1) + '%');
-  if (g.barsPct) parts.push('灵力恢复 +' + (g.barsPct * gk).toFixed(1) + '%');
-  if (g.magicCapPct) parts.push('魔力上限 +' + (g.magicCapPct * gk).toFixed(1) + '%');
-  if (g.magicPowerPct) parts.push('魔力效率 +' + (g.magicPowerPct * gk).toFixed(1) + '%');
-  if (g.bossAtkPct) parts.push('Boss 攻击 +' + (g.bossAtkPct * gk).toFixed(1) + '%');
-  if (g.bossDefPct) parts.push('Boss 防御 +' + (g.bossDefPct * gk).toFixed(1) + '%');
-  if (g.dropPct) parts.push('掉落率 +' + (g.dropPct * gk).toFixed(1) + '%');
-  if (g.nguSpeedPct) parts.push('NGU 速度 +' + (g.nguSpeedPct * gk).toFixed(1) + '%');
-  if (g.evilNguPct) parts.push('邪恶 NGU 速度 +' + (g.evilNguPct * gk).toFixed(1) + '%');
-  if (g.expPct) parts.push('EXP 获取 +' + (g.expPct * gk).toFixed(1) + '%');
-  if (g.bloodPct) parts.push('红雾产出 +' + (g.bloodPct * gk).toFixed(1) + '%');
-  if (g.hpRegenPct) parts.push('冒险生命回复 +' + (g.hpRegenPct * gk).toFixed(1) + '%');
-  if (g.sakuraSeedPct) parts.push('西行妖种子 +' + (g.sakuraSeedPct * gk).toFixed(1) + '%');
-  if (g.moneyPct) parts.push('赛钱倍率 +' + (g.moneyPct * gk).toFixed(1) + '%');
-  if (g.watchPct) parts.push('怀表流速 +' + (g.watchPct * gk).toFixed(1) + '%');
-  if (g.faithCapPct) parts.push('信仰上限 +' + (g.faithCapPct * gk).toFixed(1) + '%');
-  if (g.faithPowerPct) parts.push('信仰效率 +' + (g.faithPowerPct * gk).toFixed(1) + '%');
-  if (g.faithBarsPct) parts.push('信仰恢复 +' + (g.faithBarsPct * gk).toFixed(1) + '%');
-  if (g.wishPct) parts.push('奇迹速度 +' + (g.wishPct * gk).toFixed(1) + '%');
-  if (g.hackPct) parts.push('微调速度 +' + (g.hackPct * gk).toFixed(1) + '%');
-  if (g.diggerPct) parts.push('寻宝队效率 +' + (g.diggerPct * gk).toFixed(1) + '%');
-  /* v0.21.3：付丧 / 小神灵 / 全资源上限 / 委托点数列（绀珠传起大量使用，之前只有数值没有文案） */
-  if (g.tsukuSpeedPct) parts.push('付丧成长 +' + (g.tsukuSpeedPct * gk).toFixed(1) + '%');
-  if (g.tsukuBankPct) parts.push('付丧入库 +' + (g.tsukuBankPct * gk).toFixed(1) + '%');
-  if (g.macGrowPct) parts.push('小神灵成长 +' + (g.macGrowPct * gk).toFixed(1) + '%');
-  if (g.allCapPct) parts.push('全资源上限 +' + (g.allCapPct * gk).toFixed(1) + '%');
-  if (g.qpPct) parts.push('QP 获取 +' + (g.qpPct * gk).toFixed(1) + '%');
-  if (g.questDropPct) parts.push('委托进度 +' + (g.questDropPct * gk).toFixed(1) + '%');
-  if (g.advPowerPct) parts.push('冒险力量 +' + (g.advPowerPct * gk).toFixed(1) + '%');
-  if (g.advToughPct) parts.push('冒险韧性 +' + (g.advToughPct * gk).toFixed(1) + '%');
-  if (g.hpMaxPct) parts.push('冒险生命上限 +' + (g.hpMaxPct * gk).toFixed(1) + '%');
-  if (g.cardSpeedPct) parts.push('四季卡牌产速 +' + (g.cardSpeedPct * gk).toFixed(1) + '%');
-  if (g.cardDustPct) parts.push('四季魔尘 +' + (g.cardDustPct * gk).toFixed(1) + '%');
+  var parts = equipAffixParts(g, gk, true);
   setText(E('d-gb'), parts.length ? parts.join(' · ') : '无');
 
   /* 与已穿戴装备的属性对比 */

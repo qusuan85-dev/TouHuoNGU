@@ -143,7 +143,8 @@ function shopWantCount(item){
 function shopAffordCount(item, cap){
   var exp = gameState.exp.current;
   var left = shopRemaining(item);
-  var limit = Math.min(isFinite(cap) ? cap : SHOP_BATCH_LIMIT, left, SHOP_BATCH_LIMIT);
+  var limit = Math.min(isFinite(cap) ? cap : SHOP_BATCH_LIMIT, left, SHOP_BATCH_LIMIT, shopRoomOf(item));
+  if (!(limit > 0)) return 0;
   var n = 0;
   while (n < limit){
     var c = shopUnitCost(item, n);
@@ -164,14 +165,20 @@ function shopPlan(item){
   var left = shopRemaining(item);
   var want = shopWantCount(item);
   var partner = shopSyncPartner(item);
+  var room = shopRoomOf(item);
+  var wantCap = (want === Infinity) ? SHOP_BATCH_LIMIT : want;
 
-  var n = Math.min(want, left, SHOP_BATCH_LIMIT);
-  if (!isFinite(n)) n = Math.min(left, SHOP_BATCH_LIMIT);
+  var n = Math.min(want, left, SHOP_BATCH_LIMIT, room);
+  if (!isFinite(n)) n = Math.min(left, SHOP_BATCH_LIMIT, room);
   n = Math.max(0, Math.floor(n));
+  var target = Math.min(wantCap, left, room);   // 不受 EXP 限制时的目标可购次数
 
   var afford, cost;
   if (partner){
-    n = Math.min(n, shopRemaining(partner));
+    var partnerLeft = shopRemaining(partner);
+    var partnerRoom = shopRoomOf(partner);
+    n = Math.max(0, Math.floor(Math.min(n, partnerLeft, partnerRoom)));
+    target = Math.min(target, partnerLeft, partnerRoom);
     afford = shopPairCount(item, partner, n);
     if (n > afford) n = afford;
     cost = (n > 0) ? (shopTotalCost(item, n) + shopTotalCost(partner, n)) : 0;
@@ -181,17 +188,25 @@ function shopPlan(item){
     cost = (n > 0) ? shopTotalCost(item, n) : 0;
   }
 
-  var short = afford < Math.min(want === Infinity ? SHOP_BATCH_LIMIT : want, left);
+  var short = afford < target;
   return {
     want: want,
     n: n,
     cost: cost,
     gain: item.unit * n,
     left: left,
+    room: room,
     short: short && n > 0,
     capped: want !== Infinity && n < want && !short,
     pair: partner ? partner.name : ''
   };
+}
+
+/** 买不了时的原因：'maxed' 限购已满 / 'cap' 属性已达存档上限 / '' 其他（EXP 不足等） */
+function shopCapBlocked(item, partner){
+  if (shopRemaining(item) <= 0 || (partner && shopRemaining(partner) <= 0)) return 'maxed';
+  if (shopRoomOf(item) <= 0 || (partner && shopRoomOf(partner) <= 0)) return 'cap';
+  return '';
 }
 
 /** 保留旧调用点：一次「购买」实际会买几次 */
@@ -225,7 +240,8 @@ var SHOP_GROUP_META = {
 /** 成对购买时最多能买几对（两边同时扣 EXP） */
 function shopPairCount(a, b, want){
   var exp = gameState.exp.current;
-  var limit = Math.min(shopRemaining(a), shopRemaining(b), want, 1000);
+  var limit = Math.min(shopRemaining(a), shopRemaining(b), want, 1000, shopRoomOf(a), shopRoomOf(b));
+  if (!(limit > 0)) return 0;
   var n = 0;
   while (n < limit){
     var c = shopUnitCost(a, n) + shopUnitCost(b, n);
@@ -242,6 +258,7 @@ function shopSpendApply(item, count){
   gameState.exp.current -= cost;
   gameState.stats.totalExpSpent = (gameState.stats.totalExpSpent || 0) + cost;
   for (var k = 0; k < count; k++) item.apply();
+  shopClampField(item);
   gameState.expShop.purchased[item.id] = shopBought(item.id) + count;
   return cost;
 }
@@ -360,7 +377,10 @@ function buildShop(){
     var partner = shopSyncPartner(item);
     if (partner){
       if (count < 1){
-        toast(shopRemaining(item) <= 0 ? '已经买满了' : 'EXP 不足，一次也买不了');
+        var whyP = shopCapBlocked(item, partner);
+        toast(whyP === 'maxed' ? '已经买满了'
+          : whyP === 'cap' ? '对应属性已达存档上限'
+          : 'EXP 不足，一次也买不了');
         return;
       }
       buyShopPair(item, partner, count);
@@ -368,7 +388,9 @@ function buildShop(){
     }
 
     if (count < 1){
-      toast(shopRemaining(item) <= 0 ? '已经买满了'
+      var why = shopCapBlocked(item, null);
+      toast(why === 'maxed' ? '已经买满了'
+        : why === 'cap' ? '对应属性已达存档上限'
         : (shopMultMode === 'max' ? 'EXP 不足，一次也买不了' : 'EXP 不足'));
       return;
     }
@@ -401,8 +423,7 @@ function shopRatioPlan(tab, percent){
     if (!item || !stageRequirementMet(item) || item.costOf || !Number.isSafeInteger(item.cost) || item.cost <= 0)
       return {error:'商品暂不可购买'};
     var share = budget * BigInt(weights[i]) / BigInt(sum);
-    var limit = i === 0 ? FIELD_MAX : POWER_MAX;
-    var room = Math.floor((limit - item.get()) / item.unit);
+    var room = shopRoomOf(item);
     var count = Math.max(0, Math.min(Number(share / BigInt(item.cost)), room,
       shopRemaining(item), Number.MAX_SAFE_INTEGER - shopBought(item.id)));
     var gain = Number((count * item.unit).toFixed(2));
@@ -419,6 +440,12 @@ function buyShopRatio(percent){
   var tab = gameState.ui.shopTab;
   var plan = shopRatioPlan(tab, percent);
   if (plan.error) return;
+  /* 实际扣款前复核：每项都不得越过属性剩余空间（防止极端浮点边界多买一次） */
+  for (var vri = 0; vri < plan.rows.length; vri++){
+    var vrow = plan.rows[vri];
+    var vitem = shopItemById(vrow.id);
+    if (!vitem || vrow.count > shopRoomOf(vitem)) return;
+  }
   gameState.exp.current -= plan.spent;
   gameState.stats.totalExpSpent = (gameState.stats.totalExpSpent || 0) + plan.spent;
   plan.rows.forEach(function(row){
@@ -426,6 +453,7 @@ function buyShopRatio(percent){
     var resource = gameState[tab];
     var next = resource[row.field] + row.gain;
     resource[row.field] = row.field === 'power' ? Number(next.toFixed(10)) : next;
+    shopClampField(shopItemById(row.id));
     gameState.expShop.purchased[row.id] = shopBought(row.id) + row.count;
   });
   invSigCache = invShellSig = '';
@@ -529,6 +557,7 @@ function updateShopView(){
     var unitCost = plan.left > 0 ? shopUnitCost(item) : 0;
     var unitName = shopUnitName(item);
     var maxCount = shopMaxBuyCount(item);
+    var capBlocked = plan.left > 0 && plan.room !== undefined && plan.room <= 0;
 
     setText(refs.val, item.fmt(cur));
     setText(refs.bought, item.maxBought ? (bought + ' / ' + item.maxBought + ' 次') : (bought + ' 次'));
@@ -546,9 +575,10 @@ function updateShopView(){
     }
 
     setText(refs.note, plan.left <= 0 ? '已达上限'
+      : capBlocked ? '属性已达存档上限'
       : plan.n <= 0 ? 'EXP 不足 1 次'
       : plan.short ? ('EXP 只够 ' + plan.n + ' 次，点一次就买这些')
-      : plan.capped ? ('受限购限制（还能买 ' + plan.left + ' 次）')
+      : plan.capped ? ((plan.room !== undefined && plan.room < plan.left) ? ('属性剩余空间最多再买 ' + plan.room + ' 次') : ('受限购限制（还能买 ' + plan.left + ' 次）'))
       : plan.want === Infinity ? ('MAX：按当前 EXP 买 ' + plan.n + ' 次')
       : '');
 
@@ -558,7 +588,7 @@ function updateShopView(){
     if (refs.b1){
       refs.b1.disabled = plan.n < 1;
       /* 走 setText 才能吃到 __v 守卫：这里每 tick 都会执行一次 */
-      setText(refs.b1, plan.n > 0 ? ('购买 ×' + plan.n) : (plan.left <= 0 ? '已买满' : 'EXP 不足'));
+      setText(refs.b1, plan.n > 0 ? ('购买 ×' + plan.n) : (plan.left <= 0 ? '已买满' : (capBlocked ? '属性已达上限' : 'EXP 不足')));
     }
     if (refs.bMax) refs.bMax.disabled = (maxCount < 1 || !item.maxBought || plan.left <= 0);
   });
@@ -1029,7 +1059,18 @@ function refreshCompatSaveBox(){
         if (typeof window.confirm === 'function' &&
             !window.confirm('用兼容副本覆盖主档？当前主档原文会先另存备份，然后页面重新载入。')) return;
         if (typeof restoreCompatSave === 'function' && restoreCompatSave()){
-          try { location.reload(); } catch (e){ /* 某些环境不允许 reload，刷新后生效 */ }
+          try {
+            location.reload();
+            /* 某些测试 / 内嵌环境 reload 不会真正离开页面：稍后解除离场保护，避免后续保存被一直拦住 */
+            setTimeout(function(){
+              if (typeof clearRestoreReloadGuard === 'function') clearRestoreReloadGuard();
+            }, 3000);
+          } catch (e){
+            /* 某些环境不允许 reload：至少解除离场保护并刷新界面，让玩家手动刷新 */
+            if (typeof clearRestoreReloadGuard === 'function') clearRestoreReloadGuard();
+            if (typeof updateUI === 'function') updateUI();
+            toast('自动重载不可用，请手动刷新页面以载入已恢复的兼容副本');
+          }
         }
       } else if (act === 'discard'){
         if (typeof window.confirm === 'function' && !window.confirm('忽略并删除兼容副本？主档不受影响。')) return;
@@ -1124,43 +1165,8 @@ function tooltipHtml(item, pos){
   }
 
   var g = def.gb || {};
-  var parts = [];
-  if (g.mainAtkPct) parts.push('主线攻击 +' + (g.mainAtkPct * gk).toFixed(1) + '%');
-  if (g.mainDefPct) parts.push('主线防御 +' + (g.mainDefPct * gk).toFixed(1) + '%');
-  if (g.capPct) parts.push('灵力上限 +' + (g.capPct * gk).toFixed(1) + '%');
-  if (g.powerPct) parts.push('灵力效率 +' + (g.powerPct * gk).toFixed(1) + '%');
-  if (g.barsPct) parts.push('灵力恢复 +' + (g.barsPct * gk).toFixed(1) + '%');
-  if (g.magicCapPct) parts.push('魔力上限 +' + (g.magicCapPct * gk).toFixed(1) + '%');
-  if (g.magicPowerPct) parts.push('魔力效率 +' + (g.magicPowerPct * gk).toFixed(1) + '%');
-  if (g.bossAtkPct) parts.push('Boss 攻击 +' + (g.bossAtkPct * gk).toFixed(1) + '%');
-  if (g.bossDefPct) parts.push('Boss 防御 +' + (g.bossDefPct * gk).toFixed(1) + '%');
-  if (g.dropPct) parts.push('掉落率 +' + (g.dropPct * gk).toFixed(1) + '%');
-  if (g.nguSpeedPct) parts.push('NGU 速度 +' + (g.nguSpeedPct * gk).toFixed(1) + '%');
-  if (g.expPct) parts.push('EXP 获取 +' + (g.expPct * gk).toFixed(1) + '%');
-  if (g.bloodPct) parts.push('红雾产出 +' + (g.bloodPct * gk).toFixed(1) + '%');
-  if (g.hpRegenPct) parts.push('冒险生命回复 +' + (g.hpRegenPct * gk).toFixed(1) + '%');
-  if (g.sakuraSeedPct) parts.push('西行妖种子 +' + (g.sakuraSeedPct * gk).toFixed(1) + '%');
-  if (g.moneyPct) parts.push('赛钱倍率 +' + (g.moneyPct * gk).toFixed(1) + '%');
-  if (g.watchPct) parts.push('怀表流速 +' + (g.watchPct * gk).toFixed(1) + '%');
-  if (g.faithCapPct) parts.push('信仰上限 +' + (g.faithCapPct * gk).toFixed(1) + '%');
-  if (g.faithPowerPct) parts.push('信仰效率 +' + (g.faithPowerPct * gk).toFixed(1) + '%');
-  if (g.faithBarsPct) parts.push('信仰恢复 +' + (g.faithBarsPct * gk).toFixed(1) + '%');
-  if (g.wishPct) parts.push('奇迹速度 +' + (g.wishPct * gk).toFixed(1) + '%');
-  if (g.hackPct) parts.push('微调速度 +' + (g.hackPct * gk).toFixed(1) + '%');
-  if (g.diggerPct) parts.push('寻宝队效率 +' + (g.diggerPct * gk).toFixed(1) + '%');
-  /* v0.23.0：补齐 0.21/0.22 新增词条的悬浮窗显示（此前这些词条只算进面板不显示） */
-  if (g.tsukuSpeedPct) parts.push('付丧灵气生长 +' + (g.tsukuSpeedPct * gk).toFixed(1) + '%');
-  if (g.tsukuBankPct) parts.push('付丧入库 +' + (g.tsukuBankPct * gk).toFixed(1) + '%');
-  if (g.macGrowPct) parts.push('小神灵成长 +' + (g.macGrowPct * gk).toFixed(1) + '%');
-  if (g.allCapPct) parts.push('全资源上限 +' + (g.allCapPct * gk).toFixed(1) + '%');
-  if (g.qpPct) parts.push('QP 获取 +' + (g.qpPct * gk).toFixed(1) + '%');
-  if (g.questDropPct) parts.push('委托掉落 +' + (g.questDropPct * gk).toFixed(1) + '%');
-  if (g.cardSpeedPct) parts.push('四季卡牌产速 +' + (g.cardSpeedPct * gk).toFixed(1) + '%');
-  if (g.cardDustPct) parts.push('四季魔尘 +' + (g.cardDustPct * gk).toFixed(1) + '%');
-  if (g.evilNguPct) parts.push('邪恶 NGU 速度 +' + (g.evilNguPct * gk).toFixed(1) + '%');
-  if (g.hpMaxPct) parts.push('血量上限 +' + (g.hpMaxPct * gk).toFixed(1) + '%');
-  if (g.advPowerPct) parts.push('冒险力量 +' + (g.advPowerPct * gk).toFixed(1) + '%');
-  if (g.advToughPct) parts.push('冒险韧性 +' + (g.advToughPct * gk).toFixed(1) + '%');
+  /* 与触屏详情共用同一份完整词条映射（含 macPct / mcPct / allAtkPct / cookCpPct） */
+  var parts = equipAffixParts(g, gk, false);
 
   if (parts.length) html += '<div class="tt-attr">' + parts.join('　') + '</div>';
 
@@ -1764,15 +1770,58 @@ function tipSetRow(key){
   return h;
 }
 
-function tipStone(st){
+/** 灵石提示的目标装备：优先用显式传入；否则取当前选中的装备（触屏选中装备后悬停灵石即可预览） */
+function stoneTipTarget(explicitTarget){
+  if (explicitTarget && !isStone(explicitTarget) && ITEM_MAP[explicitTarget.id]) return explicitTarget;
+  var inv = gameState && gameState.inventory;
+  var sel = inv && inv.selected;
+  if (!sel) return null;
+  var it = sel.where === 'bag' ? inv.bag[sel.key] : inv.equipped[sel.key];
+  return (it && !isStone(it) && ITEM_MAP[it.id]) ? it : null;
+}
+
+function tipStone(st, previewTarget){
   var tierDef = stoneTierDef(st.tier);
   var typeName = st.type === 'tough' ? '韧性灵石' : '力量灵石';
+  var nguPct = (nguMagicEffects() && isFinite(nguMagicEffects().boostPct)) ? nguMagicEffects().boostPct : 0;
+  var cardPct = (typeof marketCardStonePct === 'function') ? (marketCardStonePct() || 0) : 0;
+  var fixedVal = stoneValue(st);
+  var dirName = st.type === 'tough' ? '韧性' : '力量';
 
   var h = tipHeader(stoneLabel(st) + '　' + typeName, tierDef.name);
   h += tipLine('基础强化值', '+' + tierDef.base);
-  h += tipLine('灵石共鸣加成', '+' + nguMagicEffects().boostPct.toFixed(1) + '%');
-  h += tipLine('实际强化值', '+' + stoneValue(st));
-  h += tipLine('强化方向', st.type === 'tough' ? '韧性' : '力量');
+  /* 固定值加成 = 魔力 NGU 共鸣 + 能力卡「食龙大蜈蚣的矿镐」；两处来源都列出，避免只显示 NGU 半边 */
+  h += tipLine('灵石共鸣加成（魔力 NGU）', '+' + nguPct.toFixed(1) + '%');
+  h += tipLine('能力卡加成（食龙大蜈蚣的矿镐）', '+' + cardPct.toFixed(1) + '%');
+  h += tipLine('固定强化值', '+' + fixedVal + '（未计目标装备百分比保底）');
+  h += tipLine('强化方向', dirName);
+
+  var target = stoneTipTarget(previewTarget);
+  if (target){
+    /* 已选定目标：直接调用实际注入同款公式 stoneGainFor 预览首颗实际增益 */
+    var cap = boostCapOf(target);
+    var capV = st.type === 'tough' ? cap.toughness : cap.power;
+    var cur = st.type === 'tough' ? itemBoostT(target) : itemBoostP(target);
+    var remain = Math.max(0, capV - cur);
+    h += tipLine('目标装备', itemLabel(target) + '（' + dirName + ' ' + fmt(cur) + ' / ' + fmt(capV) + '）');
+    if (remain <= 0){
+      h += tipLine('实际强化值', '已达上限，不会消耗灵石');
+    } else {
+      var per = stoneGainFor(target, st);
+      var after = Math.min(capV, cur + per);
+      var actual = after - cur;
+      if (!(actual > 0)){
+        h += tipLine('实际强化值', '无可表示的增长，不会消耗灵石');
+      } else {
+        var src = (per > fixedVal) ? '（按目标上限百分比保底取较大值）' : '（固定值）';
+        h += tipLine('实际强化值', '+' + fmt(actual) + ' / 颗' + src);
+        h += tipLine('预计灌满', '约 ' + fmt(Math.ceil(remain / per)) + ' 颗，还差 ' + fmt(remain));
+      }
+    }
+  } else {
+    h += tipNote('未选定目标装备：以上为固定强化值。实际注入还会与「目标该方向上限 × 阶差百分比 × 固定值加成」取较大值；选中一件装备后再悬停灵石即可预览实际首颗增益。');
+  }
+
   h += tipLine('持有数量', '×' + stoneCount(st) + ' 颗（拖到装备上一次灌至上限，多余自动保留）');
   if (tierDef.desc) h += tipNote(tierDef.desc);
   /* v0.22.1：高阶灵石百分比保底说明 */

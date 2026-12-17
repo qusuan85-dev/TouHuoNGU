@@ -354,7 +354,7 @@ function awardBossKill(stage){
         toast('新地图：灵长园·畜生界');
       }
       if (inc.bestStageEver >= 25 && prevBest < 25){
-        pushLog('——【11 号泰坦：骊驹早鬼】与【Zone 33：劲牙组演武场】正式解锁！（邪恶第二章《虹龙洞篇》敬请期待！）', 'good');
+        pushLog('——【11 号泰坦：骊驹早鬼】与【Zone 33：劲牙组演武场】正式解锁！下一关开启邪恶第二章《虹龙洞篇》。', 'good');
         toast('新泰坦：骊驹早鬼 · 新地图：劲牙组演武场');
       }
       /* v0.26.0：邪恶第二章《虹龙洞篇》（26～50 关）解锁节点 */
@@ -635,7 +635,8 @@ function advanceStage(){
 
   c.bossStage = inc.stage;
   c.bossHp = bossMaxHp(inc.stage);
-  c.atkAcc = 0;
+  /* 保留本步尚未用完的攻击时间：自动连战 / 后台大步长追赶换关时不能把剩余 atkAcc 丢掉
+     （v0.26.0 审计 P1-06）。停战、重置、倒地、核爆等边界仍各自显式清零。 */
   c.taunt = Math.floor(Math.random() * (currentBoss().taunts.length || 1));
 
   pushLog((evilNow ? '邪恶第 ' : '第 ') + inc.stage + ' 关：「' + currentBoss().name + '」出现', '');
@@ -1261,6 +1262,48 @@ function shopRemaining(item){
   return Math.max(0, item.maxBought - shopBought(item.id));
 }
 
+/**
+ * 写入「有存档硬上限的基础属性」的 EXP 商品：属性剩余空间还能买几次（v0.26.0 审计 P1-11）。
+ * 存档清洗对灵力 / 魔力 / 信仰的 9 项基础属性有硬上限（见 state.js clampUsageFields）；
+ * 可购次数必须同时受该上限约束，否则买到的属性会在下次读档时被裁掉而 EXP 不退。
+ * 其余商品不受此限，返回 Infinity。
+ */
+var SHOP_ROOM_FIELDS = {
+  cap:    { get:function(){ return gameState.energy.cap; },    set:function(v){ gameState.energy.cap = v; },    max:FIELD_MAX, unit:25 },
+  power:  { get:function(){ return gameState.energy.power; },  set:function(v){ gameState.energy.power = v; },  max:POWER_MAX, unit:0.2 },
+  bars:   { get:function(){ return gameState.energy.bars; },   set:function(v){ gameState.energy.bars = v; },   max:POWER_MAX, unit:1 },
+  mcap:   { get:function(){ return gameState.magic.cap; },     set:function(v){ gameState.magic.cap = v; },     max:FIELD_MAX, unit:25 },
+  mpower: { get:function(){ return gameState.magic.power; },   set:function(v){ gameState.magic.power = v; },   max:POWER_MAX, unit:0.2 },
+  mbars:  { get:function(){ return gameState.magic.bars; },    set:function(v){ gameState.magic.bars = v; },    max:POWER_MAX, unit:1 },
+  fcap:   { get:function(){ return gameState.faith.cap; },     set:function(v){ gameState.faith.cap = v; },     max:FIELD_MAX, unit:10 },
+  fpower: { get:function(){ return gameState.faith.power; },   set:function(v){ gameState.faith.power = v; },   max:POWER_MAX, unit:0.1 },
+  fbars:  { get:function(){ return gameState.faith.bars; },    set:function(v){ gameState.faith.bars = v; },    max:POWER_MAX, unit:1 }
+};
+
+/** 某 EXP 商品受存档硬上限约束时，还能购买几次；不受限返回 Infinity */
+function shopRoomOf(item){
+  var slot = item && SHOP_ROOM_FIELDS[item.id];
+  if (!slot) return Infinity;
+  var cur = numOr(slot.get(), 0);
+  var unit = (item.unit > 0 && isFinite(item.unit)) ? item.unit : slot.unit;
+  if (!(unit > 0)) return Infinity;
+  if (!(cur < slot.max)) return 0;
+  var room = Math.floor((slot.max - cur) / unit + 1e-9);
+  if (!(room > 0)) return 0;
+  /* 按「买 room 次后的累计值」复核，防止浮点乘法 / 累加误差让买满后越过硬上限被读档裁掉 */
+  while (room > 0 && cur + room * unit > slot.max) room--;
+  while (room < Number.MAX_SAFE_INTEGER && cur + (room + 1) * unit <= slot.max) room++;
+  return room;
+}
+
+/** 购买后把对应基础属性夹回硬上限：只修掉浮点累加造成的 1e-7 级越界，保证内存值与读档值一致 */
+function shopClampField(item){
+  var slot = item && SHOP_ROOM_FIELDS[item.id];
+  if (!slot || typeof slot.set !== 'function') return;
+  var cur = slot.get();
+  if (typeof cur === 'number' && isFinite(cur) && cur > slot.max) slot.set(slot.max);
+}
+
 /** count 次的总价（自动按阶梯累加，并裁到剩余次数） */
 function shopTotalCost(item, count){
   var units = Math.min(count, shopRemaining(item));
@@ -1306,6 +1349,13 @@ function buyShop(id, count){
     return;
   }
   if (count > left) count = left;
+  /* 实际扣款前按属性剩余空间复核：买满会越过存档硬上限的部分一颗都不买 */
+  var room = shopRoomOf(item);
+  if (count > room) count = room;
+  if (count < 1){
+    toast('「' + item.name + '」已达存档上限，无需继续购买');
+    return;
+  }
 
   var cost = shopTotalCost(item, count);
   if (gameState.exp.current < cost){
@@ -1316,6 +1366,7 @@ function buyShop(id, count){
   gameState.exp.current -= cost;
   gameState.stats.totalExpSpent = (gameState.stats.totalExpSpent || 0) + cost;
   for (var k = 0; k < count; k++) item.apply();
+  shopClampField(item);
   gameState.expShop.purchased[id] = shopBought(id) + count;
 
   invSigCache = '';
@@ -2450,14 +2501,19 @@ function closeMilestoneModal(){
   if (box) box.hidden = true;
 }
 
-/** 邪恶难度《鬼形兽篇》里程碑（左栏紧凑块 / 全部里程碑弹窗共用） */
+/** 邪恶难度里程碑（左栏紧凑块 / 全部里程碑弹窗共用；含 26～50 关《虹龙洞篇》节点） */
 function evilMilestoneItems(){
   return [
     { n:3,  label:'邪恶 NGU（Evil NGU）' },
     { n:7,  label:'Zone 31：赛之河原·三途川岸' },
     { n:10, label:'邪恶专属挑战（Evil Challenges）' },
     { n:16, label:'Zone 32：灵长园·畜生界' },
-    { n:25, label:'11 号泰坦：骊驹早鬼 · Zone 33：劲牙组演武场' }
+    { n:25, label:'11 号泰坦：骊驹早鬼 · Zone 33：劲牙组演武场' },
+    { n:26, label:'邪恶第二章《虹龙洞篇》开启（第 26～50 关）' },
+    { n:30, label:'能力卡黑市（Ability Card Black Market）' },
+    { n:32, label:'Zone 34：妖怪之山·暗黑自由市场' },
+    { n:40, label:'Zone 35：天狗财团·虹龙矿道' },
+    { n:50, label:'12 号泰坦：姬虫百百世 · Zone 36：虹龙洞最深矿坑' }
   ];
 }
 

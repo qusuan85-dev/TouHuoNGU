@@ -166,6 +166,8 @@ var preserveDamagedSave = false;
 var readonlySave = false;
 var futureSaveVersion = 0;
 var readonlyToastAt = 0;
+/** 恢复兼容副本后、重新载入前阻止离开事件把旧内存写回主档（v0.26.0 审计 P1-03） */
+var restoreReloadGuard = false;
 
 /**
  * 统一数值上限：EXP / 微调倍率 / 成本都用它收口。
@@ -286,6 +288,10 @@ function exportCompatSave(){
 function restoreCompatSave(){
   var info = compatSaveInfo();
   if (!info){ toast('没有可恢复的兼容副本'); return false; }
+  /* 先完整校验兼容副本，坏档绝不动主档 / 不删副本 */
+  var next = null;
+  try { next = readSaveState(info.text); } catch (e0){ next = null; }
+  if (!next){ toast('兼容副本无法读取，未覆盖主档'); return false; }
   try {
     var mainRaw = localStorage.getItem(SAVE_KEY);
     if (mainRaw !== null) localStorage.setItem(PRECOMPAT_KEY, mainRaw);
@@ -295,6 +301,14 @@ function restoreCompatSave(){
     readonlySave = false;
     futureSaveVersion = 0;
     preserveDamagedSave = false;
+    /* 让内存立即与刚写回的主档一致，并拦住此次重载触发 beforeunload / pagehide 时的旧状态回写 */
+    gameState = next;
+    restoreReloadGuard = true;
+    try {
+      if (typeof clampResourcesToCaps === 'function') clampResourcesToCaps();
+      if (typeof refreshIdle === 'function') refreshIdle();
+      if (typeof refreshMagicIdle === 'function') refreshMagicIdle();
+    } catch (eRe){ /* 展示层刷新失败不影响已恢复的存档 */ }
     toast('已用兼容副本覆盖主档（旧主档原文已备份），正在重新载入…');
     return true;
   } catch (err){
@@ -302,6 +316,9 @@ function restoreCompatSave(){
     return false;
   }
 }
+
+/** 重载未发生时解除「恢复兼容副本」的离场保存保护（设置页自动重载兜底用） */
+function clearRestoreReloadGuard(){ restoreReloadGuard = false; }
 
 /** 忽略兼容副本（删除，不影响主档） */
 function discardCompatSave(){
@@ -1373,7 +1390,8 @@ function sanitize(raw){
     s.energy.cap = Math.max(1, numOr(e.cap, 100));
     s.energy.power = Math.max(0, numOr(e.power, 1));
     s.energy.bars = Math.max(0, numOr(e.bars, 5));
-    s.energy.current = Math.min(s.energy.cap, Math.max(0, numOr(e.current, s.energy.cap)));
+    /* 清洗阶段先保留有限非负的原存量；装备 / 永久加成算完后在读档入口按有效上限统一裁剪 */
+    s.energy.current = clampNum(numOr(e.current, s.energy.cap), NUM_MAX);
     s.energy.idle = Math.min(s.energy.current, Math.max(0, numOr(e.idle, s.energy.current)));
   }
 
@@ -1532,7 +1550,7 @@ function sanitize(raw){
   /* —— 信仰 / 守矢奇迹 / 隙间微调 —— */
   var faithSrc = (raw.faith && typeof raw.faith === 'object') ? raw.faith : {};
   s.faith.cap = Math.max(1, numOr(faithSrc.cap, 50));
-  s.faith.current = Math.min(s.faith.cap, Math.max(0, numOr(faithSrc.current, 0)));
+  s.faith.current = clampNum(numOr(faithSrc.current, 0), NUM_MAX);
   s.faith.power = Math.max(0, numOr(faithSrc.power, 1));
   s.faith.bars = Math.max(0, numOr(faithSrc.bars, 2));
   s.faith.idle = 0;
@@ -1611,10 +1629,10 @@ function sanitize(raw){
   var moSrc = (raw.money && typeof raw.money === 'object') ? raw.money : {};
   s.money = {
     current: Math.max(0, numOr(moSrc.current, 0)),
-    speedLv: clampInt(numOr(moSrc.speedLv, 0), 0, 999999),
+    speedLv: clampInt(numOr(moSrc.speedLv, 0), 0, FIELD_MAX),
     speedProg: Math.max(0, numOr(moSrc.speedProg, 0)),
     speedAlloc: Math.max(0, Math.floor(numOr(moSrc.speedAlloc, 0))),
-    multLv: clampInt(numOr(moSrc.multLv, 0), 0, 999999),
+    multLv: clampInt(numOr(moSrc.multLv, 0), 0, FIELD_MAX),
     multProg: Math.max(0, numOr(moSrc.multProg, 0)),
     multAlloc: Math.max(0, Math.floor(numOr(moSrc.multAlloc, 0))),
     pitCd: Math.max(0, numOr(moSrc.pitCd, 0)),
@@ -1739,7 +1757,7 @@ function sanitize(raw){
     var nid = NGU_DEFS[ni].id;
     var nt = (nguSrc[nid] && typeof nguSrc[nid] === 'object') ? nguSrc[nid] : {};
     s.ngu[nid] = {
-      level: clampInt(numOr(nt.level, 0), 0, 999999),
+      level: clampInt(numOr(nt.level, 0), 0, FIELD_MAX),
       progress: Math.max(0, numOr(nt.progress, 0)),
       alloc: Math.max(0, Math.floor(numOr(nt.alloc, 0))),
       target: clampInt(numOr(nt.target, 0), 0, 999999)
@@ -1753,7 +1771,7 @@ function sanitize(raw){
     var nmid = NGU_MAGIC_DEFS[nmi].id;
     var nmt = (nguMSrc[nmid] && typeof nguMSrc[nmid] === 'object') ? nguMSrc[nmid] : {};
     s.nguMagic[nmid] = {
-      level: clampInt(numOr(nmt.level, 0), 0, 999999),
+      level: clampInt(numOr(nmt.level, 0), 0, FIELD_MAX),
       progress: Math.max(0, numOr(nmt.progress, 0)),
       alloc: Math.max(0, Math.floor(numOr(nmt.alloc, 0))),
       target: clampInt(numOr(nmt.target, 0), 0, 999999)
@@ -1793,7 +1811,7 @@ function sanitize(raw){
     s.magic.cap = Math.max(1, numOr(mg.cap, 100));
     s.magic.power = Math.max(0, numOr(mg.power, 1));
     s.magic.bars = Math.max(0, numOr(mg.bars, 5));
-    s.magic.current = Math.min(s.magic.cap, Math.max(0, numOr(mg.current, 0)));
+    s.magic.current = clampNum(numOr(mg.current, 0), NUM_MAX);
   }
 
   /* —— 第五轮：红雾仪式 —— */
@@ -2371,7 +2389,8 @@ function clampUsageFields(s){
     e.cap = Math.min(FIELD_MAX, Math.max(1, e.cap));
     e.power = Math.min(POWER_MAX, Math.max(0, e.power));
     e.bars = Math.min(POWER_MAX, Math.max(0, e.bars));
-    e.current = Math.min(e.cap, Math.max(0, e.current));
+    /* 存量不按基础 cap 裁：读档入口会用含装备 / 永久加成的有效上限统一裁剪 */
+    e.current = clampNum(e.current, NUM_MAX);
     e.idle = Math.min(e.current, Math.max(0, e.idle));
   }
 
@@ -2380,7 +2399,7 @@ function clampUsageFields(s){
     mg.cap = Math.min(FIELD_MAX, Math.max(1, mg.cap));
     mg.power = Math.min(POWER_MAX, Math.max(0, mg.power));
     mg.bars = Math.min(POWER_MAX, Math.max(0, mg.bars));
-    mg.current = Math.min(mg.cap, Math.max(0, mg.current));
+    mg.current = clampNum(mg.current, NUM_MAX);
     mg.idle = Math.min(mg.current, Math.max(0, mg.idle));
   }
 
@@ -2389,7 +2408,7 @@ function clampUsageFields(s){
     fa.cap = Math.min(FIELD_MAX, Math.max(1, fa.cap));
     fa.power = Math.min(POWER_MAX, Math.max(0, fa.power));
     fa.bars = Math.min(POWER_MAX, Math.max(0, fa.bars));
-    fa.current = Math.min(fa.cap, Math.max(0, fa.current));
+    fa.current = clampNum(fa.current, NUM_MAX);
   }
 
   var i, k;
@@ -2488,7 +2507,7 @@ function sanitizeEvilNgus(src){
   for (var i = 0; i < defs.length; i++){
     var id = defs[i] && defs[i].id;
     if (!id) continue;
-    out.lv[id] = clampInt(numOr(lvSrc[id], 0), 0, 999999);
+    out.lv[id] = clampInt(numOr(lvSrc[id], 0), 0, FIELD_MAX);
     out.prog[id] = Math.min(PROGRESS_MAX, Math.max(0, numOr(progSrc[id], 0)));
     out.alloc[id] = Math.min(FIELD_MAX, Math.max(0, Math.floor(numOr(allocSrc[id], 0))));
   }
@@ -2632,6 +2651,8 @@ function sanitizeLog(src){
 
 function saveGame(isAuto){
   try {
+    /* 恢复兼容副本后正在重载：离开事件绝不能把旧内存写回刚恢复的主档 */
+    if (restoreReloadGuard) return false;
     if (preserveDamagedSave) throw new Error('主存档待恢复，请先导出当前进度或使用有效存档导入');
     var now = Date.now();
     var meta = Object.assign({}, gameState.meta, {
@@ -2740,6 +2761,8 @@ function simulateOffline(seconds){
     capEff = energyCapEff();
     /* 灵力恢复 */
     e.current = Math.min(capEff, e.current + energyBarsEff() * powEff * dt);
+    /* 灵力超配回收：与在线 stepGame 同口径（含邪恶 NGU 灵力项），在产出前保证分配总量不超过存量 */
+    if (typeof reclaimOverEnergyAlloc === 'function') reclaimOverEnergyAlloc();
 
     /* 基础修行：系数每步重算（NGU 升级会改变它） */
     trainMul = 1 + nguEffects().trainPct / 100;
@@ -2971,6 +2994,7 @@ function loadGame(){
   preserveDamagedSave = false;
   readonlySave = false;
   futureSaveVersion = 0;
+  restoreReloadGuard = false;
 
   try {
     original = localStorage.getItem(SAVE_KEY);
@@ -3004,6 +3028,8 @@ function loadGame(){
     }
   }
   gameState = state || defaultState();
+  /* 装备 / 永久加成全部就绪后，按三项有效上限统一裁剪；清洗阶段只保证存量有限非负 */
+  try { if (typeof clampResourcesToCaps === 'function') clampResourcesToCaps(); } catch (eCap){ /* 上限裁剪失败不阻塞启动 */ }
 
   if (readonlySave){
     setTimeout(function(){
@@ -3199,6 +3225,7 @@ function doImport(){
   }
   gameState = next;
   resetTutorialRuntime();
+  try { if (typeof clampResourcesToCaps === 'function') clampResourcesToCaps(); } catch (eCap2){ /* 上限裁剪失败不影响导入结果 */ }
   refreshIdle();
   refreshMagicIdle();
   checkLegacyAchievements(true);

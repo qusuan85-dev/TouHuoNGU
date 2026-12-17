@@ -189,7 +189,6 @@ function loop(){
 
 function stepGame(dt){
   gameState.stats.totalPlaySeconds = (gameState.stats.totalPlaySeconds || 0) + dt;
-  challengeStep(dt);
   /* v0.20.10：结算前先把超额分配收回（换装 / 挑战 / 读档 / 轮回都可能把门槛压低） */
   enforceAllocCaps();
   var e = gameState.energy;
@@ -208,33 +207,8 @@ function stepGame(dt){
     refreshIdle();
   }
 
-  /* 若已分配超过当前总量（读档异常 / 上限变化），按比例回收 */
-  var used = calcUsed();
-  if (used > e.current){
-    var over = used - e.current;
-    for (var i = ALL_IDS.length - 1; i >= 0 && over > 0; i--){
-      var t0 = gameState.training[ALL_IDS[i]];
-      var take = Math.min(t0.alloc, Math.ceil(over));
-      t0.alloc -= take;
-      over -= take;
-    }
-    for (var ni = NGU_DEFS.length - 1; ni >= 0 && over > 0; ni--){
-      var n0 = gameState.ngu[NGU_DEFS[ni].id];
-      var ntake = Math.min(n0.alloc, Math.ceil(over));
-      n0.alloc -= ntake;
-      over -= ntake;
-    }
-    if (over > 0 && gameState.money){
-      var mSpeed = Math.min(gameState.money.speedAlloc || 0, Math.ceil(over));
-      gameState.money.speedAlloc = Math.max(0, (gameState.money.speedAlloc || 0) - mSpeed);
-      over -= mSpeed;
-    }
-    if (over > 0 && gameState.wish){
-      var wishE = Math.min(gameState.wish.eAlloc || 0, Math.ceil(over));
-      gameState.wish.eAlloc = Math.max(0, (gameState.wish.eAlloc || 0) - wishE);
-      over -= wishE;
-    }
-  }
+  /* 若已分配超过当前总量（读档异常 / 上限变化），按固定顺序回收（含邪恶 NGU 灵力项） */
+  reclaimOverEnergyAlloc();
 
   refreshIdle();
 
@@ -281,6 +255,9 @@ function stepGame(dt){
   gameState.rebirth.elapsed += dt;
   stepCombat(dt);
   stepAdventure(dt);
+  /* 挑战时钟 / 限时判负放到本步战斗与冒险结算之后：先处理截止前发生的攻击、升级与通关，
+     再对仍未完成的限时挑战执行超时结算（v0.26.0 审计 P1-07）。 */
+  challengeStep(dt);
 
   /* v0.20.15：被过滤掉的满级掉落攒够一条再写战报（8 秒节流，防刷屏） */
   if (typeof flushMaxedFilteredLog === 'function') flushMaxedFilteredLog();
@@ -827,7 +804,16 @@ function syncMoneyQol(){
 function buyShopPair(a, b, want){
   if (!stageRequirementMet(a) || !stageRequirementMet(b)) return 0;
   var n = shopPairCount(a, b, Math.max(1, Math.floor(want || 1)));
-  if (n < 1){ toast('EXP 不足，一对也买不了'); return 0; }
+  /* 实际扣款前复核属性剩余空间（shopPairCount 已含 room 上限，这里再兜一层） */
+  var roomA = shopRoomOf(a), roomB = shopRoomOf(b);
+  if (n > roomA) n = roomA;
+  if (n > roomB) n = roomB;
+  if (n < 1){
+    if (shopRemaining(a) <= 0 || shopRemaining(b) <= 0) toast('已经买满了');
+    else if (roomA <= 0 || roomB <= 0) toast('对应属性已达存档上限');
+    else toast('EXP 不足，一对也买不了');
+    return 0;
+  }
   var ca = shopSpendApply(a, n);
   var cb = shopSpendApply(b, n);
   invSigCache = '';
@@ -1438,7 +1424,7 @@ function closeHotkeyModal(){
 }
 
 /* ---------- 全局键盘快捷键 ---------- */
-var MODAL_IDS = ['tut-welcome', 'milestone-modal', 'hotkey-modal', 'offline-modal', 'challenge-win-modal', 'sellout-modal', 'cert-modal'];
+var MODAL_IDS = ['tut-welcome', 'milestone-modal', 'hotkey-modal', 'offline-modal', 'challenge-win-modal', 'sellout-modal', 'cert-modal', 'ap-confirm', 'trash-confirm'];
 
 /** 当前最上层的可见弹窗（没有则 null） */
 function topVisibleModal(){
@@ -1457,6 +1443,8 @@ function closeTopVisibleModal(){
   else if (m.id === 'sellout-modal' && typeof closeSelloutModal === 'function') closeSelloutModal();
   else if (m.id === 'tut-welcome' && typeof closeWelcome === 'function') closeWelcome();
   else if (m.id === 'milestone-modal' && typeof closeMilestoneModal === 'function') closeMilestoneModal();
+  else if (m.id === 'trash-confirm' && typeof cancelTrash === 'function') cancelTrash();
+  else if (m.id === 'ap-confirm' && typeof cancelPerkPurchase === 'function') cancelPerkPurchase();
   else m.hidden = true;
   return true;
 }
